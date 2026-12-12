@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,6 +110,7 @@ internal fun ChatScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val haptics = LocalHapticFeedback.current
+    val voice = LocalVoice.current
     val scrollStates = rememberSaveableStateHolder()
     val messages = state.conversation?.messages.orEmpty()
     val welcome = messages.isEmpty() && state.selectedModel != null && !state.isBusy
@@ -175,13 +177,21 @@ internal fun ChatScreen(
                 scrollStates.SaveableStateProvider(state.conversation?.id.orEmpty()) {
                     ConversationContent(
                         state.conversation?.id, messages, state.isStreaming,
-                        reading = state.reading,
+                        reading = state.reading, busy = state.isBusy,
+                        onSelectBranch = if (state.staleConversation || state.isBusy ||
+                            voice?.recording == true || voice?.transcribing == true) null else { from, to ->
+                            state.conversation?.let { chat ->
+                                voice?.stopPlayback()
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                onAction(ClientAction.SelectBranch(chat.id, from, to))
+                            }
+                        },
                         onFork = state.conversation?.id?.takeIf {
-                            it.isNotBlank() && state.chatImportAllowed && !state.staleConversation && !state.isBusy
+                            it.isNotBlank() && state.chatImportAllowed && !state.staleConversation
                         }?.let { chatId ->
                             { messageId -> onAction(ClientAction.ForkConversation(chatId, messageId)) }
                         },
-                        onRegenerate = if (!state.staleConversation && !state.isBusy && state.selectedModel != null) {
+                        onRegenerate = if (!state.staleConversation && state.selectedModel != null) {
                             { onAction(ClientAction.Regenerate) }
                         } else null,
                     )
@@ -333,8 +343,10 @@ private fun ConversationContent(
     messages: List<ChatMessage>,
     streaming: Boolean,
     reading: ReadingPreferences,
+    busy: Boolean,
     onRegenerate: (() -> Unit)?,
     onFork: ((String) -> Unit)?,
+    onSelectBranch: ((String, String) -> Unit)?,
 ) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -378,17 +390,18 @@ private fun ConversationContent(
                 }) {
                     when (message.role) {
                         Role.USER -> Column {
-                            UserReply(message.text, reading, message.attachments, showActions = true,
+                            UserReply(message.text, reading, message.attachments, showActions = true, busy = busy,
                                 onFork = onFork?.let { fork -> { fork(message.id) } })
+                            BranchSelector(message, onSelectBranch, Modifier.align(Alignment.End))
                             if (index == 0 && onRegenerate != null) {
                                 InkButton("Retry response", onRegenerate, Modifier.align(Alignment.End),
-                                    leading = Glyph.Refresh, filled = false)
+                                    leading = Glyph.Refresh, filled = false, enabled = !busy)
                             }
                         }
                         Role.ASSISTANT -> AssistantReply(
-                            message, streaming && index == 0, reading,
+                            message, streaming && index == 0, reading, busy,
                             onRegenerate.takeIf { index == 0 },
-                            onFork?.let { fork -> { fork(message.id) } },
+                            onFork?.let { fork -> { fork(message.id) } }, onSelectBranch,
                         )
                     }
                 }
@@ -410,6 +423,7 @@ internal fun UserReply(
     reading: ReadingPreferences,
     files: List<ChatAttachment> = emptyList(),
     showActions: Boolean = false,
+    busy: Boolean = false,
     onFork: (() -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -425,7 +439,7 @@ internal fun UserReply(
                         open = false
                         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Message", text))) }
                     }, Glyph.Copy)
-                    if (onFork != null) MenuAction("Fork from here", { open = false; onFork() }, Glyph.Fork)
+                    if (onFork != null) MenuAction("Fork from here", { open = false; onFork() }, Glyph.Fork, enabled = !busy)
                 }
             }
         }
@@ -452,12 +466,44 @@ internal fun UserReply(
 }
 
 @Composable
+private fun BranchSelector(
+    message: ChatMessage,
+    onSelect: ((String, String) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val choices = message.alternatives
+    if (choices.size < 2) return
+    val current = choices.indexOf(message.id)
+    if (current < 0) return
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val kind = if (message.role == Role.ASSISTANT) "response" else "prompt"
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        IconAction(Glyph.Forward, "Previous $kind", {
+            choices.getOrNull(current - 1)?.let { onSelect?.invoke(message.id, it) }
+        }, Modifier.rotate(if (rtl) 0f else 180f), enabled = current > 0 && onSelect != null,
+            tint = color, iconSize = 17.dp)
+        Text("${current + 1} / ${choices.size}", style = MaterialTheme.typography.labelMedium,
+            color = color, modifier = Modifier.clearAndSetSemantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = "$kind ${current + 1} of ${choices.size}"
+            })
+        IconAction(Glyph.Forward, "Next $kind", {
+            choices.getOrNull(current + 1)?.let { onSelect?.invoke(message.id, it) }
+        }, Modifier.rotate(if (rtl) 180f else 0f), enabled = current < choices.lastIndex && onSelect != null,
+            tint = color, iconSize = 17.dp)
+    }
+}
+
+@Composable
 private fun AssistantReply(
     message: ChatMessage,
     streaming: Boolean,
     reading: ReadingPreferences,
+    busy: Boolean,
     onRegenerate: (() -> Unit)?,
     onFork: (() -> Unit)?,
+    onSelectBranch: ((String, String) -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
@@ -474,10 +520,11 @@ private fun AssistantReply(
                     message.reasoning.isNotBlank() -> "Reasoning"
                     else -> "Waiting for response"
                 },
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.labelLarge,
             )
+            BranchSelector(message, onSelectBranch)
         }
         if (message.reasoning.isNotBlank()) {
             DetailPanel("Model reasoning") {
@@ -505,7 +552,7 @@ private fun AssistantReply(
                     InkMenu(expanded = menuOpen, onClose = { menuOpen = false }) {
                         if (onRegenerate != null) {
                             MenuAction(
-                                label = "Regenerate",
+                                label = "Regenerate", enabled = !busy,
                                 leading = Glyph.Refresh,
                                 onClick = {
                                     menuOpen = false
@@ -516,7 +563,7 @@ private fun AssistantReply(
                         if (onFork != null) MenuAction("Fork from here", {
                             menuOpen = false
                             onFork()
-                        }, Glyph.Fork)
+                        }, Glyph.Fork, enabled = !busy)
                         MenuAction(
                             label = "Share response",
                             leading = Glyph.Share,

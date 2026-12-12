@@ -27,6 +27,21 @@ class ChatCopyUiTest {
         chatImportAllowed = true,
     )
 
+    @Test fun onlyAvailableSiblingsCanBeSelectedAndBusyStatePreventsRepeats() {
+        val message = chat.messages.last().copy(alternatives = listOf("answer", "other"))
+        var current by mutableStateOf(state.copy(conversation = chat.copy(messages = listOf(message))))
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent {
+            OpenWebUiApp(current) { actions += it; current = current.copy(isBusy = true) }
+        }
+        compose.onNodeWithContentDescription("Previous response").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Next response").assertIsEnabled().performClick()
+        compose.onNodeWithContentDescription("Next response").assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(listOf(ClientAction.SelectBranch("source", "answer", "other")), actions)
+        }
+    }
+
     @Test fun cloneIsPermissionGatedAndUsesTheRowId() {
         var current by mutableStateOf(state.copy(chatImportAllowed = false))
         val actions = mutableListOf<ClientAction>()

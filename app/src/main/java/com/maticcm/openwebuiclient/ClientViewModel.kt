@@ -46,6 +46,7 @@ internal class ClientViewModel(
     private var account: Account? = null
     private var work: Job? = null
     private val cache = com.maticcm.openwebuiclient.core.ConversationCache()
+    private var reloadChatId: String? = null
     private val drafts = linkedMapOf<String?, EditorDraft>()
 
     init {
@@ -133,6 +134,7 @@ internal class ClientViewModel(
             }
             is ClientAction.SetDefaultModel -> setDefaultModel(action.id)
             is ClientAction.OpenConversation -> open(action.id)
+            is ClientAction.SelectBranch -> selectBranch(action)
             is ClientAction.CloneConversation -> copyChat(action.id)
             is ClientAction.ForkConversation -> copyChat(action.id, action.messageId)
             is ClientAction.DeleteConversation -> delete(action.id)
@@ -195,6 +197,7 @@ internal class ClientViewModel(
     private suspend fun activate(profile: ServerProfile) {
         val switchingServers = current.activeProfile?.id?.let { it != profile.id } == true
         cache.clear()
+        reloadChatId = null
         drafts.clear()
         account = null
         update {
@@ -321,12 +324,15 @@ internal class ClientViewModel(
     }
 
     private fun open(id: String) {
-        if (current.conversation?.id == id && !current.staleConversation) return
+        if (current.conversation?.id == id && !current.staleConversation && reloadChatId != id) return
         authenticated { profile, session ->
             val now = android.os.SystemClock.elapsedRealtime()
             var stale = false
             val conversation = try {
-                gateway.loadConversation(profile.endpoint, session.token, id).also { cache.put(it, now) }
+                gateway.loadConversation(profile.endpoint, session.token, id).also {
+                    cache.put(it, now)
+                    reloadChatId = null
+                }
             } catch (failure: ApiException) {
                 if (!failure.offline) {
                     cache.remove(id)
@@ -351,6 +357,25 @@ internal class ClientViewModel(
                     attachmentError = null,
                 )
             }
+        }
+    }
+
+    private fun selectBranch(action: ClientAction.SelectBranch) {
+        val chat = current.conversation ?: return
+        if (current.isBusy || current.staleConversation || chat.id != action.id) return
+        val from = chat.messages.find { it.id == action.fromMessageId } ?: return
+        if (from.id == action.toMessageId || action.toMessageId !in from.alternatives) return
+        authenticated { profile, session ->
+            val selected = try {
+                gateway.selectBranch(profile.endpoint, session.token, chat.id, from.id, action.toMessageId)
+            } catch (failure: ApiException) {
+                // A failed readback may follow a committed cursor change. Reopening must consult the server.
+                reloadChatId = chat.id
+                cache.remove(chat.id)
+                throw failure
+            }
+            reloadChatId = null
+            remember(selected)
         }
     }
 
@@ -604,6 +629,7 @@ internal class ClientViewModel(
     private fun clearAccount(destination: Destination) {
         account = null
         cache.clear()
+        reloadChatId = null
         drafts.clear()
         val profileId = current.activeProfile?.id
         if (profileId != null) {

@@ -33,6 +33,7 @@ data class ChatMessage(
     val citations: List<Citation> = emptyList(),
     val attachments: List<ChatAttachment> = emptyList(),
     val modelId: String? = null,
+    val alternatives: List<String> = emptyList(),
 )
 
 sealed interface ReplyEvent {
@@ -137,6 +138,7 @@ sealed interface ClientAction {
     data class SelectModel(val id: String) : ClientAction
     data class SetDefaultModel(val id: String?) : ClientAction
     data class OpenConversation(val id: String) : ClientAction
+    data class SelectBranch(val id: String, val fromMessageId: String, val toMessageId: String) : ClientAction
     data class CloneConversation(val id: String) : ClientAction
     data class ForkConversation(val id: String, val messageId: String) : ClientAction
     data class DeleteConversation(val id: String) : ClientAction
@@ -177,6 +179,9 @@ interface OpenWebUiGateway {
     suspend fun setConversationPinned(server: ServerEndpoint, token: String, id: String, pinned: Boolean): ConversationSummary
     suspend fun setConversationArchived(server: ServerEndpoint, token: String, id: String, archived: Boolean): ConversationSummary
     suspend fun loadConversation(server: ServerEndpoint, token: String, id: String): Conversation
+    suspend fun selectBranch(
+        server: ServerEndpoint, token: String, id: String, fromMessageId: String, toMessageId: String,
+    ): Conversation
     suspend fun duplicateConversation(server: ServerEndpoint, token: String, id: String): Conversation
     suspend fun forkConversation(server: ServerEndpoint, token: String, id: String, messageId: String): Conversation
     suspend fun saveConversation(server: ServerEndpoint, token: String, conversation: Conversation): Conversation

@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -316,31 +317,35 @@ private fun TableBlock(table: Block.Table, reading: ReadingPreferences) {
     val rows = table.rows
     val colors = MaterialTheme.colorScheme
     val columns = table.alignments.size
-    Column(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
-            .background(colors.surfaceContainerLow).horizontalScroll(rememberScrollState()),
-    ) {
-        rows.forEachIndexed { index, cells ->
-            Row(
-                modifier = if (index == 0) Modifier.background(colors.surfaceContainerHigh) else Modifier,
-            ) {
-                repeat(columns) { column ->
-                    val cell = cells.getOrElse(column) { "" }
-                    Text(
-                        inlineMarkdown(cell, colors.primary, colors.surfaceContainerHigh, reading.typography.codeFont.family),
-                        Modifier.width(136.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-                        textAlign = when (table.alignments[column]) {
-                            ColumnAlignment.START -> TextAlign.Start
-                            ColumnAlignment.LEFT -> TextAlign.Left
-                            ColumnAlignment.CENTER -> TextAlign.Center
-                            ColumnAlignment.RIGHT -> TextAlign.Right
-                        },
-                        style = (if (index == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium)
-                            .forReading(reading),
-                    )
+    if (columns == 0) return
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cellWidth = if (constraints.hasBoundedWidth) maxOf(136.dp, maxWidth / columns) else 136.dp
+        Column(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                .background(colors.surfaceContainerLow).horizontalScroll(rememberScrollState()),
+        ) {
+            rows.forEachIndexed { index, cells ->
+                Row(
+                    modifier = if (index == 0) Modifier.background(colors.surfaceContainerHigh) else Modifier,
+                ) {
+                    repeat(columns) { column ->
+                        val cell = cells.getOrElse(column) { "" }
+                        Text(
+                            inlineMarkdown(cell, colors.primary, colors.surfaceContainerHigh, reading.typography.codeFont.family),
+                            Modifier.width(cellWidth).padding(horizontal = 12.dp, vertical = 8.dp),
+                            textAlign = when (table.alignments[column]) {
+                                ColumnAlignment.START -> TextAlign.Start
+                                ColumnAlignment.LEFT -> TextAlign.Left
+                                ColumnAlignment.CENTER -> TextAlign.Center
+                                ColumnAlignment.RIGHT -> TextAlign.Right
+                            },
+                            style = (if (index == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium)
+                                .forReading(reading),
+                        )
+                    }
                 }
+                if (index != rows.lastIndex) HorizontalDivider(Modifier.width(cellWidth * columns), color = colors.outlineVariant)
             }
-            if (index != rows.lastIndex) HorizontalDivider(color = colors.outlineVariant)
         }
     }
 }
