@@ -53,7 +53,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -522,28 +521,9 @@ private fun BranchSelector(
     onSelect: ((String, String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val choices = message.alternatives
-    if (choices.size < 2) return
-    val current = choices.indexOf(message.id)
-    if (current < 0) return
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    val kind = if (message.role == Role.ASSISTANT) "response" else "prompt"
-    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        IconAction(Glyph.Forward, "Previous $kind", {
-            choices.getOrNull(current - 1)?.let { onSelect?.invoke(message.id, it) }
-        }, Modifier.rotate(if (rtl) 0f else 180f), enabled = current > 0 && onSelect != null,
-            tint = color, iconSize = 17.dp)
-        Text("${current + 1} / ${choices.size}", style = MaterialTheme.typography.labelMedium,
-            color = color, modifier = Modifier.clearAndSetSemantics {
-                liveRegion = LiveRegionMode.Polite
-                contentDescription = "$kind ${current + 1} of ${choices.size}"
-            })
-        IconAction(Glyph.Forward, "Next $kind", {
-            choices.getOrNull(current + 1)?.let { onSelect?.invoke(message.id, it) }
-        }, Modifier.rotate(if (rtl) 180f else 0f), enabled = current < choices.lastIndex && onSelect != null,
-            tint = color, iconSize = 17.dp)
-    }
+    com.maticcm.openwebuiclient.shared.ui.BranchSelector(
+        message, onSelect, MaterialTheme.typography.labelMedium, MaterialTheme.colorScheme.onSurfaceVariant, modifier,
+    )
 }
 
 @Composable
