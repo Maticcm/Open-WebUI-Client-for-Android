@@ -167,3 +167,34 @@ On the disposable Pixel the phone panel now occupies 328 dp at standard text sca
 The UI now reads new local day boundaries on resume, date, time and time zone broadcasts. The instrumented calendar test covered 23 and 25 hour days in Budapest. S5 still needs a live midnight transition. The release and debug builds passed, lint had zero errors and 22 warnings, and 44 JVM tests passed. Twelve Android tests ran successfully and the opt-in upload remained skipped. Tests cover new chat, creation dialog submission, archive access and restoration.
 
 For S4, tracking the top edge of the editor at x=1000 in the 1080px recordings shows the baseline moving from y=1283 to 2103 and back to 966 on dismissal. In both after.mp4 and slim-confirm.mp4 it moved monotonically from 1283 to 966. The latest release recording with search showed 62/131 janky frames, p50 27 ms, p90 53 ms, p95 65 ms, p99 81 ms and 57 slow issue draw commands. This is worse than the earlier sample. The emulator was also being used interactively, so repeat under controlled conditions before attributing the difference to the changes. The first slim-release-flow recording did not follow the expected sequence and is excluded.
+
+### Core chat parity retest · 12 December 2026
+
+All artifacts below live under the external upstream-reference evidence folder. The Android 14 Pixel 7 (1080 × 2400, 420 dpi) was used for the native tests while the primary emulator was in use. The official v0.14.0 frontend ran at 411 × 923 CSS pixels. Its captures are web-{light,dark}-notes.png and web-{light,dark}-history-menu.png. Native controls use the client's monochrome palette, Android insets and system font scaling. They are intentionally larger than desktop menu targets.
+
+**Conversation actions**. The official [chat menu](https://github.com/open-webui/open-webui/blob/v0.14.0/src/lib/components/layout/Sidebar/ChatMenu.svelte), [message editing](https://github.com/open-webui/open-webui/blob/v0.14.0/src/lib/components/chat/Messages.svelte), [fork handler](https://github.com/open-webui/open-webui/blob/v0.14.0/src/lib/components/chat/Chat.svelte) and [router](https://github.com/open-webui/open-webui/blob/v0.14.0/backend/open_webui/routers/chats.py) establish the behavior. Copy requires chat import rights. Revision requires chat edit rights and an explicitly writable stored tree. Native text revision is limited to 12,000 characters, no attached files and a selected model. Editing creates a separate sibling, with no overwrite mode. A revised answer drops old generated reasoning and citations. Old servers lacking matching current_message_id and history.currentId cannot use the new branch selector.
+
+| Check | Reproduction and observation | Files |
+|---|---|---|
+| Clone and fork | Open a four-turn synthetic conversation. Type an unsent draft. Fork from turn two, reopen the original, clone it and fork the clone at turn three. Server node counts were 2, 4 and 3. Source remained 4. The draft returned only on the source and appeared in no server payload on readback. | fork-native.mp4, clone-native.mp4, fork-user-native.mp4, native-notes-draft.png, native-branch-checks.json |
+| Cursor and restoration | Start with two alternate answers, one with a child question and answer. Move right, relaunch, reopen and move left. Confirm the leaf by GET. Server retained five nodes. | branch-route.mp4, native-branch-restart.png, select-api-labs.json |
+| Text revisions | Edit the last answer as a copy. Edit its parent prompt and send to the lab fixture. Reopen after process restart and switch both prompt and answer independently. Server now contains eight nodes. | edit-prompt.mp4, native-edit-user-saved.png, native-edit-assistant-saved.png, native-edits-reopen.png, native-original-check.png, native-copy-check.png |
+| Rich text and export | Inspect tasks, strike, heading, left and right columns, literal escaped pipe, fenced Python and bold prose. Save through the system picker. The output read back as the literal print statement. No code ran. | native-notes-{dark,light}-final.png, native-code-picker.png, MarkdownUiTest |
+| Compatibility | Direct authenticated HTTP on isolated v0.13.5 and v0.14.0. Clone, fork, missing pivot and forward/reverse cursor checks. Restricted role denials and malformed histories used automated fixtures. | copy-api-labs.json, select-api-labs.json, OpenWebUiApiTest |
+
+Created and removed five synthetic Android chats and the backend test fixtures. The compatibility container was stopped after testing. Its initial disposable administrator uses an encrypted local Windows credential outside this repository. No production service was involved.
+
+**Defects and retest**. The first fork action collapsed the popup while it was closing. Action rows now stay mounted while a write is pending. Reopening after a rejected cursor change can fetch fresh state. The original narrow table header ended short of the body and now spans the viewport. The first edit recording showed two layers of text over one another. The final build removes the outgoing layer before the incoming 95 ms fade. In branch-final.mp4 the text no longer overlaps. This is a visual fix only.
+
+| Recording or trace | Janky / frames | p50 | p95 | Scope |
+|---|---|---|---|---|
+| fork-native.mp4 | 11 / 64 | 25 ms | 36 ms | Release, fork and sidebar |
+| clone-native.mp4 | 18 / 162 | 18 ms | 29 ms | Release, clone and theme change |
+| branch-route.mp4 | 47 / 221 | 20 ms | 46 ms | Release, cursor and theme change |
+| edit-prompt.mp4 | 16 / 20 | 57 ms | 200 ms | Debug, prompt revision and keyboard |
+| branch-final.mp4 | 56 / 60 | 57 ms | 150 ms | Release, editor dismissal, sibling changes, drawer |
+| branch-plain.txt | 39 / 51 | 38 ms | 61 ms | Release, four answer changes without recording |
+
+These journeys have different workloads. Frame pacing fails the motion gate, including without video capture. The last cold launch took 1127 ms. Conditional server updates are unavailable for the cursor. A concurrent change between reading and writing can still win. The client only sends the chosen leaf or a single new node. Test restricted accounts end to end, repeat on physical hardware and profile render-thread stalls before closing these gaps.
+
+Debug and release assembled. Lint reported 0 errors and 22 warnings. JVM suites passed 60 checks. The Android runner reported OK (18 tests) with 17 executed passes and one opt-in Whisper assumption skipped. A final fade-only change was built and verified interactively on the release APK after the instrumentation run.

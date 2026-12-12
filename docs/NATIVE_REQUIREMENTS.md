@@ -56,7 +56,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 |---|---|---|---|---|---|---|---|
 | CHAT-01.01 | Create saved conversation | V | V | - | - | - | Lab text turn and reload, CHAT-01/03 |
 | CHAT-01.02 | Reopen saved conversation | V | V | - | - | - | Lab text turn and reload, CHAT-01/03 |
-| CHAT-01.03 | Retain unsent text by chat | I | I | - | - | - | ClientViewModel and ChatScreen, process death open |
+| CHAT-01.03 | Retain unsent text by chat | V | V | - | - | - | native-notes-draft after a fork. In-memory switching only |
 | CHAT-01.04 | Retain attachments by chat | I | I | - | - | - | ClientViewModel and ChatScreen, process death open |
 | CHAT-01.05 | Retain model selection by chat | I | I | - | - | - | ClientViewModel and ChatScreen, process death open |
 | CHAT-01.06 | Restore scroll position | P | P | - | - | - | ClientViewModel and ChatScreen, process death open |
@@ -83,17 +83,17 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-06.02 | Reorder queue | M | M | - | - | - | No native flow |
 | CHAT-06.03 | Retry pending turn | M | M | - | - | - | No native flow |
 | CHAT-06.04 | Remove queued turn | M | M | - | - | - | No native flow |
-| CHAT-07.01 | Edit user text | M | M | - | - | - | No native flow |
-| CHAT-07.02 | Edit assistant text | M | M | - | - | - | No native flow |
+| CHAT-07.01 | Edit user text | V | V | P | Branch | K | edit-prompt.mp4 and native-edit-user-saved, new text branch only |
+| CHAT-07.02 | Edit assistant text | V | V | - | Branch | K | native-edit-assistant-saved, save as copy only |
 | CHAT-07.03 | Delete message | M | M | - | - | - | No native flow |
 | CHAT-08.01 | Regenerate response | I | I | - | Branch | K | See family |
 | CHAT-08.02 | Retry failed turn | I | I | - | - | - | See family |
 | CHAT-08.03 | Continue response | M | M | - | - | - | No native flow |
-| CHAT-09.01 | Open active path | I | I | - | API | - | See family |
+| CHAT-09.01 | Open active path | V | V | - | API | - | native-branch-restart, persisted active leaf |
 | CHAT-09.02 | Preserve sibling nodes on save | P | - | - | API | - | See family |
-| CHAT-09.03 | Navigate alternatives | M | M | - | - | - | No native flow |
-| CHAT-09.04 | Persist alternative choice | M | M | - | - | - | No native flow |
-| CHAT-09.05 | Fork through selected message | I | I | - | API | - | Clone and fork integration under test |
+| CHAT-09.03 | Navigate alternatives | V | V | P | API | - | branch-route.mp4, response siblings and nested turns |
+| CHAT-09.04 | Persist alternative choice | V | V | P | API | - | native-branch-restart, select-api-labs.json, cursor only |
+| CHAT-09.05 | Fork through selected message | V | V | P | API | - | fork-native.mp4 and fork-user-native.mp4, both roles |
 | CHAT-10.01 | Parallel models | M | M | - | - | - | No native flow |
 | CHAT-10.02 | Repeat identical model in different slots | M | M | - | - | - | No native flow |
 | CHAT-10.03 | Compare responses | M | M | - | - | - | No native flow |
@@ -119,7 +119,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-15.07 | Mark unread | M | M | - | - | - | No native flow |
 | CHAT-15.08 | Archive all | M | M | - | - | - | No native flow |
 | CHAT-15.09 | Unarchive all | M | M | - | - | - | No native flow |
-| CHAT-16.01 | Duplicate conversation | I | I | - | API | - | Clone and fork integration under test |
+| CHAT-16.01 | Duplicate conversation | V | V | P | API | - | clone-native.mp4 and copy-api-labs.json |
 | CHAT-16.02 | Publish snapshot | M | M | - | - | - | No native flow |
 | CHAT-16.03 | Copy shared link | M | M | - | - | - | No native flow |
 | CHAT-16.04 | Open shared link | M | M | - | - | - | No native flow |
@@ -269,25 +269,25 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 
 | ID | Check | Function | UI | Motion | Test | Shared | Evidence or gap |
 |---|---|---|---|---|---|---|---|
-| RENDER-01.01 | Paragraphs | I | I | - | - | - | See family |
-| RENDER-01.02 | Headings | I | I | - | - | - | See family |
+| RENDER-01.01 | Paragraphs | V | V | - | - | - | native-notes-light and native-notes-dark, persisted reply |
+| RENDER-01.02 | Headings | V | V | - | - | - | native-notes-light and native-notes-dark, level 2 |
 | RENDER-01.03 | Lists | I | I | - | - | - | See family |
-| RENDER-01.04 | Bold text | I | I | - | - | - | See family |
+| RENDER-01.04 | Bold text | V | V | - | - | - | native-branch-light and native-branch-return |
 | RENDER-01.05 | Inline code | I | I | - | - | - | See family |
 | RENDER-01.06 | Horizontal tables | I | I | - | - | - | See family |
 | RENDER-01.07 | Streaming Markdown | P | P | - | - | - | See family |
 | RENDER-01.08 | Nested Markdown | M | M | - | - | - | No native flow |
-| RENDER-01.09 | GFM checkboxes read-only | I | I | - | Markdown | K | NativeMarkdown and MarkdownBlocks, device review open |
-| RENDER-01.10 | Strikethrough | I | I | - | - | - | NativeMarkdown and MarkdownBlocks, device review open |
-| RENDER-01.11 | Table alignment | I | I | - | Markdown | K | NativeMarkdown and MarkdownBlocks, device review open |
-| RENDER-01.12 | Escaped table pipes | I | I | - | Markdown | K | NativeMarkdown and MarkdownBlocks, device review open |
+| RENDER-01.09 | GFM checkboxes read-only | V | V | - | Markdown | K | native-notes-light and native-notes-dark, checked and open states |
+| RENDER-01.10 | Strikethrough | V | V | - | - | - | native-notes-light and native-notes-dark, task text |
+| RENDER-01.11 | Table alignment | V | V | - | Markdown | K | native-notes-light and native-notes-dark, left and right |
+| RENDER-01.12 | Escaped table pipes | V | V | - | Markdown | K | native-notes-light and native-notes-dark, escaped pipe within a cell |
 | RENDER-01.13 | Hard line breaks | I | I | - | Markdown | K | NativeMarkdown and MarkdownBlocks, device review open |
 | RENDER-01.14 | Long reply performance | M | M | - | - | - | No native flow |
-| RENDER-02.01 | Render fenced code | I | I | - | - | - | See family |
+| RENDER-02.01 | Render fenced code | V | V | - | - | - | native-notes-light and native-notes-dark, Python fence |
 | RENDER-02.02 | Copy code | I | I | - | - | - | See family |
-| RENDER-02.03 | Show language | I | I | - | - | - | See family |
+| RENDER-02.03 | Show language | V | V | - | - | - | native-notes-light and native-notes-dark, Python label |
 | RENDER-02.04 | Syntax highlighting | P | P | - | - | - | See family |
-| RENDER-02.05 | Save code file | I | I | - | - | - | NativeMarkdown and MarkdownBlocks, device review open |
+| RENDER-02.05 | Save code file | V | V | - | - | - | native-code-picker and exact UTF-8 readback from Download/code.txt |
 | RENDER-02.06 | Variable length fences | I | I | - | Markdown | K | NativeMarkdown and MarkdownBlocks, device review open |
 | RENDER-03.01 | LaTeX | M | M | - | - | - | No native flow |
 | RENDER-03.02 | Mermaid diagrams | M | M | - | - | - | No native flow |
