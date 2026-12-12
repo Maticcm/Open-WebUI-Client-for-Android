@@ -1,32 +1,50 @@
-<img src="design/icons/openwebui-client-icon.svg" width="80" alt="Open WebUI Client icon">
+<p align="center">
+  <img src="design/icons/openwebui-client-icon.svg" width="88" alt="Open WebUI Client icon">
+</p>
+<h1 align="center">Open WebUI Client for Android</h1>
+<p align="center">Your Open WebUI conversations, at home on Android.</p>
+<p align="center">
+  <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/tag/v2.0.0-beta.1"><img src="https://img.shields.io/badge/version-2.0.0--beta.1-555555?style=flat" alt="Version 2.0.0 beta 1"></a>
+  <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases"><img src="https://img.shields.io/github/downloads/Maticcm/Open-WebUI-Client-for-Android/total?color=555555&amp;style=flat" alt="Total GitHub release downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555555?style=flat" alt="GPL version 3 license"></a>
+  <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/actions/workflows/android.yml"><img src="https://github.com/Maticcm/Open-WebUI-Client-for-Android/actions/workflows/android.yml/badge.svg?branch=main" alt="Android build status"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/tag/v2.0.0-beta.1"><img src="https://img.shields.io/badge/Download-Beta%201-222222?style=for-the-badge" alt="Download Beta 1"></a>
+</p>
+<p align="center">
+  <a href="#quick-start">Quick start</a> · <a href="#development-status">Status</a> · <a href="ROADMAP.md">Roadmap</a> · <a href="#build-and-contribute">Contribute</a>
+</p>
 
-# Open WebUI Client for Android
+<p align="center">
+  <img src="docs/images/welcome.png" width="220" alt="Welcome screen in light mode with appearance settings">
+  <img src="docs/images/welcome-dark.png" width="220" alt="Welcome screen in dark mode with appearance settings">
+  <img src="docs/images/chat-final.png" width="220" alt="A saved conversation with a walking itinerary for Ljubljana">
+</p>
 
-An independent native Android client for [Open WebUI](https://github.com/open-webui/open-webui). Connect to your own server, choose a model and continue a conversation across devices. The Android interface is built in Jetpack Compose.
+Open WebUI Client is an independent Android app for connecting to your [Open WebUI](https://github.com/open-webui/open-webui) server. V2 rebuilds the interface in native Jetpack Compose and keeps your conversations available across devices through your server.
 
-**Public Beta 1** · [Download APK](https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/download/v2.0.0-beta.1/Open-WebUI-Client-2.0.0-beta.1.apk) · [SHA-256](https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/download/v2.0.0-beta.1/Open-WebUI-Client-2.0.0-beta.1.apk.sha256) · [Release notes](https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/tag/v2.0.0-beta.1)
+## Features
 
-> **Installing over V1 will fail.** V2 keeps the package name but uses a new signing key. Before uninstalling V1, save drafts and your server address, then confirm that you can sign in and see your chats on the server. Uninstalling erases local app data. Chats saved on the server stay there.
+- Connect to a server, sign in with a password and select a model.
+- Stream responses and reopen, search and branch conversations.
+- Read formatted messages and code blocks.
+- Choose light or dark mode and customize fonts, conversation text size and spacing.
+- Try dictation and read-aloud with a compatible server. Voice calls are experimental.
 
-<img src="docs/images/welcome.png" width="280" alt="Welcome screen with appearance choices and setup"> <img src="docs/images/chat-final.png" width="280" alt="A saved Qwen3 conversation with a walking itinerary for Ljubljana">
+## Quick start
 
-## Connect your server
+You need Android 7.0 or later and a reachable Open WebUI server with password login and an available model. Beta testing used Open WebUI 0.14.0.
 
-1. Use Android 7.0 or later and a reachable Open WebUI server with password login and an available model. Beta testing used Open WebUI 0.14.0.
-2. Download the APK, compare its SHA-256 with the checksum and open it. Allow installation from the download source if prompted.
-3. Enter the server base URL, including any proxy prefix, such as `https://chat.example.org`. Use HTTPS. Plain HTTP requires consent and exposes traffic on the network.
-4. Sign in, choose an appearance and select a model. If the server is on another computer, use its reachable hostname instead of localhost.
+1. Download the [beta APK](https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/tag/v2.0.0-beta.1) and verify its SHA-256 checksum. Open the APK and allow installation from your download source if prompted.
+2. Enter your server URL, including any reverse-proxy prefix. Use HTTPS when possible. HTTP requires explicit consent and exposes traffic on the network.
+3. Sign in, choose your appearance and select a model. Use a reachable hostname for a server on another computer.
 
-## What to try
-
-- Stream a reply, switch models and reopen saved conversations from history.
-- Search chats, follow conversation branches and read formatted answers with code blocks.
-- Customize text size, spacing and separate chat and code fonts. Inter and JetBrains Mono ship with the app.
-- Try dictation and read-aloud with a compatible audio setup. Voice calls are experimental.
-
-OIDC-only login, realtime voice, advanced collaboration and full administration are outside the verified beta scope. Keep the web interface available for those workflows.
+> **Moving from V1** requires uninstalling V1 because V2 uses a different signing key. Save local drafts and your server address first, and confirm that you can sign in to the server. Uninstalling removes local app data. Server-saved chats remain on the server.
 
 ## Development status
+
+Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are still in development. The counts below are generated from the [acceptance ledger](docs/NATIVE_REQUIREMENTS.md).
 
 <!-- metrics:start -->
 | Measure | Checks | Share |
@@ -41,27 +59,37 @@ OIDC-only login, realtime voice, advanced collaboration and full administration 
 65 VERIFIED · 88 IMPLEMENTED · 13 PARTIAL · 461 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
-Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
+Automated test coverage counts requirements linked to tests. Portability counts requirements with shared Kotlin implementations. [See the technical matrix](docs/NATIVE_FEATURE_PARITY.md) for definitions and evidence.
 
-See the [roadmap](ROADMAP.md), [technical matrix](docs/NATIVE_FEATURE_PARITY.md) and [changelog](CHANGELOG.md).
+## Roadmap
+
+Upcoming work includes broader authentication, attachments, audio, workspace and accessibility coverage. See the [roadmap and complete feature checklist](ROADMAP.md) and the [changelog](CHANGELOG.md).
 
 ## Build and contribute
 
-Use JDK 17, Android SDK 36, Build Tools 36.0.0 and Python 3.10 or later. From a checkout of `main`, set `ANDROID_HOME` or configure the SDK in Android Studio.
+Install JDK 17, Android SDK 36, Build Tools 36.0.0 and Python 3.10 or later. Set `ANDROID_HOME` or configure the SDK in Android Studio, then run:
 
 ```sh
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :shared:jvmTest :app:lintDebug
 python3 docs/check_parity.py
 ```
 
-On Windows use `gradlew.bat` and `python`. The debug APK is under `app/build/outputs/apk/debug/`.
+On Windows use `gradlew.bat` and `python`. The debug APK is in `app/build/outputs/apk/debug/`.
 
-[app](app) owns Android screens, networking and device services. [shared](shared) holds portable Kotlin logic and selected Compose Multiplatform UI. iOS is planned. There is no verified iOS app.
+Open pull requests against `main`. Include tests and screenshots when relevant. Update the [acceptance checks](docs/NATIVE_REQUIREMENTS.md) and run `python3 docs/check_parity.py --write` to synchronize progress. [Report an issue](https://github.com/Maticcm/Open-WebUI-Client-for-Android/issues/new) with reproduction steps and app, Android and server versions. Remove private data and credentials.
 
-Open pull requests against `main` with regression tests and screenshots for UI changes. Update the [acceptance checks](docs/NATIVE_REQUIREMENTS.md) with evidence and run `python3 docs/check_parity.py --write`. [Report a bug](https://github.com/Maticcm/Open-WebUI-Client-for-Android/issues/new) with Android, app and server versions, steps, and expected and actual results. Remove tokens, private URLs and chat content.
+## Known limitations
 
-## License and credits
+OIDC-only login, realtime voice, advanced collaboration and full administration are outside the verified beta scope. iOS is planned, but no iOS app has been verified. See the [roadmap](ROADMAP.md) for current gaps.
 
-[GPL v3](LICENSE) · [Font licenses](app/src/main/assets/font-licenses) · [V1 source](https://github.com/Maticcm/Open-WebUI-Client-for-Android/tree/legacy)
+## License and attribution
 
-This independent project is unaffiliated with the Open WebUI team. [Open WebUI](https://openwebui.com/) provides the server and the reference interface and retains its own branding and license. [Support development on Ko-fi](https://ko-fi.com/maticcukimikeln).
+Released under the [GNU GPL v3](LICENSE). Bundled fonts have their own [license notices](app/src/main/assets/font-licenses). [V1 remains available](https://github.com/Maticcm/Open-WebUI-Client-for-Android/tree/legacy).
+
+This independent project is unaffiliated with the Open WebUI team. [Open WebUI](https://openwebui.com/) provides the server and reference interface and retains its own branding and license.
+
+## Support the project
+
+If this app is useful to you, you can support its development on Ko-fi.
+
+<a href="https://ko-fi.com/maticcukimikeln"><img src="https://storage.ko-fi.com/cdn/brandasset/v2/support_me_on_kofi_red.png" width="210" alt="Support me on Ko-fi"></a>
