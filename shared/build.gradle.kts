@@ -25,6 +25,7 @@ kotlin {
             api(libs.multiplatform.foundation)
             api(libs.kotlinx.coroutines)
             implementation(libs.kotlinx.json)
+            implementation("com.doist.x:normalize:1.2.0")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

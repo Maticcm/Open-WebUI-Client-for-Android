@@ -9,7 +9,7 @@
 - Store an encrypted recovery record before saving a user message and check history before retrying an unconfirmed save.
 - Add confirmed JSON prompt import and an interruption notice. Partial writes still require review.
 - Preserve draft attachments after camera-related process eviction.
-- Add prompt cloning with an option to retain sharing access.
+- Add prompt cloning with an option to retain sharing access and normalize accented commands.
 
 ## 2.0.0-beta.1
 

@@ -84,7 +84,7 @@ OIDC-only login, realtime voice, advanced collaboration and full administration 
 
 ## License and attribution
 
-Released under the [GNU GPL v3](LICENSE). Bundled fonts have their own [license notices](app/src/main/assets/font-licenses). [V1 remains available](https://github.com/Maticcm/Open-WebUI-Client-for-Android/tree/legacy).
+Released under the [GNU GPL v3](LICENSE). Bundled fonts have their own [license notices](app/src/main/assets/font-licenses). Unicode normalization uses [doistx-normalize](https://github.com/Doist/doistx-normalize), distributed under its [MIT license](app/src/main/assets/normalize-license.txt). [V1 remains available](https://github.com/Maticcm/Open-WebUI-Client-for-Android/tree/legacy).
 
 This independent project is unaffiliated with the Open WebUI team. [Open WebUI](https://openwebui.com/) provides the server and reference interface and retains its own branding and license.
 

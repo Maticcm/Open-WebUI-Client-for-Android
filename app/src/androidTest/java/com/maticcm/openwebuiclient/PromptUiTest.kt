@@ -45,6 +45,23 @@ class PromptUiTest {
         compose.onNodeWithText("Export prompt").assertDoesNotExist()
     }
 
+    @Test fun accentedCommandIsNormalizedInCloneEditor() {
+        val accented = source.copy(summary = source.summary.copy(name = "Café", command = "/Čuk Café"))
+        val localized = object : PromptLibrary by library {
+            override suspend fun page(filter: PromptFilter, number: Int) = PromptPage(listOf(accented.summary), 1)
+            override suspend fun detail(id: String) = accented
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalPromptLibrary provides localized) {
+                OpenWebUiTheme(Appearance.DARK) { Surface { PromptScreen {} } }
+            }
+        }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Café").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Café").performClick()
+        compose.onNodeWithText("Clone prompt").performClick()
+        compose.onNodeWithContentDescription("Command").assertTextEquals("/cuk-cafe-clone")
+    }
+
     @Test fun readOnlyResultCanBeClonedButNeverEditedOrDeleted() {
         compose.setContent {
             CompositionLocalProvider(LocalPromptLibrary provides library) {

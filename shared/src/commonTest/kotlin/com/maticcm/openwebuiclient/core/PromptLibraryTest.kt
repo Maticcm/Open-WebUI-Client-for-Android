@@ -40,6 +40,10 @@ class PromptLibraryTest {
         check(!clone.draft.copy(command = "//trip").valid && !clone.draft.copy(command = "bad!").valid)
         val legacy = source.copy(summary = source.summary.copy(command = "/CUSTOM  Query!"))
         assertEquals("/custom-query-clone", PromptEditing.copyOf(legacy).draft.command)
+        val accented = source.copy(summary = source.summary.copy(command = "/Čuk Café"))
+        val decomposed = source.copy(summary = source.summary.copy(command = "/C\u030cuk Cafe\u0301"))
+        assertEquals("/cuk-cafe-clone", PromptEditing.copyOf(accented).draft.command)
+        assertEquals(PromptEditing.copyOf(accented).draft.command, PromptEditing.copyOf(decomposed).draft.command)
     }
     @Test fun importParsesExportedFieldsAndRejectsBadRowsBeforeAnyWrites() {
         val drafts = parsePromptImport("""[{"name":"Travel","command":"trip","content":"Plan {{city}}","tags":["旅","A & B"],"id":"ignored"}]""")

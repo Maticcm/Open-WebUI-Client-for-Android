@@ -234,7 +234,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | WORK-04.09 | Restore prompt version | M | M | - | - | - | No native flow |
 | WORK-04.10 | Import prompt | P | P | - | PromptUi | K | Admin import and restricted account denial tested on v0.14. Seeded interruption notice survives restart. Actual interrupted writes remain open |
 | WORK-04.11 | Export prompt | I | I | - | Prompts | - | Admin v0.14 device export and restricted account denial tested. Motion and other versions remain open |
-| WORK-04.12 | Clone prompt | P | P | - | Prompts | K | v0.14 admin clone and cleanup, prompt-clone.png. Live sharing grants and Unicode normalization remain open |
+| WORK-04.12 | Clone prompt | P | P | - | Prompts | K | v0.14 admin clone and cleanup, prompt-clone.png. Live sharing grants and multi-version checks remain open. Unicode canonical decomposition passed JVM and dark-theme Android editor tests |
 | WORK-05.01 | List skills | M | M | - | - | - | No native flow |
 | WORK-05.02 | Create skill | M | M | - | - | - | No native flow |
 | WORK-05.03 | Edit skill | M | M | - | - | - | No native flow |

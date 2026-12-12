@@ -1,5 +1,7 @@
 package com.maticcm.openwebuiclient.core
 
+import doist.x.normalize.Form
+import doist.x.normalize.normalize
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -108,6 +110,8 @@ data class PromptEditing(
         fun copyOf(source: WorkspacePrompt): PromptEditing {
             val template = PromptDraft.from(source)
             val command = (template.command.removePrefix("/") + " clone")
+                .normalize(Form.NFD)
+                .replace(Regex("[\u0300-\u036f]"), "")
                 .replace(Regex("\\s+"), "-")
                 .filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }
                 .lowercase()
