@@ -13,6 +13,60 @@ import org.junit.Test
 
 /** Explicit opt-in. Sends only the generated lab phrase to the disposable emulator lab. */
 class VoiceLabTest {
+    @Test fun changingEditorDuringVoiceRequiresReview() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val empty = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("test", "Test"),
+            fileUploadAllowed = true)
+        var state = empty
+        val actions = mutableListOf<ClientAction>()
+        var pending = CompletableDeferred<String>()
+        val service = object : VoiceService {
+            override suspend fun configuration() = VoiceConfig(true, true, true, false, emptyMap(),
+                "punctuation", null, VoicePreferences(autoSend = true))
+            override suspend fun transcribe(wav: ByteArray, language: String) = pending.await()
+            override suspend fun synthesize(input: String, voice: String) = error("Unexpected playback")
+            override fun connect(chat: Conversation?, model: String, receive: (VoiceEvent) -> Unit) =
+                error("Unexpected bridge")
+        }
+        withContext(Dispatchers.Main) {
+            val voice = VoiceController(context, service, { state }, { action ->
+                actions.add(action)
+                if (action is ClientAction.Draft) state = state.copy(draft = action.text)
+            }, { _, _, _ -> error("Unexpected save") }) {
+                flow { emit(ByteArray(640)); awaitCancellation() }
+            }
+            try {
+                voice.configure()
+                voice.begin(true)
+                check(voice.call && voice.recording)
+                state = empty.copy(draft = "Shared")
+                voice.observe(state)
+                check(!voice.call && !voice.recording && actions.isEmpty() && state.draft == "Shared")
+
+                suspend fun dictate(changed: ClientState) {
+                    actions.clear()
+                    state = empty
+                    pending = CompletableDeferred()
+                    voice.begin(false)
+                    voice.confirm()
+                    check(voice.transcribing)
+                    state = changed // No observe call. The result can arrive before recomposition.
+                    pending.complete("Hello")
+                    withTimeout(5000) { while (voice.transcribing) delay(10) }
+                }
+                dictate(empty.copy(draft = "Shared"))
+                check(actions == listOf(ClientAction.Draft("Shared Hello")))
+                val file = ChatAttachment("one", "notes.txt", "text/plain")
+                dictate(empty.copy(draftAttachments = listOf(file)))
+                check(actions == listOf(ClientAction.Draft("Hello")) && state.draftAttachments == listOf(file))
+                dictate(empty)
+                check(actions == listOf(ClientAction.Draft("Hello"), ClientAction.Send))
+            } finally {
+                voice.dispose()
+            }
+        }
+    }
+
     @Test fun dictationStopsAtLimitAndCannotCrossChats() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val model = ChatModel("test", "Test")

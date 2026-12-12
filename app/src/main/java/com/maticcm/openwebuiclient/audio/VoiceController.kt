@@ -60,6 +60,10 @@ internal class VoiceController(
     private var autoId: String? = null
     private var ignored: String? = null
     private var busyTurn = false
+    private var submittedDraft: String? = null
+    private data class Editor(val text: String, val files: List<ChatAttachment>)
+    private var initialEditor: Editor? = null
+    private fun ClientState.editor() = Editor(draft, draftAttachments)
     private var origin: String? = null
     var limitReached by mutableStateOf(false)
         private set
@@ -90,6 +94,7 @@ internal class VoiceController(
         error = null
         disconnected = false
         origin = current().conversation?.id
+        initialEditor = if (handsFree) null else current().editor()
         limitReached = false
         call = handsFree
         muted = false
@@ -161,37 +166,59 @@ internal class VoiceController(
         frames.clear()
     }
 
+    // Shares and file picker results can reach the editor while voice owns the screen.
+    private fun stopForNewDraft(state: ClientState): Boolean {
+        if (!call) return false
+        val ownTurn = busyTurn && state.draft == submittedDraft
+        if (state.draftAttachments.isEmpty() && (state.draft.isBlank() || ownTurn)) return false
+        end()
+        error = "Voice ended because your draft changed. Review it before sending."
+        return true
+    }
+
     private fun transcribe(samples: List<ByteArray>) {
-        if (samples.isEmpty()) return
+        if (samples.isEmpty() || stopForNewDraft(current())) return
         transcribing = true
         val chatId = current().conversation?.id
+        val session = epoch
         transcription = scope.launch {
             try {
                 val wav = withContext(Dispatchers.Default) { waveFile(samples) }
                 val result = service.transcribe(wav, options.language)
-                if (current().conversation?.id != chatId || current().destination != Destination.CHAT) return@launch
+                val state = current()
+                if (session != epoch || state.conversation?.id != chatId || state.destination != Destination.CHAT ||
+                    stopForNewDraft(state)) return@launch
                 if (result.isBlank()) {
                     if (!call) error = "No speech detected. Try again."
                     return@launch
                 }
-                val combined = listOf(current().draft, result).filter(String::isNotBlank).joinToString(" ")
-                dispatch(ClientAction.Draft(combined))
-                if ((call || options.autoSend) && !current().isBusy && combined.length <= 12000 &&
-                    current().selectedModel != null && current().attachmentsSupported) {
+                val combined = listOf(state.draft, result).filter(String::isNotBlank).joinToString(" ")
+                val send = (call || (options.autoSend && initialEditor == state.editor())) &&
+                    !state.isBusy && combined.length <= 12000 && state.selectedModel != null && state.attachmentsSupported
+                if (call && send) {
                     busyTurn = true
+                    submittedDraft = combined
+                }
+                dispatch(ClientAction.Draft(combined))
+                if (send && current().draft == combined && current().draftAttachments == state.draftAttachments) {
                     dispatch(ClientAction.Send)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                disconnect("Couldn’t transcribe. Check your connection.")
+                if (epoch == session) disconnect("Couldn’t transcribe. Check your connection.")
             } finally {
-                transcribing = false
+                if (epoch == session) {
+                    transcribing = false
+                    initialEditor = null
+                }
             }
         }
     }
 
     fun observe(state: ClientState) {
+        if (stopForNewDraft(state)) return
+        if (initialEditor != null && initialEditor != state.editor()) initialEditor = null
         if (!call && (recording || transcribing || speakingId != null) && origin != state.conversation?.id) {
             end()
             return
@@ -202,6 +229,7 @@ internal class VoiceController(
         }
         if (busyTurn && !state.isBusy) {
             busyTurn = false
+            submittedDraft = null
             if (call && state.notice != null && state.draft.isNotEmpty()) disconnect("Couldn’t send your message")
         }
         if (bridge != null || config?.read != true) return
@@ -344,6 +372,8 @@ internal class VoiceController(
         epoch++
         call = false
         busyTurn = false
+        initialEditor = null
+        submittedDraft = null
         recording = false
         transcribing = false
         limitReached = false
