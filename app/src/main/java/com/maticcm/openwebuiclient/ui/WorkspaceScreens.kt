@@ -686,7 +686,7 @@ internal fun ModelMenu(state: ClientState, onAction: (ClientAction) -> Unit) {
         }) else null
         if (useSheet) {
             if (open) ModelPicker(state, ::dismiss, onSelect, onSetDefault = setDefault)
-        } else InkMenu(open, ::dismiss) {
+        } else InkMenu(open, ::dismiss, filtering = query.isNotEmpty()) {
             InkField(query, { query = it }, "Search a model", Modifier.width(294.dp), search = true)
             val matches = state.models.filter { it.matches(query.trim()) }
             if (matches.isEmpty()) Text("No matching models.", Modifier.padding(start = 38.dp, top = 12.dp, bottom = 12.dp))

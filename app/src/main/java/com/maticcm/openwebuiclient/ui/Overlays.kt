@@ -79,7 +79,10 @@ internal class AnchorPosition(
 }
 
 @Composable
-internal fun InkMenu(expanded: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun InkMenu(
+    expanded: Boolean, onClose: () -> Unit, filtering: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val reveal = remember { Animatable(0f) }
     if (!expanded && reveal.value == 0f) return
     LaunchedEffect(expanded) {
@@ -93,6 +96,10 @@ internal fun InkMenu(expanded: Boolean, onClose: () -> Unit, content: @Composabl
     val maxHeight = with(density) {
         (viewport.height - safe.getBottom(this) - safe.getTop(this)).coerceAtLeast(0).toDp() - Overlay.gutter * 2
     }
+    // When the popup opens upward, shrinking results would move the caret on every keystroke.
+    var unfilteredHeight by remember(viewport, density) { mutableIntStateOf(0) }
+    val limit = maxHeight.coerceAtLeast(Layout.touchTarget)
+    val minimum = if (filtering) with(density) { unfilteredHeight.toDp().coerceAtMost(limit) } else 0.dp
     var pivot by remember { mutableStateOf(TransformOrigin.Center) }
     val position = remember(density) {
         with(density) { AnchorPosition(Overlay.gutter.roundToPx(), 2.dp.roundToPx()) { pivot = it } }
@@ -104,7 +111,8 @@ internal fun InkMenu(expanded: Boolean, onClose: () -> Unit, content: @Composabl
         CompositionLocalProvider(LocalContentColor provides colors.onSurface, LocalMenuActive provides expanded) {
             Column(
                 Modifier.widthIn(min = minOf(184.dp, maxWidth), max = maxWidth).width(IntrinsicSize.Max)
-                    .heightIn(max = maxHeight.coerceAtLeast(48.dp))
+                    .heightIn(min = minimum, max = limit)
+                    .onSizeChanged { if (!filtering) unfilteredHeight = it.height }
                     .graphicsLayer {
                         val t = reveal.value
                         transformOrigin = pivot
@@ -113,7 +121,7 @@ internal fun InkMenu(expanded: Boolean, onClose: () -> Unit, content: @Composabl
                         scaleY = scaleX
                         translationY = (if (pivot.pivotFractionY > .5f) 5.dp else (-5).dp).toPx() * (1f - t)
                     }
-                    .shadow(7.dp, Overlay.menu).background(Overlay.surface, Overlay.menu)
+                    .shadow(4.dp, Overlay.menu).background(Overlay.surface, Overlay.menu)
                     .border(1.dp, colors.onSurface.copy(alpha = .085f), Overlay.menu)
                     .onPreviewKeyEvent {
                         if (it.type != KeyEventType.KeyDown) false
