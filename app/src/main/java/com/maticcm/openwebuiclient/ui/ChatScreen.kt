@@ -144,9 +144,11 @@ internal fun ChatScreen(
         if (state.staleConversation) {
             Row(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("Offline · Saved copy", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                val pending = chat?.unconfirmedReply == true
+                Text(if (pending) "Save unconfirmed. Copy this reply before leaving or reloading." else "Offline · Saved copy",
+                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                InkButton("Retry", { state.conversation?.let { onAction(ClientAction.OpenConversation(it.id)) } },
+                InkButton(if (pending) "Reload" else "Retry", { state.conversation?.let { onAction(ClientAction.OpenConversation(it.id)) } },
                     enabled = !state.isBusy, filled = false)
             }
         }

@@ -51,6 +51,7 @@ data class Conversation(
     val folderId: String? = null,
     val updatedAt: Long? = null,
     val supportsBranchEdits: Boolean = false,
+    val unconfirmedReply: Boolean = false,
 )
 data class ConversationSummary(
     val id: String,

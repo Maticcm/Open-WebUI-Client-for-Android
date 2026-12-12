@@ -632,7 +632,13 @@ internal class ClientViewModel(
                 archivedHistory = it.archivedHistory?.map { entry -> if (entry.id == id) entry.copy(
                     title = renamed.title, updatedAt = renamed.updatedAt ?: entry.updatedAt,
                 ) else entry },
-                conversation = if (it.conversation?.id == id) renamed else it.conversation,
+                conversation = it.conversation?.let { active ->
+                    when {
+                        active.id != id -> active
+                        active.unconfirmedReply -> active.copy(title = renamed.title)
+                        else -> renamed
+                    }
+                },
             )
         }
     }
@@ -735,6 +741,7 @@ internal class ClientViewModel(
         val response = StringBuilder()
         val reasoning = StringBuilder()
         val citations = linkedSetOf<Citation>()
+        var awaitingSave = false
         fun message() = reply.copy(text = response.toString(), reasoning = reasoning.toString(), citations = citations.toList())
         update { it.copy(isStreaming = true, conversation = branch.withReply(reply)) }
         try {
@@ -751,6 +758,7 @@ internal class ClientViewModel(
             }
             if (response.isEmpty()) throw ApiException(null, "The model returned an empty response.")
             update { it.copy(isStreaming = false) }
+            awaitingSave = true
             val final = gateway.saveConversation(
                 profile.endpoint, session.token, branch.withReply(message()),
             )
@@ -759,8 +767,17 @@ internal class ClientViewModel(
             update { it.copy(conversation = previous, notice = "Generation stopped. The prompt is saved in history.") }
             throw cancelled
         } catch (error: Exception) {
-            update { it.copy(conversation = previous) }
-            throw error
+            if (awaitingSave && error is ApiException && error.status !in listOf(401, 403, 404)) {
+                // A failed acknowledgement may still have committed. Keep the exact reply for
+                // copying and reconcile by reading, never replay a generation or a write.
+                cache.remove(branch.id)
+                reloadChatId = branch.id
+                update { it.copy(conversation = branch.withReply(message()).copy(unconfirmedReply = true),
+                    staleConversation = true, notice = null) }
+            } else {
+                update { it.copy(conversation = previous) }
+                throw error
+            }
         }
     }
 

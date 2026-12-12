@@ -102,6 +102,52 @@ class ChatBetaLabTest {
         check(read.messages.last().modelId == fixtureId)
     }
 
+    @Test fun lostReplyAcknowledgementKeepsTextAndReloadsWithoutResending() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        runBlocking(Dispatchers.Main) {
+            val profiles = store.load()
+            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            val server = profile.endpoint
+            check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080" && server.allowInsecure)
+            val writer = checkNotNull(store.loadSession(profile))
+            val api = OpenWebUiApi()
+            var writes = 0
+            var ours: String? = null
+            val delayed = object : OpenWebUiGateway by api {
+                override suspend fun saveConversation(
+                    server: ServerEndpoint, token: String, conversation: Conversation,
+                ): Conversation {
+                    val saved = api.saveConversation(server, token, conversation)
+                    if (conversation.id.isBlank()) ours = saved.id
+                    if (++writes == 2) throw ApiException(null, "Missing final acknowledgement", offline = true)
+                    return saved
+                }
+            }
+            val model = ClientViewModel(delayed, store)
+            try {
+                withTimeout(60_000) {
+                    model.state.first { !it.isBusy && it.models.isNotEmpty() }
+                    model.dispatch(ClientAction.SelectModel(fixtureId))
+                    check(model.state.value.selectedModel?.id == fixtureId)
+                    model.dispatch(ClientAction.Draft(prompt))
+                    model.dispatch(ClientAction.Send)
+                    val failed = model.state.first { !it.isBusy && it.staleConversation }
+                    val copy = checkNotNull(failed.conversation)
+                    check(copy.unconfirmedReply && copy.messages.last().text.contains("A readable reply"))
+                    model.dispatch(ClientAction.OpenConversation(copy.id))
+                    val refreshed = model.state.first { !it.isBusy && !it.staleConversation }
+                    val read = checkNotNull(refreshed.conversation)
+                    check(!read.unconfirmedReply && writes == 2)
+                    compare(copy, read)
+                }
+            } finally {
+                ours?.let { api.deleteConversation(server, writer.token, it) }
+            }
+        }
+    }
+
     @Test fun streamAndReopenFromAnotherLogin() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
