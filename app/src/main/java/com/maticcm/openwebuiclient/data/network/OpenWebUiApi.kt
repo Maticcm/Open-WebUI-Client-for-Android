@@ -16,7 +16,9 @@ import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.ServerEndpoint
 import com.maticcm.openwebuiclient.core.isRasterAttachmentType
 import java.io.IOException
+import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import kotlin.coroutines.resume
@@ -76,25 +78,65 @@ class OpenWebUiApi : OpenWebUiGateway {
         .callTimeout(10, TimeUnit.MINUTES)
         .build()
 
-    override suspend fun probe(server: ServerEndpoint): String =
-        request(server, listOf("api", "version"))
-            .objectValue().requiredString("version")
+    override suspend fun probe(server: ServerEndpoint): String {
+        val version = probeResource(server, "version").string("version")?.trim()
+        if (version == null || version.length > 80 || !VERSION.matches(version)) {
+            throw ApiException(null, "This server did not report a valid Open WebUI version. Check the address or update the server.")
+        }
+        val config = try {
+            probeResource(server, "config")
+        } catch (failure: ApiException) {
+            // Some older deployments expose the version endpoint without public configuration.
+            if (failure.status in setOf(404, 405, 501)) return version
+            throw failure
+        }
+        val features = config.nested("features")
+        val problem = when {
+            config.boolean("onboarding") == true -> "Set up the first administrator in Open WebUI in a browser, then reconnect."
+            features?.boolean("auth_trusted_header") == true ->
+                "This Open WebUI server uses a sign-in gateway. Ask your administrator about password access."
+            features?.boolean("auth") == false ->
+                "This Open WebUI server runs without accounts. The app currently requires password sign-in."
+            features?.boolean("enable_login_form") == false ->
+                "Password sign-in is disabled on this Open WebUI server. Ask your administrator about access."
+            else -> null
+        }
+        if (problem != null) throw ApiException(403, problem)
+        return version
+    }
+
+    private suspend fun probeResource(server: ServerEndpoint, resource: String): JsonObject = try {
+        request(server, listOf("api", resource), onboarding = true).objectValue()
+    } catch (failure: ApiException) {
+        val message = when (failure.status) {
+            401, 403 -> "A gateway is blocking Open WebUI. Ask your administrator about API access."
+            404 -> "Open WebUI wasn’t found. Check the server address and any proxy path."
+            502, 503, 504 -> "Open WebUI is unavailable. Check that the server and proxy are running."
+            else -> throw failure
+        }
+        throw ApiException(failure.status, message)
+    }
 
     override suspend fun signIn(server: ServerEndpoint, email: String, password: String): Account {
         val result = try {
             request(
                 server,
                 listOf("api", "v1", "auths", "signin"),
+                onboarding = true,
                 body = buildJsonObject {
                     put("email", email.trim())
                     put("password", password)
                 },
             ).objectValue()
         } catch (failure: ApiException) {
-            if (failure.status == 400) {
-                throw ApiException(400, "The server did not accept the sign-in details.")
+            val message = when (failure.status) {
+                400, 401 -> "Check your email and password and try again."
+                403 -> "Sign-in is restricted. Ask your server administrator about account access."
+                404, 405 -> "Password sign-in is unavailable. Check the Open WebUI address and server version."
+                422 -> "Check that your email address is complete."
+                else -> throw failure
             }
-            throw failure
+            throw ApiException(failure.status, message)
         }
         val token = result.string("token")?.takeIf(String::isNotBlank)
         if (token == null) {
@@ -489,10 +531,12 @@ class OpenWebUiApi : OpenWebUiGateway {
         body: JsonElement? = null,
         delete: Boolean = false,
         rawBody: RequestBody? = null,
+        onboarding: Boolean = false,
     ): JsonElement = suspendCancellableCoroutine { continuation ->
         val request = buildRequest(server, path, token, body, query, delete, rawBody)
         val client = if (request.method == "GET") readHttp else http
         val call = client.newCall(request)
+        if (onboarding && request.method == "GET") call.timeout().timeout(15, TimeUnit.SECONDS)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
@@ -503,7 +547,11 @@ class OpenWebUiApi : OpenWebUiGateway {
                 try {
                     val payload = response.use {
                         it.requireSuccess()
-                        if (delete && it.code == 204) JsonObject(emptyMap()) else it.readJson()
+                        when {
+                            onboarding -> it.readOnboardingResponse()
+                            delete && it.code == 204 -> JsonObject(emptyMap())
+                            else -> it.readJson()
+                        }
                     }
                     continuation.resume(payload)
                 } catch (failure: Exception) {
@@ -541,6 +589,7 @@ class OpenWebUiApi : OpenWebUiGateway {
 
     private companion object {
         val JSON = "application/json".toMediaType()
+        val VERSION = Regex("""[vV]?[0-9]+(?:\.[0-9]+)+(?:[A-Za-z+-][A-Za-z0-9.+_-]*)?""")
         val CHAT_PATH = listOf("api", "v1", "chats")
         val FILE_PATH = listOf("api", "v1", "files")
         const val PAGE_SIZE = 60
@@ -575,6 +624,19 @@ internal fun endpointUrl(
     }.build()
 }
 
+private fun Response.readOnboardingResponse(): JsonObject {
+    val prefix = peekBody(128).string().trimStart()
+    if (prefix.startsWith("<") || body?.contentType()?.subtype == "html") {
+        throw ApiException(code, "This address returned a web page. Check the Open WebUI address and any sign-in gateway.")
+    }
+    val result = try {
+        readJson() as? JsonObject
+    } catch (_: SerializationException) {
+        null
+    }
+    return result ?: throw ApiException(code, "Expected an Open WebUI response. Check the server address and proxy path.")
+}
+
 private fun Response.requireSuccess() {
     if (isSuccessful) return
     val explanation = when (code) {
@@ -593,7 +655,9 @@ private fun Response.requireSuccess() {
 
 private fun Exception.toApiException() = when (this) {
     is ApiException -> this
-    is SSLException -> ApiException(null, "Could not verify the server’s secure connection.")
+    is SSLException -> ApiException(null, "Check that the server uses HTTPS and its certificate matches the address.")
+    is UnknownHostException -> ApiException(null, "Server name not found. Check the spelling and your Wi-Fi or VPN.", offline = true)
+    is ConnectException -> ApiException(null, "Couldn’t connect. Check the port, server and local network.", offline = true)
     is SocketTimeoutException -> ApiException(null, "The server took too long to respond.", offline = true)
     is SerializationException -> invalidResponse()
     is IOException -> ApiException(null, "Could not reach the server. Check your connection and server address.", offline = true)
