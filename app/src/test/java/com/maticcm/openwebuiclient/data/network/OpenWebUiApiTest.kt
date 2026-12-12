@@ -5,6 +5,7 @@ import com.maticcm.openwebuiclient.core.AttachmentInput
 import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.ChatPermissions
 import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
@@ -95,11 +96,19 @@ class OpenWebUiApiTest {
     }
 
     @Test
-    fun readsEffectiveChatUploadPermission() = runBlocking {
+    fun readsChatPermissionsWithLegacyDefaultsOnlyForVerifiedUsers() = runBlocking {
         backend.enqueue(json("""{"role":"user","permissions":{"chat":{"file_upload":true}}}"""))
         backend.enqueue(json("""{"role":"user","permissions":{"chat":{"file_upload":false}}}"""))
-        assertTrue(api.canUploadFiles(lab(), "test-session"))
-        assertFalse(api.canUploadFiles(lab(), "test-session"))
+        backend.enqueue(json("""{"role":"user","permissions":{"chat":{"import":false}}}"""))
+        backend.enqueue(json("""{"role":"admin","permissions":{"chat":{"import":false}}}"""))
+        backend.enqueue(json("""{"role":"pending"}"""))
+        backend.enqueue(json("""{"role":"user","permissions":{"chat":{"import":"true"}}}"""))
+        assertEquals(ChatPermissions(true, true), api.getChatPermissions(lab(), "test-session"))
+        assertEquals(ChatPermissions(false, true), api.getChatPermissions(lab(), "test-session"))
+        assertFalse(api.getChatPermissions(lab(), "test-session").importChats)
+        assertEquals(ChatPermissions(true, true), api.getChatPermissions(lab(), "test-session"))
+        assertEquals(ChatPermissions(), api.getChatPermissions(lab(), "test-session"))
+        assertFalse(api.getChatPermissions(lab(), "test-session").importChats)
         assertEquals("/webui/api/v1/auths/", backend.takeRequest().path)
         assertEquals("Bearer test-session", backend.takeRequest().getHeader("Authorization"))
     }
@@ -270,6 +279,73 @@ class OpenWebUiApiTest {
         val messages = history.getValue("messages").objectValue()
         assertEquals(setOf("next"), messages.keys)
         assertEquals("branch-b", messages.getValue("next").objectValue().string("parentId"))
+    }
+
+    @Test
+    fun copyOperationsUseServerHistoryAndNeverUploadReconstructedMessages() = runBlocking {
+        backend.enqueue(json("""{"id":"new","title":"Clone of Test","pinned":true,"folder_id":"folder",
+            "chat":{"history":{"currentId":"r","messages":{
+                "q":{"id":"q","role":"user","content":"Question"},
+                "r":{"id":"r","role":"assistant","parentId":"q","content":"Chosen"},
+                "s":{"id":"s","role":"assistant","parentId":"q","content":"Other"}
+            }}}}"""))
+        val copy = api.duplicateConversation(lab(), "session", "source")
+        assertEquals("new", copy.id)
+        assertEquals("folder", copy.folderId)
+        assertTrue(copy.pinned)
+        assertEquals(listOf("Question", "Chosen"), copy.messages.map { it.text })
+        val clone = backend.takeRequest()
+        assertEquals("/webui/api/v1/chats/source/clone", clone.path)
+        assertEquals("POST", clone.method)
+        assertEquals("Bearer session", clone.getHeader("Authorization"))
+        assertEquals("{}", clone.body.readUtf8())
+
+        backend.enqueue(json("""{"id":"fork","title":"Test (fork)","chat":{"history":{"currentId":"q",
+            "messages":{"q":{"id":"q","role":"user","content":"Question"}}}}}"""))
+        val fork = api.forkConversation(lab(), "session", "source", "q")
+        assertEquals("fork", fork.id)
+        assertEquals("q", fork.messages.single().id)
+        val posted = backend.takeRequest()
+        assertEquals("/webui/api/v1/chats/source/fork", posted.path)
+        assertEquals("POST", posted.method)
+        assertEquals("Bearer session", posted.getHeader("Authorization"))
+        assertEquals("""{"message_id":"q"}""", posted.body.readUtf8())
+    }
+
+    @Test
+    fun forkRejectsUnknownTargetsAndNeverRetriesOrLeaksPrivateErrors() {
+        assertThrows(ApiException::class.java) {
+            runBlocking { api.forkConversation(lab(), "session", "source", " ") }
+        }
+        assertEquals(0, backend.requestCount)
+        for (code in listOf(403, 404, 405, 409, 422, 503)) {
+            backend.enqueue(MockResponse().setResponseCode(code).setBody("sensitive provider output"))
+            val failure = assertThrows(ApiException::class.java) {
+                runBlocking { api.forkConversation(lab(), "session", "source", "q") }
+            }
+            assertEquals(code, failure.status)
+            assertFalse(failure.message.orEmpty().contains("sensitive"))
+        }
+        assertEquals(6, backend.requestCount)
+    }
+
+    @Test
+    fun copyRejectsMalformedDestinationsAndKeepsVerifiedSessionOnOwnershipDenial() {
+        backend.enqueue(json("""{"id":"source","chat":{"messages":[]}}"""))
+        backend.enqueue(json("""{"id":"other","chat":{"messages":[{"id":"z","role":"user"}]}}"""))
+        backend.enqueue(MockResponse().setResponseCode(401))
+        backend.enqueue(json("""{"id":"user"}"""))
+        assertThrows(ApiException::class.java) {
+            runBlocking { api.duplicateConversation(lab(), "session", "source") }
+        }
+        assertThrows(ApiException::class.java) {
+            runBlocking { api.forkConversation(lab(), "session", "source", "q") }
+        }
+        val error = assertThrows(ApiException::class.java) {
+            runBlocking { api.duplicateConversation(lab(), "session", "source") }
+        }
+        assertEquals(403, error.status)
+        assertEquals(4, backend.requestCount)
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.ChatModel
+import com.maticcm.openwebuiclient.core.ChatPermissions
 import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
@@ -118,10 +119,17 @@ class OpenWebUiApi : OpenWebUiGateway {
                 )
             }.distinctBy { it.id }
 
-    override suspend fun canUploadFiles(server: ServerEndpoint, token: String): Boolean {
+    override suspend fun getChatPermissions(server: ServerEndpoint, token: String): ChatPermissions {
         val session = request(server, listOf("api", "v1", "auths", ""), token).objectValue()
-        return session.string("role") == "admin" ||
-            session.nested("permissions")?.nested("chat")?.boolean("file_upload") == true
+        val role = session.string("role")
+        if (role == "admin") return ChatPermissions(uploadFiles = true, importChats = true)
+        if (role != "user") return ChatPermissions()
+        val chat = session.nested("permissions")?.nested("chat")
+        return ChatPermissions(
+            uploadFiles = chat?.boolean("file_upload") == true,
+            // Older sessions omit chat.import. Upstream allows it by default and checks it on each write.
+            importChats = chat?.containsKey("import") != true || chat.boolean("import") == true,
+        )
     }
 
     override suspend fun uploadAttachment(
@@ -265,9 +273,9 @@ class OpenWebUiApi : OpenWebUiGateway {
             .objectValue().toConversationSummary().also { if (it.id != id) throw invalidResponse() }
     }
 
-    private suspend fun withChatAccess(
-        server: ServerEndpoint, token: String, change: suspend () -> ConversationSummary,
-    ): ConversationSummary {
+    private suspend fun <T> withChatAccess(
+        server: ServerEndpoint, token: String, change: suspend () -> T,
+    ): T {
         try {
             return change()
         } catch (failure: ApiException) {
@@ -280,6 +288,42 @@ class OpenWebUiApi : OpenWebUiGateway {
 
     override suspend fun loadConversation(server: ServerEndpoint, token: String, id: String): Conversation =
         readConversation(server, token, id).toConversation()
+
+    override suspend fun duplicateConversation(server: ServerEndpoint, token: String, id: String): Conversation =
+        copyConversation(server, token, id, messageId = null)
+
+    override suspend fun forkConversation(
+        server: ServerEndpoint, token: String, id: String, messageId: String,
+    ): Conversation = copyConversation(server, token, id, messageId)
+
+    private suspend fun copyConversation(
+        server: ServerEndpoint, token: String, id: String, messageId: String?,
+    ): Conversation = withChatAccess(server, token) {
+        if (id.isBlank() || messageId?.isBlank() == true) throw ApiException(null, "Select a saved conversation or message.")
+        // Only the server can safely preserve the complete tree and enforce access to its resources.
+        val operation = if (messageId == null) "clone" else "fork"
+        val payload = buildJsonObject { if (messageId != null) put("message_id", messageId) }
+        val result = try {
+            request(server, CHAT_PATH + listOf(id, operation), token, body = payload).objectValue()
+        } catch (failure: ApiException) {
+            when {
+                failure.status == 409 -> throw ApiException(409, "Wait for the current response to finish.")
+                failure.status == 404 -> throw ApiException(404, "The original is unavailable or this server cannot copy it.")
+                failure.status == 405 -> throw ApiException(405, "This server does not support this copy action.")
+                failure.offline -> throw ApiException(null, "Connection lost. Refresh your chats before trying again.", offline = true)
+                else -> throw failure
+            }
+        }
+        val newId = result.requiredString("id")
+        if (newId == id) throw invalidResponse()
+        val chat = result.nested("chat")
+        val response = if (chat?.nested("history") == null && chat?.get("messages") !is JsonArray) {
+            readConversation(server, token, newId)
+        } else result
+        response.toConversation().also { copy ->
+            if (messageId != null && copy.messages.lastOrNull()?.id != messageId) throw invalidResponse()
+        }
+    }
 
     override suspend fun saveConversation(
         server: ServerEndpoint,
