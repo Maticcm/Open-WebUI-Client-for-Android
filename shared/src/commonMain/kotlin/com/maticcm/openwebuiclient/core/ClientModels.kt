@@ -47,12 +47,23 @@ data class Conversation(
     val modelId: String? = null,
     val pinned: Boolean = false,
     val archived: Boolean = false,
+    val folderId: String? = null,
+    val updatedAt: Long? = null,
 )
 data class ConversationSummary(
     val id: String,
     val title: String,
     val pinned: Boolean = false,
     val archived: Boolean = false,
+    val folderId: String? = null,
+    val updatedAt: Long? = null,
+)
+
+data class ChatFolder(
+    val id: String,
+    val name: String,
+    val parentId: String? = null,
+    val isExpanded: Boolean = false,
 )
 
 enum class Destination { CHAT, SERVERS, SIGN_IN, SETTINGS, TYPOGRAPHY, FONT_LICENSES }
@@ -80,6 +91,8 @@ data class ClientState(
     val selectedModel: ChatModel? = null,
     val history: List<ConversationSummary> = emptyList(),
     val archivedHistory: List<ConversationSummary>? = null,
+    val folders: List<ChatFolder> = emptyList(),
+    val foldersEnabled: Boolean = false,
     val conversation: Conversation? = null,
     val draft: String = "",
     val fileUploadAllowed: Boolean = false,
@@ -124,6 +137,8 @@ sealed interface ClientAction {
     data class OpenConversation(val id: String) : ClientAction
     data class DeleteConversation(val id: String) : ClientAction
     data class RenameConversation(val id: String, val title: String) : ClientAction
+    data class CreateFolder(val name: String, val parentId: String? = null) : ClientAction
+    data class MoveToFolder(val id: String, val folderId: String?) : ClientAction
     data class SetConversationPinned(val id: String, val pinned: Boolean) : ClientAction
     data class SetConversationArchived(val id: String, val archived: Boolean) : ClientAction
     data class Connect(val name: String, val address: String, val allowHttp: Boolean) : ClientAction
@@ -148,6 +163,10 @@ interface OpenWebUiGateway {
         onProcessing: () -> Unit,
     ): ChatAttachment
     suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary>
+    suspend fun getFolders(server: ServerEndpoint, token: String): List<ChatFolder>?
+    suspend fun getFolderHistory(server: ServerEndpoint, token: String, folders: List<ChatFolder>): List<ConversationSummary>
+    suspend fun createFolder(server: ServerEndpoint, token: String, name: String, parentId: String?): ChatFolder
+    suspend fun moveToFolder(server: ServerEndpoint, token: String, id: String, folderId: String?): ConversationSummary
     suspend fun getArchivedHistory(server: ServerEndpoint, token: String): List<ConversationSummary>
     suspend fun setConversationPinned(server: ServerEndpoint, token: String, id: String, pinned: Boolean): ConversationSummary
     suspend fun setConversationArchived(server: ServerEndpoint, token: String, id: String, archived: Boolean): ConversationSummary

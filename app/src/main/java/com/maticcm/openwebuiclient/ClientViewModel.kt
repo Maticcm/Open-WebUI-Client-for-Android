@@ -133,6 +133,8 @@ internal class ClientViewModel(
             is ClientAction.OpenConversation -> open(action.id)
             is ClientAction.DeleteConversation -> delete(action.id)
             is ClientAction.RenameConversation -> rename(action.id, action.title)
+            is ClientAction.CreateFolder -> createFolder(action)
+            is ClientAction.MoveToFolder -> moveToFolder(action)
             is ClientAction.SetConversationPinned -> setPinned(action.id, action.pinned)
             is ClientAction.SetConversationArchived -> setArchived(action.id, action.archived)
             is ClientAction.Connect -> connect(action)
@@ -193,7 +195,7 @@ internal class ClientViewModel(
         update {
             it.copy(
                 activeProfile = profile, accountName = null, models = emptyList(),
-                selectedModel = null, history = emptyList(), archivedHistory = null, conversation = null,
+                selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null,
                 draft = if (switchingServers) "" else it.draft,
                 fileUploadAllowed = false,
                 draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
@@ -230,7 +232,21 @@ internal class ClientViewModel(
             it.copy(models = models, selectedModel = models.find { model -> model.id == preferred } ?: models.firstOrNull())
         }
         val history = gateway.getHistory(profile.endpoint, session.token)
-        update { it.copy(history = history, archivedHistory = null) }
+        try {
+            val folders = gateway.getFolders(profile.endpoint, session.token)
+            val members = gateway.getFolderHistory(profile.endpoint, session.token, folders.orEmpty())
+            // The upstream global title list excludes folder_id. Keep its order and enrich with folder summaries.
+            val byId = members.associateBy { it.id }
+            val organized = history.map { entry ->
+                if (entry.pinned) entry else byId[entry.id] ?: entry
+            }
+            update { it.copy(history = organized, archivedHistory = null, folders = folders.orEmpty(),
+                foldersEnabled = folders != null) }
+        } catch (failure: ApiException) {
+            if (failure.status == 401) throw failure
+            update { it.copy(history = history, archivedHistory = null, folders = emptyList(), foldersEnabled = false,
+                notice = "Folders could not be loaded. Showing all chats together.") }
+        }
         val allowFiles = try {
             gateway.canUploadFiles(profile.endpoint, session.token)
         } catch (failure: ApiException) {
@@ -245,6 +261,28 @@ internal class ClientViewModel(
     private fun loadArchivedHistory() = authenticated { profile, session ->
         val archive = gateway.getArchivedHistory(profile.endpoint, session.token)
         update { it.copy(archivedHistory = archive) }
+    }
+
+    private fun createFolder(action: ClientAction.CreateFolder) = authenticated { profile, session ->
+        val name = action.name.trim()
+        if (!current.foldersEnabled || name.isEmpty()) return@authenticated
+        if (action.parentId != null && current.folders.none { it.id == action.parentId }) {
+            throw ApiException(null, "The parent folder is unavailable. Refresh your chats.")
+        }
+        if (current.folders.any { it.parentId == action.parentId && it.name == name }) {
+            throw ApiException(null, "A folder with this name already exists here.")
+        }
+        val created = gateway.createFolder(profile.endpoint, session.token, name, action.parentId)
+        update { it.copy(folders = (it.folders + created).distinctBy { folder -> folder.id }) }
+    }
+
+    private fun moveToFolder(action: ClientAction.MoveToFolder) = authenticated { profile, session ->
+        if (!current.foldersEnabled) return@authenticated
+        if (action.folderId != null && current.folders.none { it.id == action.folderId }) {
+            throw ApiException(null, "This folder is unavailable. Refresh your chats.")
+        }
+        val entry = gateway.moveToFolder(profile.endpoint, session.token, action.id, action.folderId)
+        update { it.withConversationOrganization(entry) }
     }
 
     private fun setPinned(id: String, pinned: Boolean) = authenticated { profile, session ->
@@ -308,8 +346,12 @@ internal class ClientViewModel(
         val renamed = gateway.saveConversation(profile.endpoint, session.token, chat.copy(title = name))
         update {
             it.copy(
-                history = it.history.map { entry -> if (entry.id == id) entry.copy(title = renamed.title) else entry },
-                archivedHistory = it.archivedHistory?.map { entry -> if (entry.id == id) entry.copy(title = renamed.title) else entry },
+                history = it.history.map { entry -> if (entry.id == id) entry.copy(
+                    title = renamed.title, updatedAt = renamed.updatedAt ?: entry.updatedAt,
+                ) else entry },
+                archivedHistory = it.archivedHistory?.map { entry -> if (entry.id == id) entry.copy(
+                    title = renamed.title, updatedAt = renamed.updatedAt ?: entry.updatedAt,
+                ) else entry },
                 conversation = if (it.conversation?.id == id) renamed else it.conversation,
             )
         }
@@ -380,6 +422,8 @@ internal class ClientViewModel(
                 title = previous?.title ?: prompt.lineSequence().first().ifBlank { files.first().name }.take(64),
                 messages = turns + user,
                 modelId = model.id,
+                folderId = previous?.folderId,
+                updatedAt = previous?.updatedAt,
             )
             update { it.copy(isSending = true) }
             val saved = try {
@@ -439,13 +483,16 @@ internal class ClientViewModel(
     }
 
     private fun remember(conversation: Conversation) = update { state ->
-        val entry = ConversationSummary(conversation.id, conversation.title, conversation.pinned, conversation.archived)
+        val entry = ConversationSummary(conversation.id, conversation.title, conversation.pinned, conversation.archived,
+            conversation.folderId, conversation.updatedAt)
         state.withConversationSummary(entry).copy(conversation = conversation)
     }
 
     private fun ClientState.withConversationOrganization(entry: ConversationSummary): ClientState {
         val active = conversation
-        val updated = if (active?.id == entry.id) active.copy(pinned = entry.pinned, archived = entry.archived) else active
+        val updated = if (active?.id == entry.id) active.copy(
+            pinned = entry.pinned, archived = entry.archived, folderId = entry.folderId, updatedAt = entry.updatedAt,
+        ) else active
         return withConversationSummary(entry).copy(conversation = updated)
     }
 
@@ -485,7 +532,7 @@ internal class ClientViewModel(
         drafts.clear()
         update {
             it.copy(accountName = null, models = emptyList(), selectedModel = null,
-                history = emptyList(), archivedHistory = null, conversation = null, draft = "",
+                history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, draft = "",
                 fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)
         }

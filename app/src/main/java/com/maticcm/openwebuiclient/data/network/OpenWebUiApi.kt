@@ -4,6 +4,7 @@ import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.AttachmentInput
 import com.maticcm.openwebuiclient.core.ChatAttachment
+import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.ChatModel
 import com.maticcm.openwebuiclient.core.Conversation
@@ -20,7 +21,10 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -156,6 +160,51 @@ class OpenWebUiApi : OpenWebUiGateway {
         return (pinned + history).distinctBy { it.id }
     }
 
+    override suspend fun getFolders(server: ServerEndpoint, token: String): List<ChatFolder>? = try {
+        val folders = request(server, FOLDERS_PATH, token) as? JsonArray ?: throw invalidResponse()
+        folders.map { it.objectValue().toChatFolder() }.distinctBy { it.id }
+    } catch (failure: ApiException) {
+        if (failure.status == 403 || failure.status == 404) null else throw failure
+    }
+
+    override suspend fun getFolderHistory(
+        server: ServerEndpoint, token: String, folders: List<ChatFolder>,
+    ): List<ConversationSummary> = coroutineScope {
+        // The global title endpoint omits folder_id. Query title-only pages without fetching chat bodies.
+        val entries = mutableListOf<ConversationSummary>()
+        for (batch in folders.chunked(4)) {
+            batch.map { folder ->
+                async(Dispatchers.Default) {
+                    getChatPages(server, token, CHAT_PATH + listOf("folder", folder.id, "list"),
+                        pageSize = 10).map { it.copy(folderId = folder.id) }
+                }
+            }.awaitAll().forEach { entries.addAll(it) }
+        }
+        entries
+    }
+
+    override suspend fun createFolder(
+        server: ServerEndpoint, token: String, name: String, parentId: String?,
+    ): ChatFolder {
+        require(name.isNotBlank()) { "Enter a folder name." }
+        val created = request(server, FOLDERS_PATH, token, body = buildJsonObject {
+            put("name", name.trim())
+            put("parent_id", parentId)
+        }).objectValue().toChatFolder()
+        if (created.parentId != parentId) throw invalidResponse()
+        return created
+    }
+
+    override suspend fun moveToFolder(
+        server: ServerEndpoint, token: String, id: String, folderId: String?,
+    ): ConversationSummary = withChatAccess(server, token) {
+        val moved = request(server, CHAT_PATH + listOf(id, "folder"), token, body = buildJsonObject {
+            put("folder_id", folderId)
+        }).objectValue().toConversationSummary()
+        if (moved.id != id || moved.folderId != folderId) throw invalidResponse()
+        moved
+    }
+
     override suspend fun getArchivedHistory(server: ServerEndpoint, token: String): List<ConversationSummary> =
         getChatPages(server, token, CHAT_PATH + "archived").map { it.copy(archived = true) }
 
@@ -164,9 +213,11 @@ class OpenWebUiApi : OpenWebUiGateway {
         token: String,
         path: List<String>,
         query: Map<String, String> = emptyMap(),
+        pageSize: Int = PAGE_SIZE,
     ): List<ConversationSummary> {
         val chats = linkedMapOf<String, ConversationSummary>()
-        for (page in 1..MAX_HISTORY_PAGES) {
+        var page = 1
+        while (true) {
             val response = request(
                 server,
                 path,
@@ -175,7 +226,8 @@ class OpenWebUiApi : OpenWebUiGateway {
             ) as? JsonArray ?: throw invalidResponse()
             val previousCount = chats.size
             response.conversationSummaries().forEach { chats.putIfAbsent(it.id, it) }
-            if (response.size < PAGE_SIZE || chats.size == previousCount) break
+            if (response.size < pageSize || chats.size == previousCount) break
+            page++
         }
         return chats.values.toList()
     }
@@ -205,13 +257,19 @@ class OpenWebUiApi : OpenWebUiGateway {
         operation: String,
         target: Boolean,
         currentValue: (ConversationSummary) -> Boolean,
+    ): ConversationSummary = withChatAccess(server, token) {
+        val current = readConversation(server, token, id).toConversationSummary()
+        if (currentValue(current) == target) return@withChatAccess current
+        // These endpoints toggle the stored flag. Never replay the POST after an ambiguous failure.
+        request(server, CHAT_PATH + listOf(id, operation), token, body = buildJsonObject {})
+            .objectValue().toConversationSummary().also { if (it.id != id) throw invalidResponse() }
+    }
+
+    private suspend fun withChatAccess(
+        server: ServerEndpoint, token: String, change: suspend () -> ConversationSummary,
     ): ConversationSummary {
         try {
-            val current = readConversation(server, token, id).toConversationSummary()
-            if (currentValue(current) == target) return current
-            // These endpoints toggle the stored flag. Never replay the POST after an ambiguous failure.
-            return request(server, CHAT_PATH + listOf(id, operation), token, body = buildJsonObject {})
-                .objectValue().toConversationSummary().also { if (it.id != id) throw invalidResponse() }
+            return change()
         } catch (failure: ApiException) {
             if (failure.status != 401) throw failure
             // Upstream also returns 401 when the authenticated user does not own this chat.
@@ -349,7 +407,7 @@ class OpenWebUiApi : OpenWebUiGateway {
         val CHAT_PATH = listOf("api", "v1", "chats")
         val FILE_PATH = listOf("api", "v1", "files")
         const val PAGE_SIZE = 60
-        const val MAX_HISTORY_PAGES = 20
+        val FOLDERS_PATH = listOf("api", "v1", "folders", "")
     }
 }
 

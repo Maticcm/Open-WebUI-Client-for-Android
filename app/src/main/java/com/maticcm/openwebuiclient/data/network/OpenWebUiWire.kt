@@ -2,6 +2,7 @@ package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.ChatAttachment
+import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.Conversation
@@ -18,6 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Response
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -42,9 +44,24 @@ internal fun JsonObject.requiredString(key: String): String = string(key)?.takeI
     ?: throw invalidResponse()
 internal fun JsonObject.array(key: String): JsonArray = get(key) as? JsonArray ?: throw invalidResponse()
 internal fun JsonObject.toConversationSummary(): ConversationSummary {
-    fun flag(key: String): Boolean = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
-    return ConversationSummary(requiredString("id"), string("title").orEmpty(), flag("pinned"), flag("archived"))
+    fun timestamp(key: String) = (get(key) as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 }
+    return ConversationSummary(
+        id = requiredString("id"),
+        title = string("title").orEmpty(),
+        pinned = boolean("pinned") == true,
+        archived = boolean("archived") == true,
+        folderId = string("folder_id")?.takeIf(String::isNotBlank),
+        updatedAt = timestamp("updated_at") ?: timestamp("created_at"),
+    )
 }
+
+internal fun JsonObject.toChatFolder() = ChatFolder(
+    id = requiredString("id"),
+    name = requiredString("name"),
+    parentId = string("parent_id")?.takeIf(String::isNotBlank),
+    isExpanded = boolean("is_expanded") == true,
+)
+
 private fun JsonElement?.stringValue(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 internal fun JsonObject.nested(key: String): JsonObject? = get(key) as? JsonObject
 
@@ -90,6 +107,8 @@ internal fun JsonObject.toConversation(): Conversation {
         modelId = (chat["models"] as? JsonArray)?.firstNotNullOfOrNull { it.stringValue() },
         pinned = summary.pinned,
         archived = summary.archived,
+        folderId = summary.folderId,
+        updatedAt = summary.updatedAt,
     )
 }
 
