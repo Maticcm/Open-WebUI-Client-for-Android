@@ -53,10 +53,10 @@ Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are st
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 74/629 | 11.76% |
-| Multiplatform portability | 29/629 | 4.61% |
+| Automated test coverage | 76/629 | 12.08% |
+| Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 89 IMPLEMENTED · 15 PARTIAL · 458 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 89 IMPLEMENTED · 17 PARTIAL · 456 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Automated test coverage counts requirements linked to tests. Portability counts requirements with shared Kotlin implementations. [See the technical matrix](docs/NATIVE_FEATURE_PARITY.md) for definitions and evidence.

@@ -4,7 +4,7 @@ Track each unresolved gate separately from the historical review in [UI audit](U
 
 | ID | Priority | Status | Reproduction and exit evidence |
 |---|---|---|---|
-| I1 | P0 | Fix under verification | Start dictation, switch chats during transcription, change a file or share text. Check no unintended send on both auto-send settings. VoiceLabTest covers controllers. Repeat via UI with real microphone. |
+| I1 | P0 | Fix under verification | Start dictation, switch chats during transcription, change a file or share text. Check no unintended send on both auto-send settings. VoiceLabTest covers controllers and the pending-send auto-send guard. Repeat via UI with a real microphone. |
 | I2 | P1 | Open | Start automatic playback during a stream, pause, change chats and interrupt audio. Verify stop remains reachable and focus is released on a physical device. |
 | I3 | P1 | Partial | Delete the active chat with a pending upload, return to a separate draft, rotate and switch accounts. Verify no file or text crosses accounts. Only the single-chat draft path has device evidence. |
 | I4 | P2 | Partial | Compare model, attachment, audio and settings overlays in light and dark. Verify alignment, motion and accessibility against reference screenshots. |
@@ -16,6 +16,6 @@ Track each unresolved gate separately from the historical review in [UI audit](U
 | C1 | P1 | Open | Select a sibling on two devices between read and write. The API lacks conditional cursor writes. Verify reconciliation without losing nodes. |
 | S1–S3 | P0/P1 | Narrow cases resolved | Shared input during dictation, folder persistence and offline retry have regression evidence in the UI audit. Retain the broader I1 and I3 gates. |
 
-| C2 | P1 | Partial | Lost-acknowledgement recovery persists an encrypted session-bound record and matches the exact user message without replay. Fresh-ViewModel v0.14 tests passed, see c2-persistent-tests.txt. Actual process kill during a write and other server versions remain unverified. |
+| C2 | P1 | Partial | Lost-acknowledgement recovery persists an encrypted session-bound record and matches the exact user message without replay. Fresh-ViewModel v0.14 tests passed, see c2-persistent-tests.txt. A forced process kill after a committed v0.14 write recovered without replay, c2-kill-clean-stage2.txt. Other server versions and failure timings remain unverified. |
 
 | W1 | P1 | Partial | A session-bound journal records confirmed import counts and displays an interruption warning after restart. A seeded recovery test passed. Actual process kill during a server write and safe resume remain unverified. |

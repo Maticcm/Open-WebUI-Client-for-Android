@@ -41,6 +41,10 @@ class VoiceLabTest {
             }
             try {
                 voice.configure()
+                state = empty.copy(pendingUserSave = true)
+                voice.begin(true)
+                check(!voice.call && !voice.recording)
+                state = empty
                 voice.begin(true)
                 check(voice.call && voice.recording)
                 state = empty.copy(draft = "Shared")
@@ -75,6 +79,8 @@ class VoiceLabTest {
                     "same", "Title", listOf(ChatMessage(id, Role.ASSISTANT, "Answer"))))
                 dictate(branch("second"), branch("first"))
                 check(actions.isEmpty())
+                dictate(empty.copy(pendingUserSave = true))
+                check(actions == listOf(ClientAction.Draft("Hello")))
                 dictate(empty)
                 check(actions == listOf(ClientAction.Draft("Hello"), ClientAction.Send))
             } finally {

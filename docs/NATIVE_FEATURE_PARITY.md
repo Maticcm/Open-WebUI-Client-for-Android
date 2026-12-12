@@ -13,10 +13,10 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 74/629 | 11.76% |
-| Multiplatform portability | 29/629 | 4.61% |
+| Automated test coverage | 76/629 | 12.08% |
+| Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 89 IMPLEMENTED · 15 PARTIAL · 458 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 89 IMPLEMENTED · 17 PARTIAL · 456 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->
 
 This is coverage of the scoped client requirements, including requested native additions. It is not a census of every upstream behavior. Every check counts once in the common denominator, including blocked, configuration-dependent and backend-only checks. Only explicit NOT APPLICABLE findings with a reason are excluded. Rows are deliberately narrow. Successful creation of one conversation cannot verify title generation or synchronization.

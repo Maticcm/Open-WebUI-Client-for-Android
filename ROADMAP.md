@@ -9,10 +9,10 @@ Beta 1 focuses on connecting a server and completing a text conversation. The [t
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 74/629 | 11.76% |
-| Multiplatform portability | 29/629 | 4.61% |
+| Automated test coverage | 76/629 | 12.08% |
+| Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 89 IMPLEMENTED · 15 PARTIAL · 458 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 89 IMPLEMENTED · 17 PARTIAL · 456 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -100,7 +100,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [x] Retry after reconnect · CHAT-02.04 · verified
 - [ ] Cross-device invalidation · CHAT-02.05 · missing
 - [ ] Reconcile concurrent edits · CHAT-02.06 · missing
-- [ ] Recover after process death · CHAT-02.07 · missing
+- [ ] Recover after process death · CHAT-02.07 · partial
 - [x] Stream incremental text · CHAT-03.01 · verified
 - [ ] Handle nonstreamed reply · CHAT-03.02 · implemented
 - [ ] Detect truncated stream · CHAT-03.03 · implemented
@@ -268,7 +268,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Restore prompt version · WORK-04.09 · missing
 - [ ] Import prompt · WORK-04.10 · partial
 - [ ] Export prompt · WORK-04.11 · implemented
-- [ ] Clone prompt · WORK-04.12 · missing
+- [ ] Clone prompt · WORK-04.12 · partial
 - [ ] List skills · WORK-05.01 · missing
 - [ ] Create skill · WORK-05.02 · missing
 - [ ] Edit skill · WORK-05.03 · missing

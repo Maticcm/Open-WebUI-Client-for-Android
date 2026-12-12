@@ -8,6 +8,8 @@
 - Recover a pending camera capture and unsent text after Android evicts the background process.
 - Store an encrypted recovery record before saving a user message and check history before retrying an unconfirmed save.
 - Add confirmed JSON prompt import and an interruption notice. Partial writes still require review.
+- Preserve draft attachments after camera-related process eviction.
+- Add prompt cloning with an option to retain sharing access.
 
 ## 2.0.0-beta.1
 

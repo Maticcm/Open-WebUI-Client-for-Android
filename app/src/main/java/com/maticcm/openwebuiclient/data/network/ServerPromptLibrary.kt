@@ -102,6 +102,20 @@ internal class ServerPromptLibrary(
         return raw
     }
 
+    override suspend fun clone(source: WorkspacePrompt, draft: PromptDraft, copySharing: Boolean): WorkspacePrompt {
+        require(draft.valid)
+        val payload = buildJsonObject {
+            put("name", draft.name.trim())
+            put("command", draft.slug)
+            put("content", draft.content)
+            putJsonArray("tags") { draft.tags.distinct().forEach { add(it) } }
+            put("access_grants", if (copySharing) source.accessGrants else JsonArray(emptyList()))
+        }
+        val result = api.request(server, path + "create", token, body = payload).objectValue().prompt()
+        if (result.summary.command != "/" + draft.slug || result.content != draft.content) throw invalidResponse()
+        return result
+    }
+
     override suspend fun save(original: WorkspacePrompt?, draft: PromptDraft): WorkspacePrompt {
         require(draft.valid)
         val raw = original?.let { checkCurrent(it) }
@@ -159,5 +173,10 @@ private fun JsonObject.prompt(): WorkspacePrompt {
         updatedAt = (get("updated_at") as? JsonPrimitive)?.longOrNull,
         preview = content.take(240).dropLastWhile(Char::isHighSurrogate).replace(Regex("""\s+"""), " ").trim(),
     )
-    return WorkspacePrompt(summary, content, string("version_id"))
+    val grants = when (val value = get("access_grants")) {
+        null, JsonNull -> JsonArray(emptyList())
+        is JsonArray -> value
+        else -> throw invalidResponse()
+    }
+    return WorkspacePrompt(summary, content, string("version_id"), grants)
 }

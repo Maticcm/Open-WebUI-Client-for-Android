@@ -44,7 +44,9 @@ internal fun PromptEditor(
                     error = null
                     scope.launch {
                         try {
-                            library.save(original, request)
+                            val source = editing.cloneSource
+                            if (editing.clone && source != null) library.clone(source, request, editing.copySharing)
+                            else library.save(original, request)
                             close(true)
                         } catch (failure: ApiException) {
                             error = if (failure.status == null) "Save unconfirmed. Check Workspace before retrying."
@@ -60,6 +62,13 @@ internal fun PromptEditor(
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.error) }
+            if (editing.cloneSource?.accessGrants?.isNotEmpty() == true) {
+                PreferenceToggle("Keep original sharing access", editing.copySharing) {
+                    if (!saving) change(editing.copy(copySharing = it))
+                }
+                Text("The server applies your sharing permissions when creating the clone.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             InkField(draft.name, { if (!saving) update(draft.copy(name = it)) }, "Name")
             InkField(draft.command, { if (!saving) update(draft.copy(command = it)) }, "Command",
                 placeholder = "/example")

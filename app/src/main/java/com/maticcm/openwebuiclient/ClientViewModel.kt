@@ -141,6 +141,9 @@ internal class ClientViewModel(
                 }
             }
 
+            override suspend fun clone(source: WorkspacePrompt, draft: PromptDraft, copySharing: Boolean) =
+                write { service.clone(source, draft, copySharing) }
+
             override suspend fun save(original: WorkspacePrompt?, draft: PromptDraft) =
                 write { service.save(original, draft) }
             override suspend fun delete(original: WorkspacePrompt) = write { service.delete(original) }
@@ -266,6 +269,17 @@ internal class ClientViewModel(
             }
             ClientAction.DismissAttachmentError -> update { it.copy(attachmentError = null) }
             is ClientAction.Draft -> update { it.copy(draft = action.text.take(12_000)) }
+            is ClientAction.RestoreCameraDraft -> {
+                val state = current
+                if (!state.isBusy && !state.pendingUserSave && state.activeProfile?.id == action.profileId &&
+                    state.captureSessionId == action.captureSessionId && state.conversation?.id == action.chatId &&
+                    (state.draft.isEmpty() || state.draft == action.text) &&
+                    (state.draftAttachments.isEmpty() || state.draftAttachments == action.files) &&
+                    action.text.length <= 12_000 && action.files.size <= MaxDraftAttachments &&
+                    action.files.all { it.id.isNotBlank() } && action.files.map { it.id }.distinct().size == action.files.size) {
+                    update { it.copy(draft = action.text, draftAttachments = action.files) }
+                }
+            }
             is ClientAction.AttachFiles -> attachFiles(action)
             is ClientAction.RemoveDraftAttachment -> if (!current.isBusy) {
                 update { it.copy(draftAttachments = it.draftAttachments.filterNot { file -> file.id == action.id }) }
@@ -685,6 +699,8 @@ internal class ClientViewModel(
 
     private fun attachFiles(action: ClientAction.AttachFiles) {
         if (action.profileId != current.activeProfile?.id || account == null || !current.canAttachFiles ||
+            (action.captureSessionId != null && (action.captureSessionId != current.captureSessionId ||
+                action.captureChatId != current.conversation?.id || current.pendingUserSave)) ||
             action.sources.isEmpty() || work?.isCompleted == false) {
             action.sources.forEach { it.dispose() }
             return

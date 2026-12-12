@@ -149,7 +149,14 @@ sealed interface ClientAction {
     data object CancelUpload : ClientAction
     data object DismissAttachmentError : ClientAction
     data class Draft(val text: String) : ClientAction
-    data class AttachFiles(val profileId: String, val sources: List<AttachmentSource>) : ClientAction
+    data class AttachFiles(
+        val profileId: String, val sources: List<AttachmentSource>,
+        val captureSessionId: String? = null, val captureChatId: String? = null,
+    ) : ClientAction
+    data class RestoreCameraDraft(
+        val profileId: String, val captureSessionId: String, val chatId: String?,
+        val text: String, val files: List<ChatAttachment>,
+    ) : ClientAction
     data class RemoveDraftAttachment(val id: String) : ClientAction
     data class SelectModel(val id: String) : ClientAction
     data class SetDefaultModel(val id: String?) : ClientAction

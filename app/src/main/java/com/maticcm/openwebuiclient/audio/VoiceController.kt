@@ -111,6 +111,10 @@ internal class VoiceController(
         if (!scope.isActive || recording || transcribing || current().isBusy || !current().inSession()) return
         val allowed = config ?: return
         if (handsFree && (!allowed.call || (!realtime && !(allowed.dictate && allowed.read)))) return
+        if (handsFree && current().pendingUserSave) {
+            error = "Check your pending message before starting voice mode."
+            return
+        }
         if (handsFree && realtime && current().unsavedVoice != null) {
             error = "Review your unsaved voice messages before starting another call."
             return
@@ -222,7 +226,7 @@ internal class VoiceController(
                 }
                 val combined = listOf(state.draft, result).filter(String::isNotBlank).joinToString(" ")
                 val send = (call || (options.autoSend && initialEditor == state.editor())) &&
-                    !state.isBusy && combined.length <= 12000 && state.selectedModel != null && state.attachmentsSupported
+                    !state.isBusy && !state.pendingUserSave && combined.length <= 12000 && state.selectedModel != null && state.attachmentsSupported
                 if (call && send) {
                     busyTurn = true
                     submittedDraft = combined

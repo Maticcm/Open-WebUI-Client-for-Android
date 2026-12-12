@@ -31,6 +31,7 @@ import com.maticcm.openwebuiclient.core.AttachmentInput
 import com.maticcm.openwebuiclient.core.AttachmentSource
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
+import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.MaxAttachmentBytes
 import com.maticcm.openwebuiclient.core.MaxDraftAttachments
 import com.maticcm.openwebuiclient.core.Destination
@@ -129,6 +130,7 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
     var chat by rememberSaveable { mutableStateOf<String?>(null) }
     // Android preserves this private instance state while the external camera owns foreground.
     var cameraDraft by rememberSaveable { mutableStateOf<String?>(null) }
+    var cameraFiles by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var status by rememberSaveable { mutableStateOf("") }
     var unavailable by rememberSaveable { mutableStateOf(false) }
     var blocked by rememberSaveable { mutableStateOf(false) }
@@ -139,6 +141,7 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
         profile = null
         chat = null
         cameraDraft = null
+        cameraFiles = arrayListOf()
         status = ""
         blocked = false
     }
@@ -153,7 +156,7 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
     }
 
     LaunchedEffect(status, state.captureSessionId, state.activeProfile?.id, state.conversation?.id,
-        state.isBusy, state.restoringSession, state.destination, state.canAttachImages, state.draftAttachments.size,
+        state.isBusy, state.restoringSession, state.destination, state.canAttachImages, state.draftAttachments,
         state.draft, state.pendingUserSave) {
         if (status !in listOf("ready", "canceled") || state.restoringSession || state.isBusy || state.accountName == null) return@LaunchedEffect
         if (owner == null || owner != state.captureSessionId || profile != state.activeProfile?.id) {
@@ -171,24 +174,33 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
             return@LaunchedEffect
         }
         val originalDraft = cameraDraft.orEmpty()
-        if (state.pendingUserSave || (state.draft.isNotEmpty() && state.draft != originalDraft)) {
+        val originalFiles = cameraFiles.chunked(3).mapNotNull { item ->
+            if (item.size == 3) ChatAttachment(item[0], item[1], item[2]) else null
+        }
+        if (state.pendingUserSave || cameraFiles.size != originalFiles.size * 3 ||
+            (state.draft.isNotEmpty() && state.draft != originalDraft) ||
+            (state.draftAttachments.isNotEmpty() && state.draftAttachments != originalFiles)) {
             blocked = true
             return@LaunchedEffect
         }
-        if (state.draft.isEmpty() && originalDraft.isNotEmpty()) onAction(ClientAction.Draft(originalDraft))
+        if (state.draft != originalDraft || state.draftAttachments != originalFiles) {
+            onAction(ClientAction.RestoreCameraDraft(checkNotNull(profile), checkNotNull(owner), chat, originalDraft, originalFiles))
+        }
         if (status == "canceled") {
             clearCapture()
             return@LaunchedEffect
         }
-        if (!state.canAttachImages || state.draftAttachments.size >= MaxDraftAttachments) {
+        if (!state.canAttachImages || maxOf(state.draftAttachments.size, originalFiles.size) >= MaxDraftAttachments) {
             blocked = true
             return@LaunchedEffect
         }
         val file = path?.let(::File)
         if (file != null && file.isFile) {
             val target = checkNotNull(profile)
+            val captureOwner = checkNotNull(owner)
+            val captureChat = chat
             clearCapture()
-            onAction(ClientAction.AttachFiles(target, listOf(CameraSource(file))))
+            onAction(ClientAction.AttachFiles(target, listOf(CameraSource(file)), captureOwner, captureChat))
         } else {
             clearCapture()
             unavailable = true
@@ -215,6 +227,7 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
                 profile = state.activeProfile?.id
                 chat = state.conversation?.id
                 cameraDraft = state.draft
+                cameraFiles = ArrayList(state.draftAttachments.flatMap { listOf(it.id, it.name, it.contentType) })
                 status = "capturing"
                 launcher.launch(FileProvider.getUriForFile(context, "${context.packageName}.camera-files", file))
             } catch (_: ActivityNotFoundException) {

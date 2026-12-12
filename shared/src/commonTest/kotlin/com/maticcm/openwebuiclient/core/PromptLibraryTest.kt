@@ -38,6 +38,8 @@ class PromptLibraryTest {
         check(clone.withTag().tags == listOf("Travel", "Notes") && source.summary.tags == listOf("Travel"))
         check(clone.draft.content == "{{city}}" && clone.draft.valid)
         check(!clone.draft.copy(command = "//trip").valid && !clone.draft.copy(command = "bad!").valid)
+        val legacy = source.copy(summary = source.summary.copy(command = "/CUSTOM  Query!"))
+        assertEquals("/custom-query-clone", PromptEditing.copyOf(legacy).draft.command)
     }
     @Test fun importParsesExportedFieldsAndRejectsBadRowsBeforeAnyWrites() {
         val drafts = parsePromptImport("""[{"name":"Travel","command":"trip","content":"Plan {{city}}","tags":["旅","A & B"],"id":"ignored"}]""")

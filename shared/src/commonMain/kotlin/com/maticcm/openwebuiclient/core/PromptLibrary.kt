@@ -19,6 +19,7 @@ interface PromptLibrary {
     suspend fun canExport(): Boolean
     suspend fun export(id: String): String
     suspend fun detail(id: String): WorkspacePrompt
+    suspend fun clone(source: WorkspacePrompt, draft: PromptDraft, copySharing: Boolean): WorkspacePrompt
     suspend fun save(original: WorkspacePrompt?, draft: PromptDraft): WorkspacePrompt
     suspend fun delete(original: WorkspacePrompt)
 }
@@ -48,7 +49,12 @@ data class PromptSummary(
 )
 
 /** Raw template text, including variables, is never evaluated by the library. */
-data class WorkspacePrompt(val summary: PromptSummary, val content: String, val versionId: String? = null)
+data class WorkspacePrompt(
+    val summary: PromptSummary,
+    val content: String,
+    val versionId: String? = null,
+    val accessGrants: JsonArray = JsonArray(emptyList()),
+)
 
 data class PromptDraft(val name: String, val command: String, val content: String, val tags: List<String>) {
     val slug get() = command.trim().removePrefix("/")
@@ -92,6 +98,8 @@ data class PromptEditing(
     val draft: PromptDraft = PromptDraft.from(original),
     val pendingTag: String = "",
     val clone: Boolean = false,
+    val cloneSource: WorkspacePrompt? = null,
+    val copySharing: Boolean = true,
 ) {
     fun withTag(): PromptDraft = if (pendingTag.isBlank()) draft else
         draft.copy(tags = (draft.tags + pendingTag.trim()).distinct())
@@ -99,9 +107,13 @@ data class PromptEditing(
     companion object {
         fun copyOf(source: WorkspacePrompt): PromptEditing {
             val template = PromptDraft.from(source)
+            val command = (template.command.removePrefix("/") + " clone")
+                .replace(Regex("\\s+"), "-")
+                .filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }
+                .lowercase()
             return PromptEditing(null, template.copy(
-                name = template.name + " (Clone)", command = "/" + template.slug + "-clone",
-            ), clone = true)
+                name = template.name + " (Clone)", command = "/" + command,
+            ), clone = true, cloneSource = source)
         }
     }
 }

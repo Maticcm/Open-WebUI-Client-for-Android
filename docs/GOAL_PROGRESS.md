@@ -11,10 +11,10 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 74/629 | 11.76% |
-| Multiplatform portability | 29/629 | 4.61% |
+| Automated test coverage | 76/629 | 12.08% |
+| Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 89 IMPLEMENTED · 15 PARTIAL · 458 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 89 IMPLEMENTED · 17 PARTIAL · 456 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
@@ -46,3 +46,5 @@ After Beta 1, prompt export and photo capture are in development. Admin prompt e
 The recovery-final-build run passed debug, release, 120 JVM tests and lint. The current batch adds guarded recovery for an uncertain initial message save, process-eviction camera recovery and prompt JSON import. C2 tests passed 2/2 on the v0.14 lab. The import fixture was verified and removed from the disposable server. Complete restricted-role tests, actual mid-write process-kill tests and interrupted-import recovery before promoting these rows.
 
 The durable-final-build run passed debug, release, 121 JVM tests and lint. Camera text and photo restoration after background eviction passed, as did a simulated session-change check. Pending-send records use Keystore-backed AES-GCM and survived ViewModel recreation in v0.14 lost-ack tests. A restricted lab user was denied prompt import and export. A seeded import journal survived process restart. Mid-write process death, existing draft attachments, physical camera and additional server versions remain open.
+
+The clone-camera-build run passed debug, test APK, 122 JVM tests and lint. VoiceLabTest changingEditorDuringVoiceRequiresReview passed with the pending-save guard. A forced process kill after a committed v0.14 user-message write recovered the exact draft without replay and cleaned the synthetic chat. A camera eviction run restored an existing image, new photo and text. Admin prompt cloning succeeded and the synthetic clone was removed. Shared-grant clone, Unicode normalization, physical camera and other server versions remain open.

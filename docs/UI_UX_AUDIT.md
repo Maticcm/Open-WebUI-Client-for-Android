@@ -234,3 +234,7 @@ A follow-up camera capture restored synthetic unsent text after background proce
 Two additional C2 tests recreated the ViewModel after a lost acknowledgement and recovered the encrypted session-bound message record, retaining the exact draft whitespace. Evidence is c2-persistent-tests.txt. A real process kill during the write and the visual recovery flow remain open.
 
 A restricted v0.14 lab account was denied prompt import and export and then removed. A seeded partial-import journal survived app restart and displayed its status. The initial dialog showed redundant Cancel and OK buttons. The notice now uses only OK, verified after a fresh process restart in prompt-recovery-final.png. The import action now has a dedicated arrow icon (prompt-import-icon.png). This does not yet test a dropped import write.
+
+Camera cancellation after background process eviction restored the synthetic text draft and left no camera cache file (camera-canceled-restore.png). Existing attachment recovery and physical device behavior remain open.
+
+The disposable emulator restored an existing image attachment, a new photo and unsent text after process eviction (verify-current/camera-attachment-restored.png). The v0.14 admin clone flow created the expected prompt with its tag, then the synthetic clone was removed (verify-current/prompt-clone.png). The light editor is readable. Shared grants, dark mode and accented command normalization remain open. A two-stage process-kill test confirmed pending message recovery without replay (verify-current/c2-kill-clean-stage2.txt).

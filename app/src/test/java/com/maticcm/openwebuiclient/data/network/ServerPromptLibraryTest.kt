@@ -100,6 +100,24 @@ class ServerPromptLibraryTest {
         assertEquals("custom command", Json.parseToJsonElement(legacy.body.readUtf8()).objectValue()["command"]?.toString()?.trim('"'))
     }
 
+    @Test fun cloneCopiesSharingOnlyWhenRequested() = runBlocking {
+        val grants = """[{"principal_type":"group","principal_id":"team","permission":"read"}]"""
+        val sourceJson = row.replace("\"id\":\"one\"", "\"id\":\"one\",\"access_grants\":$grants")
+        backend.enqueue(MockResponse().setBody(sourceJson))
+        val source = library.detail("one")
+        backend.takeRequest()
+        val result = row.replace("\"trip\"", "\"trip-clone\"")
+        val draft = PromptDraft("Travel (Clone)", "/trip-clone", source.content, source.summary.tags)
+        backend.enqueue(MockResponse().setBody(result))
+        library.clone(source, draft, true)
+        val first = Json.parseToJsonElement(backend.takeRequest().body.readUtf8()).objectValue()
+        assertEquals(Json.parseToJsonElement(grants), first["access_grants"])
+        backend.enqueue(MockResponse().setBody(result))
+        library.clone(source, draft, false)
+        val second = Json.parseToJsonElement(backend.takeRequest().body.readUtf8()).objectValue()
+        assertEquals(Json.parseToJsonElement("[]"), second["access_grants"])
+    }
+
     @Test fun exportPreservesTheServerObjectInAnImportableArray() = runBlocking {
         backend.enqueue(MockResponse().setBody(row))
         val exported = Json.parseToJsonElement(library.export("one"))
