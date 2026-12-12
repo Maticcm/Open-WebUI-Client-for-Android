@@ -91,7 +91,7 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
             if (state.canAttachImages) {
                 AttachmentChoice(Glyph.Image, "Choose images") { launch(arrayOf("image/*")) }
             }
-            Text("Files upload to your Open WebUI server.", Modifier.width(272.dp).padding(12.dp),
+            Text("Files upload to your Open WebUI server.", Modifier.width(272.dp).padding(start = 38.dp, end = 12.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -107,11 +107,11 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
 private fun AttachmentChoice(icon: Glyph, label: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = Layout.touchTarget).padding(horizontal = 8.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .heightIn(min = Layout.touchTarget).padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppIcon(icon, size = 20.dp)
+        AppIcon(icon, size = 18.dp)
         Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }

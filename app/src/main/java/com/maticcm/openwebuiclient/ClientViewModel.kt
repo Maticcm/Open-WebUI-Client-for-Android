@@ -55,6 +55,25 @@ internal class ClientViewModel(
         }
     }
 
+    fun voiceService(): com.maticcm.openwebuiclient.core.VoiceService? {
+        val api = gateway as? com.maticcm.openwebuiclient.data.network.OpenWebUiApi ?: return null
+        return com.maticcm.openwebuiclient.data.network.ServerVoice(api, current.activeProfile?.endpoint ?: return null,
+            account?.token ?: return null)
+    }
+
+    fun saveVoiceTurn(prompt: String, response: String, model: String) {
+        val chat = current.conversation
+        val messages = chat?.messages.orEmpty() + listOf(
+            ChatMessage(identifier(), Role.USER, prompt),
+            ChatMessage(identifier(), Role.ASSISTANT, response, modelId = model),
+        )
+        authenticated { profile, session ->
+            val updated = chat?.copy(messages = messages, modelId = model)
+                ?: Conversation("", prompt.take(64), messages, model)
+            remember(gateway.saveConversation(profile.endpoint, session.token, updated))
+        }
+    }
+
     fun acceptSharedText(text: String) {
         val shared = text.take(12_000).trim()
         if (shared.isNotEmpty()) {
@@ -260,8 +279,12 @@ internal class ClientViewModel(
     private fun delete(id: String) = authenticated { profile, session ->
         gateway.deleteConversation(profile.endpoint, session.token, id)
         drafts.remove(id)
+        val editor = if (current.conversation?.id == id) drafts.remove(null) ?: EditorDraft() else null
         update {
-            it.copy(history = it.history.filterNot { entry -> entry.id == id },
+            it.copy(draft = editor?.text ?: it.draft,
+                draftAttachments = editor?.files ?: it.draftAttachments,
+                attachmentError = it.attachmentError.takeIf { editor == null },
+                history = it.history.filterNot { entry -> entry.id == id },
                 archivedHistory = it.archivedHistory?.filterNot { entry -> entry.id == id },
                 conversation = it.conversation?.takeUnless { chat -> chat.id == id })
         }

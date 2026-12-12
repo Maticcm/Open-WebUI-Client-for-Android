@@ -1,0 +1,368 @@
+package com.maticcm.openwebuiclient.audio
+
+import android.content.Context
+import androidx.compose.runtime.*
+import com.maticcm.openwebuiclient.core.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.*
+import kotlin.math.sqrt
+
+internal class VoiceController(
+    context: Context,
+    private val service: VoiceService,
+    private val current: () -> ClientState,
+    private val dispatch: (ClientAction) -> Unit,
+    private val saveTurn: (String, String, String) -> Unit,
+    private val input: ((Int) -> Flow<ByteArray>)? = null,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val audio = AndroidAudio(context.applicationContext) { disconnect("Audio interrupted") }
+    var config by mutableStateOf<VoiceConfig?>(null)
+        private set
+    val options: VoicePreferences get() = current().reading.voiceByProfile[current().activeProfile?.id]
+        ?: config?.defaults ?: VoicePreferences()
+    val realtime get() = options.realtime && config?.realtimeModel != null
+    var error by mutableStateOf<String?>(null)
+    var call by mutableStateOf(false)
+        private set
+    var muted by mutableStateOf(false)
+        private set
+    var recording by mutableStateOf(false)
+        private set
+    var transcribing by mutableStateOf(false)
+        private set
+    var disconnected by mutableStateOf(false)
+        private set
+    var levels by mutableStateOf(List(42) { 0f })
+        private set
+    var speakingId by mutableStateOf<String?>(null)
+        private set
+    val paused = MutableStateFlow(false)
+    private var capture: Job? = null
+    private var transcription: Job? = null
+    private var playback: Job? = null
+    private var bridge: VoiceBridge? = null
+    private var packets: Channel<ByteArray>? = null
+    private var streamPlayer: Job? = null
+    private var online by mutableStateOf(false)
+    private var epoch = 0
+    private var question = ""
+    var liveText by mutableStateOf("")
+        private set
+    var remoteSpeaking by mutableStateOf(false)
+        private set
+    private var lastPacket: Job? = null
+    private val frames = mutableListOf<ByteArray>()
+    private var detector = TurnDetector(900)
+    private var chunks: SpeechChunks? = null
+    private var queue: Channel<String>? = null
+    private var autoId: String? = null
+    private var ignored: String? = null
+    private var busyTurn = false
+    private var origin: String? = null
+    var limitReached by mutableStateOf(false)
+        private set
+
+    fun configure() {
+        scope.launch {
+            try {
+                config = service.configuration()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                error = "Couldn’t load audio settings."
+            }
+        }
+    }
+
+    private fun level(value: Float) {
+        levels = levels.drop(1) + sqrt((value * 4f).coerceIn(0f, 1f))
+    }
+
+    fun begin(handsFree: Boolean) {
+        if (recording || transcribing || current().isBusy) return
+        val allowed = config ?: return
+        if (handsFree && (!allowed.call || (!realtime && !(allowed.dictate && allowed.read)))) return
+        if (!handsFree && !allowed.dictate) return
+        if (handsFree && (current().draft.isNotBlank() || current().draftAttachments.isNotEmpty())) return
+        stopPlayback()
+        error = null
+        disconnected = false
+        origin = current().conversation?.id
+        limitReached = false
+        call = handsFree
+        muted = false
+        detector = TurnDetector(options.silenceMs)
+        frames.clear()
+        recording = true
+        val session = ++epoch
+        try {
+            audio.acquire(call)
+            if (call && realtime) {
+                val model = current().selectedModel?.id ?: error("No model")
+                bridge = service.connect(current().conversation, model) { event ->
+                    scope.launch { if (epoch == session) handle(event) }
+                }
+                scope.launch {
+                    delay(15000)
+                    if (session == epoch && !online) disconnect("Voice server didn’t respond")
+                }
+            }
+            capture = scope.launch {
+                try {
+                    val rate = if (bridge == null) 16000 else 24000
+                    (input?.invoke(rate) ?: audio.capture(rate)).collect { frame ->
+                        if (!muted && recording) process(frame)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    disconnect("Microphone unavailable")
+                }
+            }
+        } catch (_: Exception) {
+            disconnect("Couldn’t start audio")
+        }
+    }
+
+    private fun process(frame: ByteArray) {
+        val volume = audioLevel(frame)
+        if (!remoteSpeaking) level(volume)
+        if (!call) {
+            frames.add(frame)
+            if (frames.size >= 3000) {
+                capture?.cancel()
+                audio.releaseFocus()
+                limitReached = true
+            }
+            return
+        }
+        bridge?.let {
+            if (online) it.append(frame)
+            return
+        }
+        if (transcribing) return
+        val turn = detector.push(frame, volume)
+        if (detector.speaking && (speakingId != null || current().isStreaming)) {
+            stopPlayback()
+            if (current().isStreaming) dispatch(ClientAction.Stop)
+        }
+        if (turn != null && !current().isBusy) transcribe(turn)
+    }
+
+    fun confirm() {
+        if (!recording || call) return
+        if (origin != current().conversation?.id) return end()
+        capture?.cancel()
+        recording = false
+        audio.releaseFocus()
+        transcribe(frames.toList())
+        frames.clear()
+    }
+
+    private fun transcribe(samples: List<ByteArray>) {
+        if (samples.isEmpty()) return
+        transcribing = true
+        val chatId = current().conversation?.id
+        transcription = scope.launch {
+            try {
+                val wav = withContext(Dispatchers.Default) { waveFile(samples) }
+                val result = service.transcribe(wav, options.language)
+                if (current().conversation?.id != chatId || current().destination != Destination.CHAT) return@launch
+                if (result.isBlank()) {
+                    if (!call) error = "No speech detected. Try again."
+                    return@launch
+                }
+                val combined = listOf(current().draft, result).filter(String::isNotBlank).joinToString(" ")
+                dispatch(ClientAction.Draft(combined))
+                if ((call || options.autoSend) && !current().isBusy && combined.length <= 12000 &&
+                    current().selectedModel != null && current().attachmentsSupported) {
+                    busyTurn = true
+                    dispatch(ClientAction.Send)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                disconnect("Couldn’t transcribe. Check your connection.")
+            } finally {
+                transcribing = false
+            }
+        }
+    }
+
+    fun observe(state: ClientState) {
+        if (!call && (recording || transcribing || speakingId != null) && origin != state.conversation?.id) {
+            end()
+            return
+        }
+        if (state.destination != Destination.CHAT) {
+            end()
+            return
+        }
+        if (busyTurn && !state.isBusy) {
+            busyTurn = false
+            if (call && state.notice != null && state.draft.isNotEmpty()) disconnect("Couldn’t send your message")
+        }
+        if (bridge != null || config?.read != true) return
+        val reply = state.conversation?.messages?.lastOrNull()
+        if (state.isStreaming && reply?.role == Role.ASSISTANT && reply.id != autoId &&
+            reply.id != ignored && (call || options.autoPlay)) {
+            startPlayback(reply.id)
+            autoId = reply.id
+        }
+        if (autoId != null) {
+            if (reply == null || reply.id != autoId) stopPlayback()
+            else feed(reply.text, !state.isStreaming)
+        }
+    }
+
+    fun read(message: ChatMessage) {
+        if (config?.read != true || recording || transcribing) return
+        startPlayback(message.id)
+        feed(message.text, true)
+    }
+
+    private fun feed(text: String, final: Boolean) {
+        chunks?.consume(text, final)?.forEach { queue?.trySend(it) }
+        if (final) {
+            queue?.close()
+            autoId = null
+        }
+    }
+
+    private fun startPlayback(id: String) {
+        stopPlayback()
+        if (!call) origin = current().conversation?.id
+        speakingId = id
+        val speech = Channel<String>(Channel.UNLIMITED)
+        queue = speech
+        chunks = SpeechChunks(config?.split ?: "punctuation")
+        playback = scope.launch {
+            try {
+                for (line in speech) {
+                    val prefs = options
+                    val bytes = if (config?.serverSpeech == true && !prefs.deviceSpeech)
+                        service.synthesize(line, prefs.serverVoice) else null
+                    audio.acquire(call)
+                    audio.play(line, prefs.deviceVoice, prefs.speed, bytes, paused)
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException && e !is TimeoutCancellationException) throw e
+                if (call) disconnect("Playback unavailable. Check your voice settings.")
+                else error = "Couldn’t play audio. Check your voice settings."
+            } finally {
+                if (queue === speech) {
+                    speakingId = null
+                    if (!recording) audio.releaseFocus()
+                }
+            }
+        }
+    }
+
+    fun pause() {
+        paused.value = !paused.value
+        audio.pause(paused.value)
+    }
+
+    fun stopPlayback() {
+        ignored = autoId ?: ignored
+        autoId = null
+        queue?.close()
+        queue = null
+        playback?.cancel()
+        speakingId = null
+        paused.value = false
+        if (!recording) audio.releaseFocus()
+    }
+
+    fun toggleMute() {
+        muted = !muted
+        detector.reset()
+        levels = List(42) { 0f }
+        if (muted) bridge?.clear()
+    }
+
+    private fun clearRemote() {
+        packets?.close()
+        packets = null
+        streamPlayer?.cancel()
+        lastPacket?.cancel()
+        remoteSpeaking = false
+    }
+
+    private fun handle(event: VoiceEvent) {
+        when (event) {
+            VoiceEvent.Ready -> online = true
+            VoiceEvent.Disconnected -> disconnect("Connection lost")
+            VoiceEvent.Interrupt -> clearRemote()
+            is VoiceEvent.Speech -> {
+                liveText = event.text
+                if (event.role == Role.USER) question = event.text
+                else if (question.isNotBlank()) {
+                    saveTurn(question, event.text, config?.realtimeModel.orEmpty())
+                    question = ""
+                }
+            }
+            is VoiceEvent.Audio -> {
+                if (packets == null) {
+                    val channel = Channel<ByteArray>(256)
+                    packets = channel
+                    streamPlayer = scope.launch {
+                        try {
+                            audio.playRealtime(channel.receiveAsFlow()) { sample ->
+                                scope.launch {
+                                    remoteSpeaking = true
+                                    level(sample)
+                                    lastPacket?.cancel()
+                                    lastPacket = scope.launch { delay(250); remoteSpeaking = false }
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            disconnect("Playback unavailable")
+                        }
+                    }
+                }
+                if (packets?.trySend(event.pcm)?.isFailure == true) disconnect("Audio connection stalled")
+            }
+        }
+    }
+
+    val connecting get() = bridge != null && !online
+
+    fun disconnect(reason: String) {
+        val wasCall = call
+        end()
+        call = wasCall
+        disconnected = wasCall
+        error = reason
+    }
+
+    fun end() {
+        epoch++
+        call = false
+        recording = false
+        transcribing = false
+        limitReached = false
+        disconnected = false
+        capture?.cancel()
+        transcription?.cancel()
+        frames.clear()
+        bridge?.close()
+        bridge = null
+        online = false
+        clearRemote()
+        question = ""
+        liveText = ""
+        stopPlayback()
+        levels = List(42) { 0f }
+    }
+
+    fun dispose() {
+        end()
+        scope.cancel()
+        audio.close()
+    }
+}

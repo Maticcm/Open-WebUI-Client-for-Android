@@ -1,0 +1,93 @@
+package com.maticcm.openwebuiclient
+
+import android.os.ParcelFileDescriptor
+import androidx.test.platform.app.InstrumentationRegistry
+import com.maticcm.openwebuiclient.audio.VoiceController
+import com.maticcm.openwebuiclient.core.*
+import com.maticcm.openwebuiclient.data.local.ClientStore
+import com.maticcm.openwebuiclient.data.network.OpenWebUiApi
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+/** Explicit opt-in. Sends only the generated lab phrase to the disposable emulator lab. */
+class VoiceLabTest {
+    @Test fun whisperTurnPlaybackAndHistory() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("voiceLab") == "true")
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val context = inst.targetContext
+        val wav = ParcelFileDescriptor.AutoCloseInputStream(
+            inst.uiAutomation.executeShellCommand("cat /data/local/tmp/test16.wav")
+        ).use { it.readBytes() }
+        check(wav.size > 32000)
+        val start = (0 until wav.size - 8).first {
+            wav[it] == 100.toByte() && wav[it + 1] == 97.toByte() && wav[it + 2] == 116.toByte() && wav[it + 3] == 97.toByte()
+        } + 8
+        runBlocking {
+            val store = ClientStore(context)
+            val snapshot = store.load()
+            val profile = snapshot.profiles.first { it.id == snapshot.activeId }
+            check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val api = OpenWebUiApi()
+            val account = checkNotNull(store.loadSession(profile))
+            withContext(Dispatchers.Main) {
+                val model = ClientViewModel(api, store)
+                withTimeout(30000) { model.state.first { !it.isBusy && it.models.isNotEmpty() } }
+                model.dispatch(ClientAction.SelectModel("fixture-model"))
+                check(model.state.value.selectedModel?.id == "fixture-model")
+                val service = checkNotNull(model.voiceService())
+                val voice = VoiceController(context, service, { model.state.value }, model::dispatch, model::saveVoiceTurn) {
+                    flow {
+                        for (i in start..wav.size - 640 step 640) {
+                            emit(wav.copyOfRange(i, i + 640))
+                            delay(20)
+                        }
+                        repeat(105) { emit(ByteArray(640)); delay(20) }
+                        awaitCancellation()
+                    }
+                }
+                val observer = launch { model.state.collect { voice.observe(it) } }
+                suspend fun waitFor(label: String, condition: () -> Boolean) {
+                    check(withTimeoutOrNull(40000) {
+                        while (!condition()) {
+                            check(voice.error == null) { "$label failed: ${voice.error}" }
+                            delay(40)
+                        }
+                        true
+                    } == true) { "$label timed out" }
+                }
+                try {
+                    voice.configure()
+                    waitFor("configuration") { voice.config != null }
+                    model.dispatch(ClientAction.Draft("Keep this"))
+                    voice.begin(false)
+                    waitFor("input") { voice.levels.any { it > .01f } }
+                    voice.end()
+                    check(model.state.value.draft == "Keep this")
+                    model.dispatch(ClientAction.Draft(""))
+                    voice.begin(true)
+                    waitFor("saved voice turn") {
+                        val state = model.state.value
+                        !state.isBusy && state.conversation?.messages?.lastOrNull()?.role == Role.ASSISTANT
+                    }
+                    val id = checkNotNull(model.state.value.conversation).id
+                    val chat = api.loadConversation(profile.endpoint, account.token, id)
+                    check(chat.messages.first().text.contains("blue bicycle", true))
+                    check(chat.messages.last().text.isNotBlank())
+                    waitFor("speech playback") { voice.audio.isPlaying }
+                    voice.pause()
+                    check(!voice.audio.isPlaying)
+                    voice.pause()
+                    waitFor("resumed playback") { voice.audio.isPlaying }
+                    voice.stopPlayback()
+                    voice.toggleMute()
+                    check(voice.muted && voice.speakingId == null)
+                } finally {
+                    observer.cancel()
+                    voice.dispose()
+                }
+            }
+        }
+    }
+}

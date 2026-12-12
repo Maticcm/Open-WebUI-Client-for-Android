@@ -1,20 +1,25 @@
 package com.maticcm.openwebuiclient.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,18 +45,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.width
 import com.maticcm.openwebuiclient.core.Appearance
 import com.maticcm.openwebuiclient.core.ChatModel
 import com.maticcm.openwebuiclient.core.ClientAction
@@ -62,15 +70,24 @@ import com.maticcm.openwebuiclient.core.ReadingSize
 import com.maticcm.openwebuiclient.core.ServerProfile
 
 @Composable
-internal fun WorkspacePage(title: String?, onBack: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
+internal fun WorkspacePage(
+    title: String?,
+    onBack: (() -> Unit)?,
+    centered: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(Modifier.fillMaxSize()) {
         if (title != null) ScreenBar(title, onBack)
-        Column(
-            Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 540.dp)
-                .fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Layout.gutter, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            content = content,
-        )
+        BoxWithConstraints(Modifier.weight(1f).align(Alignment.CenterHorizontally)
+            .widthIn(max = if (centered) 408.dp else 540.dp).fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                    .heightIn(min = if (centered) maxHeight else 0.dp)
+                    .padding(horizontal = Layout.gutter, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp, if (centered) Alignment.CenterVertically else Alignment.Top),
+                content = content,
+            )
+        }
     }
 }
 
@@ -83,32 +100,43 @@ internal fun ServerScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
     var adding by rememberSaveable { mutableStateOf(false) }
     var remove by rememberSaveable { mutableStateOf<String?>(null) }
     val initial = state.profiles.isEmpty()
+    val http = address.trimStart().startsWith("http://", ignoreCase = true)
+    fun cancelAdding() {
+        focus.clearFocus()
+        adding = false
+        allowHttp = false
+    }
+    BackHandler(enabled = adding && !initial && !state.isBusy, onBack = ::cancelAdding)
     WorkspacePage(
         title = if (initial) null else "Servers",
-        onBack = if (state.accountName != null) ({ onAction(ClientAction.OpenChat) }) else null,
+        onBack = when {
+            adding && !initial -> ({ if (!state.isBusy) cancelAdding() })
+            state.accountName != null -> ({ onAction(ClientAction.OpenChat) })
+            else -> null
+        },
+        centered = initial,
     ) {
         if (initial) {
-            Spacer(Modifier.height(20.dp))
-            BrandMark(56.dp)
-            Text("Connect to your\nOpen WebUI server", Modifier.semantics { heading() },
-                style = MaterialTheme.typography.displaySmall)
-            Text("Enter the address you use to access Open WebUI.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
+            BrandMark(36.dp)
+            Text("Connect to Open WebUI", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            Text("Use the same address you open in your browser.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
         }
         state.profiles.forEach { profile ->
             Column {
-                Hairline()
-                Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(
                         Modifier.weight(1f).clickable(enabled = !state.isBusy) {
                             if (profile.endpoint.baseUrl.startsWith("http://") && !profile.endpoint.allowInsecure) {
+                                allowHttp = false
                                 address = profile.endpoint.baseUrl
                                 name = profile.name
                                 adding = true
                             } else {
                                 onAction(ClientAction.SelectServer(profile.id))
                             }
-                        }.heightIn(min = Layout.touchTarget).padding(vertical = 8.dp, horizontal = 4.dp),
+                        }.heightIn(min = Layout.touchTarget).padding(vertical = 8.dp),
                     ) {
                         Text(profile.name, style = MaterialTheme.typography.titleMedium)
                         Text(profile.endpoint.baseUrl, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -122,21 +150,26 @@ internal fun ServerScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
             }
         }
         if (initial || adding) {
-            InkField(address, { address = it.take(2048) }, "Server address", Modifier.fillMaxWidth(),
-                placeholder = "https://openwebui.example", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+            InkField(address, {
+                if (address != it) allowHttp = false
+                address = it.take(2048)
+            }, "Server address", Modifier.fillMaxWidth(), placeholder = "https://openwebui.example",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next))
             InkField(name, { name = it.take(80) }, "Name (optional)", Modifier.fillMaxWidth())
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget)
-                    .toggleable(value = allowHttp, role = Role.Switch, onValueChange = { allowHttp = it }),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Allow HTTP", style = MaterialTheme.typography.titleSmall)
-                    Text("HTTP sends credentials and conversations without encryption.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            AnimatedVisibility(visible = http) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget)
+                        .toggleable(value = allowHttp, role = Role.Switch, onValueChange = { allowHttp = it }),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Allow HTTP", style = MaterialTheme.typography.titleSmall)
+                        Text("HTTP sends credentials and conversations without encryption.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    InkSwitch(allowHttp)
                 }
-                InkSwitch(allowHttp)
             }
             InkButton(
                 "Connect",
@@ -144,11 +177,11 @@ internal fun ServerScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
                     focus.clearFocus()
                     onAction(ClientAction.Connect(name, address, allowHttp))
                 },
-                enabled = address.isNotBlank() && !state.isBusy,
-                leading = Glyph.Forward,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = address.isNotBlank() && (!http || allowHttp) && !state.isBusy,
             )
         } else {
-            InkButton("Add server", { adding = true }, leading = Glyph.Plus)
+            SettingsAction("Add server", Glyph.Plus, !state.isBusy) { adding = true }
         }
         if (state.isBusy) InkProgress()
     }
@@ -173,9 +206,9 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
     val profile = state.activeProfile
     var email by rememberSaveable(profile?.id) { mutableStateOf("") }
     var password by remember(profile?.id) { mutableStateOf("") }
-    WorkspacePage("Sign in", { onAction(ClientAction.OpenServers) }) {
-        BrandMark(48.dp)
-        Text(profile?.name ?: "Open WebUI", Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
+    WorkspacePage("Sign in", { onAction(ClientAction.OpenServers) }, centered = true) {
+        BrandMark(36.dp)
+        Text(profile?.name ?: "Open WebUI", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         profile?.endpoint?.baseUrl?.let {
             Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
@@ -185,7 +218,7 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
         }
         Spacer(Modifier.height(6.dp))
         InkField(email, { email = it.take(254) }, "Email", Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
         InkField(password, { password = it.take(4096) }, "Password", Modifier.fillMaxWidth(),
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         InkButton(
@@ -196,7 +229,7 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
                 password = ""
             },
             enabled = email.isNotBlank() && password.isNotEmpty() && !state.isBusy,
-            leading = Glyph.Forward,
+            modifier = Modifier.fillMaxWidth(),
         )
         if (state.isBusy) InkProgress()
     }
@@ -217,26 +250,34 @@ internal fun SettingsScreen(state: ClientState, onAction: (ClientAction) -> Unit
             onAction(ClientAction.OpenTypography)
         }
         Hairline(Modifier.padding(vertical = 8.dp))
+        VoiceSettings(state, onAction)
         ReadingSettings(state.reading) { onAction(ClientAction.SetReading(it)) }
         Hairline(Modifier.padding(vertical = 8.dp))
         SectionLabel("Connection")
-        Text("Open WebUI Client · Independent Android client", style = MaterialTheme.typography.bodySmall)
         state.activeProfile?.let { profile ->
-            Text(profile.name, style = MaterialTheme.typography.titleMedium)
-            Text(profile.endpoint.baseUrl, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            profile.version?.let { Text("Open WebUI $it", style = MaterialTheme.typography.bodySmall) }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(profile.name, style = MaterialTheme.typography.titleSmall)
+                Text(profile.endpoint.baseUrl, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium)
+                profile.version?.let {
+                    Text("Open WebUI $it", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             if (state.models.isNotEmpty()) {
                 val defaultModel = state.models.find { it.id == profile.defaultModelId }
                 PreferenceRow("Default model for new chats", defaultModel?.name ?: "Automatic") { defaultModelOpen = true }
             }
         }
-        InkButton("Manage servers", { onAction(ClientAction.OpenServers) }, leading = Glyph.Server, filled = false)
-        if (state.accountName != null) {
-            InkButton("Refresh server data", { onAction(ClientAction.Refresh) }, leading = Glyph.Refresh,
-                enabled = !state.isBusy, filled = false)
-            InkButton("Sign out", { onAction(ClientAction.SignOut) }, leading = Glyph.SignOut,
-                enabled = !state.isBusy, filled = false)
+        Column {
+            SettingsAction("Manage servers", Glyph.Server) { onAction(ClientAction.OpenServers) }
+            if (state.accountName != null) {
+                SettingsAction("Refresh server data", Glyph.Refresh, !state.isBusy) { onAction(ClientAction.Refresh) }
+                SettingsAction("Sign out", Glyph.SignOut, !state.isBusy) { onAction(ClientAction.SignOut) }
+            }
         }
+        Text("Open WebUI Client Â· Independent Android client", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (defaultModelOpen) {
         ModelPicker(state, onClose = { defaultModelOpen = false }, onSelect = { id ->
@@ -246,6 +287,19 @@ internal fun SettingsScreen(state: ClientState, onAction: (ClientAction) -> Unit
             onAction(ClientAction.SetDefaultModel(null))
             defaultModelOpen = false
         })
+    }
+}
+
+@Composable
+internal fun SettingsAction(label: String, icon: Glyph, enabled: Boolean = true, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .heightIn(min = Layout.touchTarget).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            color = if (enabled) colors.onSurface else colors.onSurfaceVariant)
+        AppIcon(icon, color = colors.onSurfaceVariant, size = 17.dp)
     }
 }
 
@@ -279,8 +333,8 @@ internal fun ReadingSize.title(): String = when (this) {
 internal fun PreferenceRow(label: String, summary: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
         .clickable(role = Role.Button, onClick = onClick).heightIn(min = Layout.touchTarget)
-        .padding(horizontal = 4.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        .padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             Text(summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
@@ -289,12 +343,12 @@ internal fun PreferenceRow(label: String, summary: String, onClick: () -> Unit) 
 }
 
 @Composable
-private fun PreferenceToggle(label: String, enabled: Boolean, onChange: (Boolean) -> Unit) {
+internal fun PreferenceToggle(label: String, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget)
         .toggleable(enabled, role = Role.Switch, onValueChange = onChange)
-        .padding(horizontal = 4.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
+        .padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         InkSwitch(enabled)
     }
 }
@@ -317,13 +371,23 @@ internal fun HistoryPanel(
     val archiveScroll = rememberLazyListState()
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
+    val compactHeight = LocalConfiguration.current.screenHeightDp < 480
+    val editing = WindowInsets.ime.getBottom(LocalDensity.current) > 0 && visible
     val query = if (showArchive) archiveQuery else historyQuery
     val entries = if (showArchive) state.archivedHistory.orEmpty() else state.history
-    val matches = entries.filter { it.title.ifBlank { "Untitled chat" }.contains(query.trim(), ignoreCase = true) }
-    val (pinned, recent) = matches.partition { !showArchive && query.isBlank() && it.pinned }
+    val (pinned, recent) = remember(entries, query, showArchive) {
+        val needle = query.trim()
+        entries.filter { it.title.ifBlank { "Untitled chat" }.contains(needle, ignoreCase = true) }
+            .partition { !showArchive && needle.isEmpty() && it.pinned }
+    }
     val returnToHistory = {
         focus.clearFocus()
         showArchive = false
+    }
+    val openArchive = {
+        focus.clearFocus()
+        requestedArchive = false
+        showArchive = true
     }
     BackHandler(enabled = visible && showArchive, onBack = returnToHistory)
     LaunchedEffect(visible, showArchive, state.isBusy) {
@@ -334,29 +398,30 @@ internal fun HistoryPanel(
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (showArchive) IconAction(Glyph.Back, "Back to conversations", returnToHistory)
-            else BrandMark(26.dp)
-            Text(
-                if (showArchive) "Archived" else "Open WebUI Client",
-                Modifier.weight(1f).padding(start = if (showArchive) 0.dp else 8.dp).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (onClose != null) IconAction(Glyph.Menu, "Close conversations", onClose, tint = colors.onSurfaceVariant)
-        }
-        if (!showArchive) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                .clickable(enabled = !state.isBusy, role = Role.Button) { onAction(ClientAction.NewChat) }
-                .heightIn(min = Layout.touchTarget).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AppIcon(Glyph.Write, size = 18.dp)
-                Text("New Chat", style = MaterialTheme.typography.bodyMedium)
+        if (!editing || !compactHeight) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showArchive) IconAction(Glyph.Back, "Back to conversations", returnToHistory)
+                else Box(Modifier.width(38.dp), contentAlignment = Alignment.Center) { BrandMark(26.dp) }
+                Text(
+                    if (showArchive) "Archived" else "Open WebUI Client",
+                    Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (compactHeight && !showArchive) {
+                    IconAction(Glyph.Write, "New Chat", { onAction(ClientAction.NewChat) }, enabled = !state.isBusy)
+                    IconAction(Glyph.Archive, "Archived chats", openArchive, enabled = !state.isBusy)
+                }
+                if (onClose != null) IconAction(Glyph.Menu, "Close conversations", onClose, tint = colors.onSurfaceVariant)
             }
+        }
+        if (!showArchive && !compactHeight) {
+            InkButton("New Chat", { onAction(ClientAction.NewChat) }, Modifier.fillMaxWidth(),
+                leading = Glyph.Write, enabled = !state.isBusy, filled = false)
         }
         InkField(
             query,
@@ -388,7 +453,7 @@ internal fun HistoryPanel(
                             leading = Glyph.Refresh, filled = false)
                     }
                 }
-            } else if (matches.isEmpty()) {
+            } else if (pinned.isEmpty() && recent.isEmpty()) {
                 item {
                     val emptyText = when {
                         query.isNotBlank() -> "No matching conversations."
@@ -416,40 +481,40 @@ internal fun HistoryPanel(
                 }
             }
         }
-        if (!showArchive) {
+        if (!showArchive && !compactHeight && !editing) {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = !state.isBusy, role = Role.Button) {
-                        focus.clearFocus()
-                        requestedArchive = false
-                        showArchive = true
-                    }
-                    .heightIn(min = Layout.touchTarget).padding(horizontal = 10.dp, vertical = 4.dp),
+                    .clickable(enabled = !state.isBusy, role = Role.Button, onClick = openArchive)
+                    .heightIn(min = Layout.touchTarget).padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AppIcon(Glyph.Archive, color = colors.onSurfaceVariant, size = 17.dp)
-                Text("Archived chats", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                AppIcon(Glyph.Archive, color = colors.onSurfaceVariant, size = 18.dp)
+                Text("Archived chats", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 AppIcon(Glyph.Forward, color = colors.onSurfaceVariant, size = 14.dp)
             }
         }
-        Hairline()
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).heightIn(min = Layout.touchTarget)
-                    .clickable(role = Role.Button, onClickLabel = "Switch server") { onAction(ClientAction.OpenServers) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(Modifier.size(26.dp).background(colors.surfaceContainerHigh, RoundedCornerShape(50)),
-                    contentAlignment = Alignment.Center) {
-                    Text(state.accountName.orEmpty().take(1).uppercase(), style = MaterialTheme.typography.bodySmall)
+        if (!editing) {
+            Hairline()
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).heightIn(min = Layout.touchTarget)
+                        .clickable(role = Role.Button, onClickLabel = "Switch server") { onAction(ClientAction.OpenServers) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(26.dp).background(colors.surfaceContainerHigh, RoundedCornerShape(50)),
+                        contentAlignment = Alignment.Center) {
+                        val name = state.accountName.orEmpty().trim()
+                        val initial = if (name.isBlank()) "" else name.take(name.offsetByCodePoints(0, 1))
+                        Text(initial.uppercase(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    }
+                    Text(state.accountName ?: "Choose a server", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium)
                 }
-                Text(state.accountName ?: "Choose a server", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium)
+                IconAction(Glyph.Settings, "Settings", { onAction(ClientAction.OpenSettings) })
             }
-            IconAction(Glyph.Settings, "Settings", { onAction(ClientAction.OpenSettings) })
         }
     }
     if (delete != null) {
@@ -566,24 +631,32 @@ internal fun ModelMenu(state: ClientState, onAction: (ClientAction) -> Unit) {
                 color = colors.onSurfaceVariant)
             AppIcon(Glyph.Down, color = colors.onSurfaceVariant, size = 14.dp)
         }
-        InkMenu(open, ::dismiss) {
+        val useSheet = state.models.size > 8 || LocalDensity.current.fontScale > 1.3f ||
+            LocalConfiguration.current.screenHeightDp < 480
+        val onSelect: (String) -> Unit = { id ->
+            onAction(ClientAction.SelectModel(id))
+            dismiss()
+        }
+        val model = state.selectedModel
+        val setDefault: (() -> Unit)? = if (model != null && model.id != state.activeProfile?.defaultModelId) ({
+            onAction(ClientAction.SetDefaultModel(model.id))
+            dismiss()
+        }) else null
+        if (useSheet) {
+            if (open) ModelPicker(state, ::dismiss, onSelect, onSetDefault = setDefault)
+        } else InkMenu(open, ::dismiss) {
             InkField(query, { query = it }, "Search a model", Modifier.width(320.dp), search = true)
             val matches = state.models.filter { it.matches(query.trim()) }
-            if (matches.isEmpty()) Text("No matching models.", Modifier.padding(12.dp))
-            matches.forEach { model ->
-                ChoiceRow(model.name, model.id == state.selectedModel?.id, model.summary()) {
-                    onAction(ClientAction.SelectModel(model.id))
-                    dismiss()
+            if (matches.isEmpty()) Text("No matching models.", Modifier.padding(start = 38.dp, top = 12.dp, bottom = 12.dp))
+            matches.forEach { entry ->
+                key(entry.id) {
+                    ChoiceRow(entry.name, entry.id == model?.id, entry.summary(), modelIcon = true) {
+                        onSelect(entry.id)
+                    }
                 }
             }
-            state.selectedModel?.let { model ->
-                if (model.id != state.activeProfile?.defaultModelId) {
-                    Text("Set as default", Modifier.align(Alignment.End).clip(RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Button) {
-                            onAction(ClientAction.SetDefaultModel(model.id))
-                            dismiss()
-                        }.padding(14.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                }
+            if (query.isBlank() && setDefault != null) {
+                InkButton("Set as default", setDefault, Modifier.fillMaxWidth(), leading = Glyph.Pin, filled = false)
             }
         }
     }
@@ -594,7 +667,7 @@ private fun ChatModel.matches(needle: String) = name.contains(needle, ignoreCase
 
 private fun ChatModel.summary(): String? {
     val capabilities = listOfNotNull("Image input".takeIf { vision == true },
-        "File uploads".takeIf { fileUpload == true }).joinToString(" · ").takeIf(String::isNotBlank)
+        "File uploads".takeIf { fileUpload == true }).joinToString(" Â· ").takeIf(String::isNotBlank)
     return listOfNotNull(description, capabilities).joinToString("\n").takeIf(String::isNotBlank)
         ?: id.takeUnless { it == name }
 }
@@ -606,26 +679,32 @@ internal fun ModelPicker(
     onSelect: (String) -> Unit,
     forDefault: Boolean = false,
     onClearDefault: () -> Unit = {},
+    onSetDefault: (() -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val selectedId = if (forDefault) state.activeProfile?.defaultModelId else state.selectedModel?.id
     val needle = query.trim()
-    val matches = state.models.filter { it.matches(needle) }
-    InkSheet(onClose) {
+    val matches = remember(state.models, needle) { state.models.filter { it.matches(needle) } }
+    InkSheet(onClose, expandImmediately = true) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             SheetHeading(if (forDefault) "Default model" else "Choose a model", onClose)
             InkField(query, { query = it }, "Search models", Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 search = true)
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp).selectableGroup()) {
                 if (forDefault && query.isBlank()) item {
-                    ChoiceRow("Automatic", selectedId == null, subtitle = "Use the available server models", onSelect = onClearDefault)
+                    ChoiceRow("Automatic", selectedId == null, subtitle = "Use the available server models", modelIcon = true, onSelect = onClearDefault)
                 }
                 if (matches.isEmpty()) item {
                     Text(if (state.models.isEmpty()) "This server has no available models." else "No matching models.",
-                        Modifier.padding(vertical = 12.dp))
+                        Modifier.padding(start = 38.dp, top = 12.dp, bottom = 12.dp))
                 }
                 items(matches, key = { it.id }) { model ->
-                    ChoiceRow(model.name, model.id == selectedId, subtitle = model.summary()) { onSelect(model.id) }
+                    ChoiceRow(model.name, model.id == selectedId, subtitle = model.summary(), modelIcon = true) {
+                        onSelect(model.id)
+                    }
+                }
+                if (query.isBlank() && onSetDefault != null) item {
+                    InkButton("Set as default", onSetDefault, Modifier.fillMaxWidth(), leading = Glyph.Pin, filled = false)
                 }
             }
         }
@@ -633,12 +712,13 @@ internal fun ModelPicker(
 }
 
 @Composable
-private fun ChoiceRow(label: String, selected: Boolean, subtitle: String? = null, onSelect: () -> Unit) {
+internal fun ChoiceRow(label: String, selected: Boolean, subtitle: String? = null, modelIcon: Boolean = false, onSelect: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-        .background(if (selected) colors.surfaceContainer else Color.Transparent)
+        .background(if (selected && modelIcon) colors.surfaceContainerHigh else Color.Transparent)
         .selectable(selected, role = Role.RadioButton, onClick = onSelect).heightIn(min = Layout.touchTarget)
-        .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(horizontal = if (modelIcon) 12.dp else 0.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (modelIcon) Box(Modifier.width(26.dp)) { BrandMark(18.dp, framed = false) }
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             if (subtitle != null) {
@@ -646,7 +726,9 @@ private fun ChoiceRow(label: String, selected: Boolean, subtitle: String? = null
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (selected) AppIcon(Glyph.Check, size = 18.dp, color = InkAccent())
+        Box(Modifier.width(24.dp), contentAlignment = Alignment.CenterEnd) {
+            if (selected) AppIcon(Glyph.Check, size = 18.dp, color = InkAccent())
+        }
     }
 }
 

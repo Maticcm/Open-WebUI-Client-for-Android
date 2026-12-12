@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 internal enum class Glyph {
     Menu, Plus, Down, Back, Forward, Send, Stop, Copy, Share, Settings, Server, Search,
     Check, Close, Refresh, Trash, SignOut, Link, Code, Write, More, Chat, File, Image, Attach,
-    Pin, Archive, Unarchive,
+    Pin, Archive, Unarchive, Mic, Muted, Wave, Speaker, Pause, Play, End,
 }
 
 @Composable
@@ -73,6 +73,23 @@ internal fun AppIcon(
             else drawCircle(color, radius.toFloat() * unit, point(x, y), style = Stroke(stroke))
         }
         when (glyph) {
+            Glyph.Mic, Glyph.Muted -> {
+                rect(9, 3, 6, 12)
+                poly(5, 11, 5, 13, 7, 16, 10, 18, 14, 18, 17, 16, 19, 13, 19, 11)
+                line(12, 18, 12, 21)
+                if (glyph == Glyph.Muted) line(3, 3, 21, 21)
+            }
+            Glyph.Wave -> listOf(3, 6, 9, 5, 2).forEachIndexed { index, h ->
+                line(4 + index * 4, 12 - h, 4 + index * 4, 12 + h)
+            }
+            Glyph.Speaker -> {
+                poly(3, 9, 7, 9, 12, 5, 12, 19, 7, 15, 3, 15, 3, 9)
+                poly(16, 9, 17, 12, 16, 15)
+                poly(19, 6, 21, 10, 21, 14, 19, 18)
+            }
+            Glyph.Pause -> { rect(7, 5, 3, 14, true); rect(14, 5, 3, 14, true) }
+            Glyph.Play -> poly(6, 4, 19, 12, 6, 20, 6, 4)
+            Glyph.End -> poly(2, 15, 2, 12, 5, 9, 9, 8, 15, 8, 19, 9, 22, 12, 22, 15, 17, 15, 16, 12, 8, 12, 7, 15, 2, 15)
             Glyph.Menu -> {
                 rect(3, 5, 18, 14)
                 line(9, 5, 9, 19)

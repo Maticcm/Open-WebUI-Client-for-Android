@@ -68,6 +68,7 @@ data class ReadingPreferences(
     val starterIdeas: Boolean = true,
     val animateComposer: Boolean = true,
     val hideKeyboardAfterSending: Boolean = false,
+    val voiceByProfile: Map<String, VoicePreferences> = emptyMap(),
     val typography: TypographyPreferences = TypographyPreferences(),
 )
 

@@ -43,7 +43,9 @@ class MainActivity : ComponentActivity() {
                 } else bars
                 enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = navigation)
             }
-            OpenWebUiApp(state, model::dispatch)
+            com.maticcm.openwebuiclient.ui.VoiceHost(state, model) {
+                OpenWebUiApp(state, model::dispatch)
+            }
         }
     }
 

@@ -47,7 +47,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
 class OpenWebUiApi : OpenWebUiGateway {
-    private val http = OkHttpClient.Builder()
+    internal val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
@@ -286,7 +286,7 @@ class OpenWebUiApi : OpenWebUiGateway {
             if (it.requiredString("id") != id) throw invalidResponse()
         }
 
-    private suspend fun request(
+    internal suspend fun request(
         server: ServerEndpoint,
         path: List<String>,
         token: String? = null,
@@ -318,7 +318,7 @@ class OpenWebUiApi : OpenWebUiGateway {
         })
     }
 
-    private fun buildRequest(
+    internal fun buildRequest(
         server: ServerEndpoint,
         path: List<String>,
         token: String?,

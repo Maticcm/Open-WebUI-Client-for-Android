@@ -3,6 +3,8 @@ package com.maticcm.openwebuiclient.ui
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
@@ -98,6 +100,7 @@ internal fun ChatScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val haptics = LocalHapticFeedback.current
+    val scrollStates = rememberSaveableStateHolder()
     val messages = state.conversation?.messages.orEmpty()
     val welcome = messages.isEmpty() && state.selectedModel != null && !state.isBusy
     val editing = WindowInsets.ime.getBottom(LocalDensity.current) > 0 ||
@@ -146,13 +149,15 @@ internal fun ChatScreen(
                     if (state.selectedModel == null) EmptyChat(state, onAction)
                 }
             } else {
-                ConversationContent(
-                    state.conversation?.id, messages, state.isStreaming,
-                    reading = state.reading,
-                    onRegenerate = if (!state.isBusy && state.selectedModel != null) {
-                        { onAction(ClientAction.Regenerate) }
-                    } else null,
-                )
+                scrollStates.SaveableStateProvider(state.conversation?.id.orEmpty()) {
+                    ConversationContent(
+                        state.conversation?.id, messages, state.isStreaming,
+                        reading = state.reading,
+                        onRegenerate = if (!state.isBusy && state.selectedModel != null) {
+                            { onAction(ClientAction.Regenerate) }
+                        } else null,
+                    )
+                }
             }
         }
         Composer(
@@ -263,11 +268,12 @@ private fun ConversationContent(
     val nearTailPx = with(LocalDensity.current) { 64.dp.roundToPx() }
     val reversedMessages = remember(messages) { messages.asReversed() }
     val lastMessage = messages.last()
-    var followTail by remember(id) { mutableStateOf(true) }
+    var followTail by remember(id) {
+        mutableStateOf(list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= nearTailPx)
+    }
     val nearTail by remember(list, nearTailPx) {
         derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= nearTailPx }
     }
-    LaunchedEffect(id) { list.scrollToItem(0) }
     LaunchedEffect(list, id) {
         snapshotFlow { nearTail to list.isScrollInProgress }.collect { (atTail, scrolling) ->
             if (scrolling) followTail = atTail
@@ -287,7 +293,7 @@ private fun ConversationContent(
             modifier = Modifier.fillMaxSize().semantics { isTraversalGroup = true },
         ) {
             itemsIndexed(reversedMessages, key = { _, message -> "message-${message.id}" }) { index, message ->
-                Box(Modifier.semantics {
+                Box(Modifier.animateItem(placementSpec = null).semantics {
                     isTraversalGroup = true
                     traversalIndex = (messages.lastIndex - index).toFloat()
                 }) {
@@ -367,6 +373,7 @@ private fun AssistantReply(message: ChatMessage, streaming: Boolean, reading: Re
         if (streaming && text.isBlank()) {
             InkProgress()
         }
+        if (streaming && LocalVoice.current?.speakingId == message.id) Row { ReadAction(message) }
         if (!streaming && text.isNotBlank()) {
             if (message.citations.isNotEmpty()) {
                 DetailPanel("Sources (${message.citations.size})") {
@@ -374,6 +381,7 @@ private fun AssistantReply(message: ChatMessage, streaming: Boolean, reading: Re
                 }
             }
             Row {
+                ReadAction(message)
                 IconAction(Glyph.Copy, "Copy response", {
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Response", text))) }
                 }, tint = colors.onSurfaceVariant)
@@ -426,7 +434,9 @@ private fun DetailPanel(title: String, content: @Composable () -> Unit) {
             AppIcon(if (expanded) Glyph.Down else Glyph.Forward, color = InkAccent(), size = 15.dp)
             Text(title, Modifier.weight(1f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
         }
-        if (expanded) Column(Modifier.padding(start = 24.dp, end = 4.dp, bottom = 8.dp)) { content() }
+        AnimatedVisibility(expanded) {
+            Column(Modifier.padding(start = 24.dp, end = 4.dp, bottom = 8.dp)) { content() }
+        }
     }
 }
 
@@ -554,9 +564,10 @@ private fun Composer(
                 )
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                attachmentMenu()
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { modelMenu() }
-                SendAction(enabled, streaming, actionRadius, onSend, onStop)
+                VoiceToolbar(draft.isBlank() && attachments.isEmpty() && !streaming, canSend,
+                    attachmentMenu, modelMenu) {
+                    SendAction(enabled, streaming, actionRadius, onSend, onStop)
+                }
             }
         }
     }
