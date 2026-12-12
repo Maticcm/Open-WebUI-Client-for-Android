@@ -1,0 +1,32 @@
+package com.maticcm.openwebuiclient.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+
+class PromptLibraryTest {
+    private fun rows(range: IntRange) = range.map { PromptSummary(it.toString(), "Name", "/test$it") }
+
+    @Test fun followsFixedServerPageSizeAndTotalWithoutAnExtraFetch() {
+        assertNull(PromptPage.fromServer(rows(1..30), 30, 1).nextPage)
+        val first = PromptPage.fromServer(rows(1..30), 60, 1)
+        assertEquals(2, first.nextPage)
+        val second = PromptPage.fromServer(rows(31..60), 60, 2)
+        val result = first.append(second)
+        assertEquals(rows(1..60), result.items)
+        assertNull(result.nextPage)
+    }
+
+    @Test fun deduplicatesAcrossPagesAndStopsOnEmptyOrRepeatedResponses() {
+        val first = PromptPage.fromServer(rows(1..30), 91, 1)
+        val joined = first.append(PromptPage.fromServer(rows(30..59), 91, 2))
+        assertEquals(rows(1..59), joined.items)
+        assertEquals(3, joined.nextPage)
+        assertNull(joined.append(PromptPage.fromServer(rows(30..59), 91, 3)).nextPage)
+        assertNull(PromptPage.fromServer(emptyList(), 91, 1).nextPage)
+        assertNull(PromptPage.fromServer(rows(1..2), Int.MAX_VALUE, Int.MAX_VALUE).nextPage)
+        assertFailsWith<IllegalArgumentException> { PromptPage.fromServer(emptyList(), 0, 0) }
+        assertFailsWith<IllegalArgumentException> { PromptPage.fromServer(emptyList(), -1, 1) }
+    }
+}
