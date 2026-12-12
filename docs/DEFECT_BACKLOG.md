@@ -1,0 +1,17 @@
+# Release defect backlog
+
+Track each unresolved gate separately from the historical review in [UI audit](UI_UX_AUDIT.md). A production release requires independent retesting. Current P0 and P1 risks remain release gates even when a narrow regression passes.
+
+| ID | Priority | Status | Reproduction and exit evidence |
+|---|---|---|---|
+| I1 | P0 | Fix under verification | Start dictation, switch chats during transcription, change a file or share text. Check no unintended send on both auto-send settings. VoiceLabTest covers controllers. Repeat via UI with real microphone. |
+| I2 | P1 | Open | Start automatic playback during a stream, pause, change chats and interrupt audio. Verify stop remains reachable and focus is released on a physical device. |
+| I3 | P1 | Partial | Delete the active chat with a pending upload, return to a separate draft, rotate and switch accounts. Verify no file or text crosses accounts. Only the single-chat draft path has device evidence. |
+| I4 | P2 | Partial | Compare model, attachment, audio and settings overlays in light and dark. Verify alignment, motion and accessibility against reference screenshots. |
+| I5 / S4 | P1 | Open | Repeat composer focus, Back, sidebar and search. Branch-plain trace missed 39 of 51 frames. Retest against the performance budgets with release builds. |
+| I6 | P1 | Open | Delay a voice turn save, speak again, then disconnect. Verify both turns persist exactly once and save failures provide recovery. |
+| I7 | P1 | Open | Exercise every missing or partial ledger row with admin and restricted accounts. Preserve the full denominator. |
+| I8 | P1 | Open | Run TalkBack, large text, reduced motion and keyboard traversal across phone and tablet. Check compact target bounds and all dialogs. |
+| S5 | P2 | Partial | Keep the sidebar open past midnight and change time zone. DST tests pass. Live transition remains unverified. |
+| C1 | P1 | Open | Select a sibling on two devices between read and write. The API lacks conditional cursor writes. Verify reconciliation without losing nodes. |
+| S1–S3 | P0/P1 | Narrow cases resolved | Shared input during dictation, folder persistence and offline retry have regression evidence in the UI audit. Retain the broader I1 and I3 gates. |

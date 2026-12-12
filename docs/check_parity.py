@@ -58,7 +58,17 @@ parser.add_argument("--write", action="store_true", help="Update the table in NA
 begin, end = "<!-- coverage:start -->", "<!-- coverage:end -->"
 before, rest = source.split(begin)
 current, after = rest.split(end)
-if parser.parse_args().write:
+write = parser.parse_args().write
+if write:
     matrix.write_text(before + begin + "\n" + result + "\n" + end + after, encoding="utf-8")
 elif result != current.strip():
     raise SystemExit("Stale coverage table. Review changes and run with --write.")
+
+progress = base / "GOAL_PROGRESS.md"
+checkpoint = progress.read_text(encoding="utf-8")
+head, rest = checkpoint.split("<!-- metrics:start -->")
+previous, tail = rest.split("<!-- metrics:end -->")
+if write:
+    progress.write_text(head + "<!-- metrics:start -->\n" + result + "\n<!-- metrics:end -->" + tail, encoding="utf-8")
+elif result != previous.strip():
+    raise SystemExit("Stale goal progress. Review changes and run with --write.")
