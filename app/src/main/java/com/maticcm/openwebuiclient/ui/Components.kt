@@ -240,28 +240,12 @@ internal fun IconAction(
 }
 
 @Composable
-internal fun BrandMark(size: Dp = 48.dp, framed: Boolean = true) {
-    val ink = MaterialTheme.colorScheme.onSurface
-    val accent = MaterialTheme.colorScheme.onSurfaceVariant
-    val frame = if (framed) {
-        Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(size * .24f))
-    } else Modifier
-    Box(Modifier.size(size).then(frame), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size * if (framed) .66f else 1f)) {
-            val u = this.size.minDimension / 24f
-            // Two offset lines join to form an open conversation mark.
-            val stem = Path().apply {
-                moveTo(20 * u, 6 * u)
-                lineTo(9 * u, 6 * u)
-                cubicTo(5.5f * u, 6 * u, 4 * u, 8 * u, 4 * u, 11 * u)
-                lineTo(4 * u, 19 * u)
-                lineTo(9 * u, 15 * u)
-                lineTo(15 * u, 15 * u)
-            }
-            drawPath(stem, ink, style = Stroke(2.15f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawCircle(accent, radius = 1.65f * u, center = Offset(20 * u, 15 * u))
-        }
-    }
+internal fun BrandMark(size: Dp = 48.dp) {
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(com.maticcm.openwebuiclient.R.drawable.client_mark),
+        contentDescription = null,
+        modifier = Modifier.size(size),
+    )
 }
 
 @Composable

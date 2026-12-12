@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFEEEEEE</color>
+    <color name="ic_launcher_background">#18191A</color>
+    <item type="mipmap" name="ic_launcher">@drawable/client_mark</item>
 </resources>

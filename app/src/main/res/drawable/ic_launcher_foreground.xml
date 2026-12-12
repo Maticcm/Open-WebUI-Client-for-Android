@@ -1,12 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <group android:scaleX="2.4" android:scaleY="2.4" android:translateX="25.2" android:translateY="25.2">
-        <path android:pathData="M20,6H9C5.5,6 4,8 4,11V19L9,15H15"
-            android:strokeColor="#FF171717" android:strokeWidth="2.15"
-            android:strokeLineCap="round" android:strokeLineJoin="round" />
-        <path android:pathData="M20,13.35A1.65,1.65 0,1 0,20 16.65A1.65,1.65 0,1 0,20 13.35Z"
-            android:fillColor="#FF555555" />
+    android:viewportWidth="1881" android:viewportHeight="1881">
+    <!-- Map the supplied full-bleed artwork to the 72dp mask inside Android's 108dp layer. -->
+    <group android:translateX="313.5" android:translateY="313.5">
+        <path android:fillColor="#F3F3F3" android:fillType="evenOdd"
+            android:pathData="M 410,307 H 844 C 911,307 964,361 964,429 V 735 C 964,796 914,845 853,845 H 672 Q 658,845 647,854 L 530,946 Q 511,961 492,949 Q 474,939 474,918 V 845 H 407 C 341,845 288,792 288,727 V 429 C 288,361 342,307 410,307 Z M 397,450 H 856 C 890,450 918,478 918,512 V 725 C 918,760 890,789 855,789 H 648 Q 634,789 622,799 L 530,870 V 810 Q 530,789 509,789 H 398 C 363,789 335,761 335,726 V 512 C 335,478 363,450 397,450 Z M 429,382 a 26.5,26.5 0 1,0 -53,0 a 26.5,26.5 0 1,0 53,0 Z M 509.5,382 a 26.5,26.5 0 1,0 -53,0 a 26.5,26.5 0 1,0 53,0 Z M 590,382 a 26.5,26.5 0 1,0 -53,0 a 26.5,26.5 0 1,0 53,0 Z" />
     </group>
 </vector>
