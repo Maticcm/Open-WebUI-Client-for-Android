@@ -4,12 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -22,17 +23,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.maticcm.openwebuiclient.core.ApplicationFont
 import com.maticcm.openwebuiclient.core.ClientAction
@@ -78,10 +80,11 @@ internal fun TypographyScreen(reading: ReadingPreferences, onAction: (ClientActi
         ConversationPreview(reading)
         Hairline()
         PreferenceRow("Font licenses", "Open-source font notices") { onAction(ClientAction.OpenFontLicenses) }
-        InkButton("Reset to defaults", {
+        SettingsAction("Reset to defaults", Glyph.Refresh,
+            enabled = reading.size != ReadingSize.STANDARD || reading.typeface != ReadingTypeface.SYSTEM ||
+                fonts != TypographyPreferences()) {
             update(reading.copy(size = ReadingSize.STANDARD, typeface = ReadingTypeface.SYSTEM, typography = TypographyPreferences()))
-        }, leading = Glyph.Refresh, filled = false,
-            enabled = reading.size != ReadingSize.STANDARD || reading.typeface != ReadingTypeface.SYSTEM || fonts != TypographyPreferences())
+        }
     }
 
     val activePicker = picker
@@ -125,7 +128,7 @@ private fun FontOptions(picker: FontPicker, options: List<FontOption>, onClose: 
     val isCode = picker == FontPicker.CODE
     InkSheet(onClose, expandImmediately = true) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-            Text(picker.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            SheetHeading(picker.title, onClose)
             LazyColumn(
                 Modifier.fillMaxWidth().heightIn(max = 440.dp).padding(top = 12.dp)
                     .selectableGroup().testTag("font-options"),
@@ -134,11 +137,10 @@ private fun FontOptions(picker: FontPicker, options: List<FontOption>, onClose: 
                 items(options, key = { it.name }) { option ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                            .background(if (option.selected) colors.surfaceContainer else colors.surface)
                             .selectable(option.selected, role = Role.RadioButton) {
                                 option.apply()
                                 onClose()
-                            }.heightIn(min = Layout.touchTarget).padding(horizontal = 12.dp, vertical = 7.dp),
+                            }.heightIn(min = Layout.touchTarget).padding(vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -150,7 +152,9 @@ private fun FontOptions(picker: FontPicker, options: List<FontOption>, onClose: 
                                 color = colors.onSurfaceVariant,
                             )
                         }
-                        if (option.selected) AppIcon(Glyph.Check, size = 17.dp)
+                        Box(Modifier.width(24.dp), contentAlignment = Alignment.CenterEnd) {
+                            if (option.selected) AppIcon(Glyph.Check, size = 18.dp)
+                        }
                     }
                 }
             }
@@ -161,27 +165,44 @@ private fun FontOptions(picker: FontPicker, options: List<FontOption>, onClose: 
 @Composable
 private fun <T> TypeChoices(options: List<T>, selected: T, title: (T) -> String, onSelect: (T) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    FlowRow(
-        Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        options.forEach { option ->
-            val active = option == selected
-            val shape = RoundedCornerShape(8.dp)
-            Box(
-                Modifier.clip(shape)
-                    .selectable(active, role = Role.RadioButton) { onSelect(option) }
-                    .heightIn(min = Layout.touchTarget).padding(vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    title(option),
-                    Modifier.background(if (active) colors.primary else colors.surfaceContainerLow, shape)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    color = if (active) colors.onPrimary else colors.onSurface,
-                    style = MaterialTheme.typography.labelLarge,
-                )
+    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+        // Keep both groups on the same grid, including when Android scales the labels.
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val style = MaterialTheme.typography.labelLarge
+        val cell = remember(measurer, style, density) {
+            val labels = ReadingSize.entries.map { it.title() } + LineSpacing.entries.map { it.label }
+            val widest = labels.maxOf { measurer.measure(it, style, maxLines = 1).size.width }
+            with(density) { widest.toDp() } + 13.dp
+        }
+        val columns = when {
+            maxWidth >= cell * 4 + 12.dp -> 4
+            maxWidth >= cell * 2 + 4.dp -> 2
+            else -> 1
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            options.chunked(columns).forEach { group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    group.forEach { option ->
+                        val active = option == selected
+                        val shape = RoundedCornerShape(8.dp)
+                        Box(
+                            Modifier.weight(1f).clip(shape)
+                                .selectable(active, role = Role.RadioButton) { onSelect(option) }
+                                .heightIn(min = Layout.touchTarget).padding(vertical = 4.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(
+                                title(option),
+                                Modifier.fillMaxWidth()
+                                    .background(if (active) colors.primary else colors.surfaceContainerLow, shape)
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                color = if (active) colors.onPrimary else colors.onSurface,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -192,10 +213,7 @@ private fun ConversationPreview(reading: ReadingPreferences) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SectionLabel("Live conversation preview")
         UserReply("How do I keep café and 東京 intact when I write a file?", reading)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BrandMark(22.dp, framed = false)
-            Text("Assistant", style = MaterialTheme.typography.labelLarge)
-        }
+        Text("Assistant", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Markdown(PreviewAnswer, Modifier.fillMaxWidth(), reading)
     }
 }
