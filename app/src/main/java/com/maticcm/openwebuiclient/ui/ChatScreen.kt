@@ -632,7 +632,7 @@ private fun DetailPanel(title: String, content: @Composable () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AppIcon(if (expanded) Glyph.Down else Glyph.Forward, color = InkAccent(), size = 15.dp)
+            AppIcon(if (expanded) Glyph.Down else Glyph.Forward, color = inkAccent(), size = 15.dp)
             Text(title, Modifier.weight(1f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
         }
         AnimatedVisibility(expanded) {

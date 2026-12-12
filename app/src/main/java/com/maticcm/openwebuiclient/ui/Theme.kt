@@ -153,7 +153,7 @@ internal data class LayoutTokens(
 internal val Layout = LayoutTokens()
 
 @Composable
-internal fun InkAccent(): Color = MaterialTheme.colorScheme.onSurface
+internal fun inkAccent(): Color = MaterialTheme.colorScheme.onSurface
 
 private fun Typography.withFont(font: FontFamily) = copy(
     displayLarge = displayLarge.copy(fontFamily = font),

@@ -14,3 +14,14 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Local signing material and compiler state
+*.keystore
+*.jks
+*.p12
+keystore.properties
+signing.properties
+.kotlin/
+*.apk
+*.idsig
+/app/release/

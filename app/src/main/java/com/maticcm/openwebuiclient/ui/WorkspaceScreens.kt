@@ -36,7 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -295,7 +295,7 @@ internal fun ModelMenu(state: ClientState, onAction: (ClientAction) -> Unit) {
             AppIcon(Glyph.Down, color = colors.onSurfaceVariant, size = 14.dp)
         }
         val useSheet = state.models.size > 8 || LocalDensity.current.fontScale > 1.3f ||
-            LocalConfiguration.current.screenHeightDp < 480
+            with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 480.dp }
         val onSelect: (String) -> Unit = { id ->
             onAction(ClientAction.SelectModel(id))
             dismiss()
@@ -384,7 +384,7 @@ internal fun ChoiceRow(label: String, selected: Boolean, subtitle: String? = nul
             }
         }
         Box(Modifier.width(24.dp), contentAlignment = Alignment.CenterEnd) {
-            if (selected) AppIcon(Glyph.Check, size = 18.dp, color = InkAccent())
+            if (selected) AppIcon(Glyph.Check, size = 18.dp, color = inkAccent())
         }
     }
 }
