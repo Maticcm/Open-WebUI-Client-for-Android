@@ -75,3 +75,7 @@ python "$perf/ime_drawer.py" --report "$run/gfxinfo.txt" --gate
 - **Resource cost**. Profile retained memory after ten identical conversation cycles, duplicate HTTP requests per search, and CPU, battery and audio underruns during a fixed ten-minute voice call. Target no duplicate completed searches for unchanged input, zero underruns and ≤10% growth in settled PSS, transferred bytes and energy against paired reference runs. Baselines for those journeys remain outstanding.
 
 Change one client behavior at a time and repeat on the same AVD. Keep the controlled before/after comparison open until the release build, state, sequence and measurement conditions match.
+
+### Pixel 10 paired search build
+
+The d6c5c23 release with remote search installed over the earlier build reported a cold launch of 409 ms. The same runner on the same AVD with recording off produced 7/243 janky frames (2.88%), p50 10 ms, p90 25 ms, p95 26 ms and p99 48 ms. See perf-20261212/primary-search/journey.pftrace. The prior release measured 9/204, p95 29 ms and p99 40 ms. Both passed this run. The higher tail and the different frame counts warrant repeats. No causal speedup is established. This capture preceded the 9ec09d6 dismissal change. I5 remains open.

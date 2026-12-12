@@ -7,28 +7,27 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 143/629 | 22.73% |
-| Verified feature parity | 50/629 | 7.95% |
-| UI completion | 50/629 | 7.95% |
-| UX and animation verification | 3/629 | 0.48% |
-| Automated test coverage | 57/629 | 9.06% |
-| Multiplatform portability | 18/629 | 2.86% |
+| Functional implementation | 145/629 | 23.05% |
+| Verified feature parity | 52/629 | 8.27% |
+| UI completion | 52/629 | 8.27% |
+| UX and animation verification | 5/629 | 0.79% |
+| Automated test coverage | 59/629 | 9.38% |
+| Multiplatform portability | 21/629 | 3.34% |
 
-50 VERIFIED · 93 IMPLEMENTED · 13 PARTIAL · 471 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+52 VERIFIED · 93 IMPLEMENTED · 13 PARTIAL · 469 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
 
-- CHAT-12.03 and CHAT-12.04. Add server body search with scoped requests, lazy snippets, retained local matches and explicit error recovery.
-- Profile release keyboard transitions and the conversation drawer with Perfetto. Reproduce the high frame miss rate from the branch recordings.
-- Migrate the first reusable Compose control and check iOS tooling feasibility.
-- Next address streaming recovery, queued messages, unread state, generation options and voice persistence. All unfinished rows across chat, rendering, models, multimedia, voice, Workspace, identity, administration and integrations remain in scope. Use the individual ledger as the work queue.
+- Verified CHAT-12.03 and CHAT-12.04 on the v0.14 Pixel 10 lab. Continue bulk read, unread state, Workspace prompt browsing and realtime turn recovery. Streaming recovery, queued text, generation parameters and every unfinished row in NATIVE_REQUIREMENTS.md remain in scope.
+- Pixel 10 passes one matched Perfetto run per build. Repeat after further changes and resolve the Pixel 7 renderer issue. Trace scripts and analysis in 698bbc8, e2adda8 and 2ac19fa.
+- Branch selection runs through common Compose (7d79e97 and 35f55db). An isolated ARM64 device framework compiled with xcross. iOS app and runtime checks remain outstanding.
 
 ## Verification checkpoint
 
-At 4b12255 the local evidence set under D:/Tools/Android-Codex/evidence/upstream-reference included copy-api-labs.json, select-api-labs.json, branch-final.mp4 and branch-plain.txt. The last successful debug and release builds included e3f1421. JVM tests passed 60 cases. Android ran 17 passing checks plus a skipped live Whisper case before the final fade refinement. Lint had 22 warnings and zero errors. Prior commits include 8b8c0a9 for the ledger, fd682df for alternatives and a2a25b3 for revisions.
+At d6c5c23 the native server search and voice isolation builds passed debug, release, 70 JVM cases and 20 Android checks (opt-in Whisper excluded), lint 23 warnings, no errors. The search exit refinement 9ec09d6 passed debug and device replay. See UI_UX_AUDIT.md and D:/Tools/Android-Codex/evidence/upstream-reference/search-refined.mp4, search-api-labs.json and search-retry.mp4. Network changes 66e64c2, session guard 45f6ff7. The 83a780c voice queue now has six passing common tests. Full device integration and failure recovery under test.
 
 ## Known blockers and recovery
 

@@ -13,6 +13,8 @@ tests = {
     "API": "OpenWebUiApiTest", "Voice": "VoiceTest", "Security": "ClientSecurityTest",
     "History": "HistoryUiTest", "Type": "TypographyUiTest", "Sidebar": "SidebarUiTest",
     "Index": "HistoryIndexTest", "VoiceLab": "VoiceLabTest", "Branch": "ConversationBranchTest",
+    "SearchApi": "ChatSearchApiTest", "SearchUi": "HistorySearchUiTest",
+    "Matches": "ConversationMatchesTest", "SearchPage": "ChatSearchPageTest",
     "Chat": "NativeChatUiTest", "Markdown": "MarkdownBlocksTest",
 }
 rows = {}

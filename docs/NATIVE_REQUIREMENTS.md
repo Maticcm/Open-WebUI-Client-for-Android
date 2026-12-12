@@ -91,7 +91,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-08.03 | Continue response | M | M | - | - | - | No native flow |
 | CHAT-09.01 | Open active path | V | V | - | API | - | native-branch-restart, persisted active leaf |
 | CHAT-09.02 | Preserve sibling nodes on save | P | - | - | API | - | See family |
-| CHAT-09.03 | Navigate alternatives | V | V | P | API | - | branch-route.mp4, response siblings and nested turns |
+| CHAT-09.03 | Navigate alternatives | V | V | P | API | K | branch-route.mp4, response siblings and nested turns |
 | CHAT-09.04 | Persist alternative choice | V | V | P | API | - | native-branch-restart, select-api-labs.json, cursor only |
 | CHAT-09.05 | Fork through selected message | V | V | P | API | - | fork-native.mp4 and fork-user-native.mp4, both roles |
 | CHAT-10.01 | Parallel models | M | M | - | - | - | No native flow |
@@ -104,8 +104,8 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-11.04 | Prevent temporary memory retrieval | M | M | - | - | - | No native flow |
 | CHAT-12.01 | Filter loaded chat titles | V | V | P | History | K | slim-confirm.mp4 and HistoryUiTest |
 | CHAT-12.02 | Match by folder name | I | I | - | Index | K | See family |
-| CHAT-12.03 | Full-text server search | M | M | - | - | - | No native flow |
-| CHAT-12.04 | Matching snippets | M | M | - | - | - | No native flow |
+| CHAT-12.03 | Full-text server search | V | V | V | SearchApi | K | v0.14 account, search-refined.mp4, search-retry.mp4, search-api-labs.json |
+| CHAT-12.04 | Matching snippets | V | V | V | SearchUi | K | search-native.mp4 and search-refined.mp4, matching body opened on device |
 | CHAT-13.01 | Generate title using task model | M | M | - | - | - | No native flow |
 | CHAT-13.02 | Generate tags | M | M | - | - | - | No native flow |
 | CHAT-14.01 | Rename conversation | I | I | - | - | - | See family |
