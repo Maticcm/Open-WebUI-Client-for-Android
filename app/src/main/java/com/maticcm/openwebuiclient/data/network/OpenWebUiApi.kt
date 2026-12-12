@@ -7,6 +7,7 @@ import com.maticcm.openwebuiclient.core.ChatModel
 import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
+import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.ServerEndpoint
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -144,7 +145,7 @@ class OpenWebUiApi : OpenWebUiGateway {
         token: String,
         modelId: String,
         messages: List<ChatMessage>,
-    ): Flow<String> = callbackFlow {
+    ): Flow<ReplyEvent> = callbackFlow {
         val body = buildJsonObject {
             put("model", modelId)
             put("stream", true)
@@ -167,9 +168,9 @@ class OpenWebUiApi : OpenWebUiGateway {
                         response.readChatEvents { send(it) }
                     } else {
                         val payload = response.readJson().objectValue()
-                        val text = payload.completionText("message")
-                            ?: throw invalidResponse()
-                        if (text.isNotEmpty()) send(text)
+                        val events = payload.replyEvents("message")
+                        if (events.none { it is ReplyEvent.Text }) throw invalidResponse()
+                        events.forEach { send(it) }
                     }
                 }
                 close()

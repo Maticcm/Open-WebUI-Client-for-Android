@@ -3,7 +3,9 @@ package com.maticcm.openwebuiclient.ui
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,17 +27,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,15 +54,19 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role as SemanticRole
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.ReadingPreferences
@@ -138,14 +141,16 @@ private fun ChatBar(
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onHistory != null) IconAction(Glyph.Menu, "Conversations", onHistory)
-        else Box(Modifier.padding(start = 12.dp)) { BrandMark(30.dp) }
+        else Box(Modifier.size(Layout.touchTarget), contentAlignment = Alignment.Center) {
+            BrandMark(26.dp, framed = false)
+        }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Row(
-                modifier = Modifier.clip(MaterialTheme.shapes.medium)
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
                     .clickable(role = SemanticRole.Button, onClickLabel = "Choose model", onClick = onModels)
                     .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -157,12 +162,12 @@ private fun ChatBar(
                     modifier = Modifier.weight(1f, fill = false),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                 )
                 AppIcon(Glyph.Down, color = colors.onSurfaceVariant, size = 15.dp)
             }
         }
-        IconAction(Glyph.Plus, "New chat", onNew)
+        IconAction(Glyph.Write, "New chat", onNew)
     }
 }
 
@@ -190,42 +195,36 @@ private fun EmptyChat(
             verticalArrangement = Arrangement.Center,
         ) {
             Column(
-                modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                BrandMark(50.dp)
-                Spacer(Modifier.height(4.dp))
+                BrandMark(52.dp)
                 val hasModel = state.selectedModel != null
                 Text(
-                    if (hasModel) "Where should\nwe start?" else "Start a conversation",
+                    if (hasModel) "What are we\nworking on?" else "Start a conversation",
                     Modifier.semantics { heading() },
                     style = MaterialTheme.typography.displaySmall,
                 )
-                Text(
-                    when {
-                        state.activeProfile == null -> "Connect your Open WebUI server first."
-                        !hasModel -> "Choose an available model to send a message."
-                        else -> "Start with a question or pick an idea below."
-                    },
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+                if (!hasModel) {
+                    Text(
+                        if (state.activeProfile == null) "Connect your Open WebUI server first."
+                        else "Choose an available model to send a message.",
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
                 if (hasModel && state.reading.starterIdeas && state.draft.isBlank()) {
-                    Spacer(Modifier.height(7.dp))
-                    StartingPrompts.forEach { suggestion ->
-                        Surface(
-                            onClick = { onSuggestion(suggestion.draft) },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = colors.surface,
-                            shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, colors.outlineVariant),
-                        ) {
+                    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        StartingPrompts.forEach { suggestion ->
+                            Hairline()
                             Row(
-                                Modifier.heightIn(min = 48.dp).padding(horizontal = 13.dp, vertical = 5.dp),
+                                Modifier.fillMaxWidth()
+                                    .clickable(role = SemanticRole.Button) { onSuggestion(suggestion.draft) }
+                                    .heightIn(min = Layout.touchTarget).padding(horizontal = 4.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                AppIcon(suggestion.icon, size = 18.dp, color = colors.primary)
+                                AppIcon(suggestion.icon, size = 18.dp, color = InkAccent())
                                 Text(suggestion.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                                 AppIcon(Glyph.ArrowUpRight, size = 16.dp, color = colors.onSurfaceVariant)
                             }
@@ -233,14 +232,7 @@ private fun EmptyChat(
                     }
                 }
                 if (state.activeProfile == null) {
-                    Surface(
-                        onClick = { onAction(ClientAction.OpenServers) },
-                        color = colors.primary,
-                        contentColor = colors.onPrimary,
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text("Connect server", Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
-                    }
+                    InkButton("Connect server", { onAction(ClientAction.OpenServers) }, leading = Glyph.Server)
                 }
             }
         }
@@ -258,7 +250,7 @@ private fun ConversationContent(
 ) {
     val list = rememberLazyListState()
     val lastMessage = messages.last()
-    val hasTitle = !title.isNullOrBlank()
+    val hasTitle = !title.isNullOrBlank() && title.trim() != messages.firstOrNull()?.text?.trim()
     val lastListIndex = messages.lastIndex + if (hasTitle) 1 else 0
     LaunchedEffect(id) { list.scrollToItem(lastListIndex) }
     LaunchedEffect(lastMessage.id, lastMessage.text.length) {
@@ -294,11 +286,11 @@ private fun ConversationContent(
                 Role.USER -> Column {
                     UserReply(message.text, reading)
                     if (index == messages.lastIndex && onRegenerate != null) {
-                        TextButton(onRegenerate, Modifier.align(Alignment.End)) { Text("Retry response") }
+                        InkButton("Retry response", onRegenerate, Modifier.align(Alignment.End), leading = Glyph.Refresh, filled = false)
                     }
                 }
                 Role.ASSISTANT -> AssistantReply(
-                    message.text, streaming && index == messages.lastIndex,
+                    message, streaming && index == messages.lastIndex,
                     reading,
                     onRegenerate.takeIf { index == messages.lastIndex },
                 )
@@ -308,31 +300,32 @@ private fun ConversationContent(
 }
 
 @Composable
-private fun UserReply(text: String, reading: ReadingPreferences) {
+internal fun UserReply(text: String, reading: ReadingPreferences) {
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Surface(
             modifier = Modifier.widthIn(max = maxWidth * .87f),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.medium,
+            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp),
         ) {
             SelectionContainer {
-                Text(text, Modifier.padding(horizontal = 15.dp, vertical = 11.dp),
-                    style = MaterialTheme.typography.bodyLarge.forReading(reading, applyTypeface = false))
+                Text(text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    style = MaterialTheme.typography.bodyLarge.forReading(reading))
             }
         }
     }
 }
 
 @Composable
-private fun AssistantReply(text: String, streaming: Boolean, reading: ReadingPreferences, onRegenerate: (() -> Unit)?) {
+private fun AssistantReply(message: ChatMessage, streaming: Boolean, reading: ReadingPreferences, onRegenerate: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
+    val text = message.text
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            BrandMark(25.dp)
+            BrandMark(23.dp, framed = false)
             Text(
                 if (streaming) "Generating response" else "Assistant",
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -340,31 +333,45 @@ private fun AssistantReply(text: String, streaming: Boolean, reading: ReadingPre
                 style = MaterialTheme.typography.labelLarge,
             )
         }
+        if (message.reasoning.isNotBlank()) {
+            DetailPanel("Model reasoning") {
+                Markdown(message.reasoning, Modifier.fillMaxWidth(), reading)
+            }
+        }
         if (text.isNotBlank()) Markdown(text, Modifier.fillMaxWidth(), reading)
         if (streaming && text.isBlank()) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
         }
         if (!streaming && text.isNotBlank()) {
+            if (message.citations.isNotEmpty()) {
+                DetailPanel("Sources (${message.citations.size})") {
+                    SourceList(message.citations)
+                }
+            }
             Row {
                 IconAction(Glyph.Copy, "Copy response", {
                     scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Response", text))) }
                 }, tint = colors.onSurfaceVariant)
                 Box {
                     IconAction(Glyph.More, "Response actions", { menuOpen = true }, tint = colors.onSurfaceVariant)
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    InkMenu(expanded = menuOpen, onClose = { menuOpen = false }) {
                         if (onRegenerate != null) {
-                            DropdownMenuItem(
-                                text = { Text("Regenerate") },
-                                leadingIcon = { AppIcon(Glyph.Refresh) },
+                            InkButton(
+                                label = "Regenerate",
+                                modifier = Modifier.fillMaxWidth(),
+                                leading = Glyph.Refresh,
+                                filled = false,
                                 onClick = {
                                     menuOpen = false
                                     onRegenerate()
                                 },
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text("Share response") },
-                            leadingIcon = { AppIcon(Glyph.Share) },
+                        InkButton(
+                            label = "Share response",
+                            modifier = Modifier.fillMaxWidth(),
+                            leading = Glyph.Share,
+                            filled = false,
                             onClick = {
                                 menuOpen = false
                                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
@@ -379,6 +386,51 @@ private fun AssistantReply(text: String, streaming: Boolean, reading: ReadingPre
 }
 
 @Composable
+private fun DetailPanel(title: String, content: @Composable () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).heightIn(min = Layout.touchTarget)
+                .clickable(role = SemanticRole.Button) { expanded = !expanded }
+                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppIcon(if (expanded) Glyph.Down else Glyph.Forward, color = InkAccent(), size = 15.dp)
+            Text(title, Modifier.weight(1f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+        }
+        if (expanded) Column(Modifier.padding(start = 24.dp, end = 4.dp, bottom = 8.dp)) { content() }
+    }
+}
+
+@Composable
+private fun SourceList(sources: List<Citation>) {
+    val uriHandler = LocalUriHandler.current
+    var openError by remember { mutableStateOf(false) }
+    sources.forEachIndexed { index, source ->
+        val url = source.url
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            if (url == null) {
+                Text("${index + 1}. ${source.title}", style = MaterialTheme.typography.titleSmall)
+            } else {
+                InkButton("${index + 1}. ${source.title}", {
+                    try {
+                        uriHandler.openUri(url)
+                    } catch (_: IllegalArgumentException) {
+                        openError = true
+                    }
+                }, leading = Glyph.Link, filled = false)
+            }
+            source.excerpt?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
+    if (openError) Text("Could not open this source.", color = MaterialTheme.colorScheme.error)
+}
+
+@Composable
 private fun Composer(
     draft: String,
     onDraft: (String) -> Unit,
@@ -390,18 +442,23 @@ private fun Composer(
     focusRequester: FocusRequester,
 ) {
     val colors = MaterialTheme.colorScheme
+    val actionRadius by animateDpAsState(
+        targetValue = if (streaming) 9.dp else 13.dp,
+        animationSpec = if (animate) UiMotion.actionShape() else snap(),
+        label = "Composer action shape",
+    )
     var focused by remember { mutableStateOf(false) }
     val enabled = streaming || (canSend && draft.isNotBlank())
-    Surface(
-        modifier = Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth()
-            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp)
-            .border(1.dp, if (focused) colors.primary else colors.outlineVariant, MaterialTheme.shapes.large),
-        shape = MaterialTheme.shapes.large,
-        color = colors.surface,
+    val shape = RoundedCornerShape(17.dp)
+    Box(
+        Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 5.dp, bottom = 12.dp)
+            .clip(shape).background(colors.surfaceContainer)
+            .then(if (focused) Modifier.border(1.dp, colors.outline, shape) else Modifier),
     ) {
         Row(
-            modifier = (if (animate) Modifier.animateContentSize() else Modifier)
-                .padding(start = 15.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
+            modifier = (if (animate) Modifier.animateContentSize(UiMotion.composerSize()) else Modifier)
+                .padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -416,23 +473,22 @@ private fun Composer(
                 maxLines = 5,
                 decorationBox = { field ->
                     Box(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget).padding(vertical = 12.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (draft.isEmpty()) {
-                            Text("Message", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                            Text("Write a message", Modifier.clearAndSetSemantics { }, color = colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyLarge)
                         }
                         field()
                     }
                 },
             )
             Box(Modifier.size(Layout.touchTarget), contentAlignment = Alignment.Center) {
-                Surface(
-                    modifier = Modifier.size(39.dp),
-                    shape = CircleShape,
-                    color = if (enabled) colors.primary else colors.surfaceContainerHigh,
-                    contentColor = if (enabled) colors.onPrimary else colors.onSurfaceVariant,
-                ) {}
+                Box(Modifier.size(36.dp).background(
+                    if (enabled) colors.primary else colors.surfaceContainerHigh,
+                    RoundedCornerShape(actionRadius),
+                ))
                 IconAction(
                     if (streaming) Glyph.Stop else Glyph.Send,
                     if (streaming) "Stop generation" else "Send message",

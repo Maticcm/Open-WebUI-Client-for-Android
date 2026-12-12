@@ -2,6 +2,7 @@ package com.maticcm.openwebuiclient.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,14 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,7 +37,7 @@ import androidx.compose.ui.unit.dp
 
 internal enum class Glyph {
     Menu, Plus, Down, Back, Forward, Send, Stop, Copy, Share, Settings, Server, Search,
-    Check, Close, Refresh, Trash, SignOut, Link, Code, Write, Spark, More, ArrowUpRight,
+    Check, Close, Refresh, Trash, SignOut, Link, Code, Write, Spark, More, ArrowUpRight, Chat,
 }
 
 @Composable
@@ -71,9 +73,10 @@ internal fun AppIcon(
         }
         when (glyph) {
             Glyph.Menu -> {
-                line(4, 8, 20, 8)
-                line(4, 16, 15, 16)
+                rect(3, 5, 18, 14)
+                line(9, 5, 9, 19)
             }
+            Glyph.Chat -> poly(4, 5, 20, 5, 20, 16, 10, 16, 5, 20, 5, 16, 4, 16, 4, 5)
             Glyph.Plus -> {
                 line(5, 12, 19, 12)
                 line(12, 5, 12, 19)
@@ -175,32 +178,37 @@ internal fun IconAction(
     enabled: Boolean = true,
     tint: Color = LocalContentColor.current,
 ) {
-    IconButton(
-        onClick = onClick,
-        modifier = modifier.size(Layout.touchTarget).semantics { contentDescription = label },
-        enabled = enabled,
+    Box(
+        modifier.size(Layout.touchTarget).clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
         AppIcon(icon, color = if (enabled) tint else tint.copy(alpha = 0.38f))
     }
 }
 
 @Composable
-internal fun BrandMark(size: Dp = 48.dp) {
-    val mark = MaterialTheme.colorScheme.onPrimaryContainer
-    Box(
-        modifier = Modifier.size(size).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(size * .55f)) {
+internal fun BrandMark(size: Dp = 48.dp, framed: Boolean = true) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val accent = InkAccent()
+    val frame = if (framed) {
+        Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(size * .24f))
+    } else Modifier
+    Box(Modifier.size(size).then(frame), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size * if (framed) .66f else 1f)) {
             val u = this.size.minDimension / 24f
-            fun path(vararg coordinates: Int): Path = Path().apply {
-                moveTo(coordinates[0] * u, coordinates[1] * u)
-                for (i in 2 until coordinates.size step 2) lineTo(coordinates[i] * u, coordinates[i + 1] * u)
+            // Two offset lines join to form an open conversation mark.
+            val stem = Path().apply {
+                moveTo(20 * u, 6 * u)
+                lineTo(9 * u, 6 * u)
+                cubicTo(5.5f * u, 6 * u, 4 * u, 8 * u, 4 * u, 11 * u)
+                lineTo(4 * u, 19 * u)
+                lineTo(9 * u, 15 * u)
+                lineTo(15 * u, 15 * u)
             }
-            val stroke = Stroke(1.7f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            drawPath(path(9, 5, 4, 5, 4, 19, 9, 19), mark, style = stroke)
-            drawPath(path(15, 5, 20, 5, 20, 19, 15, 19), mark, style = stroke)
-            drawCircle(mark, radius = 2.5f * u, center = Offset(12 * u, 12 * u))
+            drawPath(stem, ink, style = Stroke(2.15f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawCircle(accent, radius = 1.65f * u, center = Offset(20 * u, 15 * u))
         }
     }
 }

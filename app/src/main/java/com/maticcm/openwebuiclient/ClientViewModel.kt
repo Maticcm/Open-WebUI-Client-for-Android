@@ -5,12 +5,14 @@ import androidx.lifecycle.viewModelScope
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.Destination
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
+import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.ServerProfile
 import com.maticcm.openwebuiclient.core.replyBranch
@@ -56,12 +58,17 @@ internal class ClientViewModel(
 
     fun dispatch(action: ClientAction) {
         when (action) {
-            ClientAction.NewChat -> if (!current.isBusy) update { it.copy(conversation = null, draft = "", notice = null) }
+            ClientAction.NewChat -> if (!current.isBusy) update {
+                it.copy(conversation = null, draft = "", notice = null,
+                    selectedModel = it.models.find { model -> model.id == it.activeProfile?.defaultModelId } ?: it.selectedModel)
+            }
             ClientAction.Send -> send()
             ClientAction.Stop -> if (current.isStreaming) work?.cancel()
             ClientAction.Regenerate -> regenerate()
             ClientAction.OpenServers -> show(Destination.SERVERS)
             ClientAction.OpenSettings -> show(Destination.SETTINGS)
+            ClientAction.OpenTypography -> show(Destination.TYPOGRAPHY)
+            ClientAction.OpenFontLicenses -> show(Destination.FONT_LICENSES)
             ClientAction.OpenChat -> show(chatDestination())
             ClientAction.Refresh -> refresh()
             ClientAction.SignOut -> signOut()
@@ -72,12 +79,15 @@ internal class ClientViewModel(
                     update { it.copy(selectedModel = model) }
                 }
             }
+            is ClientAction.SetDefaultModel -> setDefaultModel(action.id)
             is ClientAction.OpenConversation -> open(action.id)
             is ClientAction.DeleteConversation -> delete(action.id)
             is ClientAction.RenameConversation -> rename(action.id, action.title)
             is ClientAction.Connect -> connect(action)
             is ClientAction.SelectServer -> current.profiles.find { it.id == action.id }?.let { profile ->
-                operate {
+                if (current.activeProfile?.id == profile.id && account != null) {
+                    show(Destination.CHAT)
+                } else operate {
                     store.saveProfiles(current.profiles, profile.id)
                     activate(profile)
                 }
@@ -114,6 +124,7 @@ internal class ClientViewModel(
             name = action.name.trim().ifEmpty { endpoint.baseUrl.substringAfter("://") }.take(80),
             endpoint = endpoint,
             version = version,
+            defaultModelId = existing?.defaultModelId,
         )
         val profiles = if (existing == null) current.profiles + profile else {
             current.profiles.map { if (it.id == profile.id) profile else it }
@@ -158,12 +169,26 @@ internal class ClientViewModel(
 
     private suspend fun loadCatalog(profile: ServerProfile, session: Account) {
         val models = gateway.getModels(profile.endpoint, session.token)
-        update { it.copy(models = models, selectedModel = models.find { model -> model.id == it.selectedModel?.id } ?: models.firstOrNull()) }
+        update {
+            val preferred = it.selectedModel?.id ?: profile.defaultModelId
+            it.copy(models = models, selectedModel = models.find { model -> model.id == preferred } ?: models.firstOrNull())
+        }
         val history = gateway.getHistory(profile.endpoint, session.token)
         update { it.copy(history = history) }
     }
 
     private fun refresh() = authenticated { profile, session -> loadCatalog(profile, session) }
+
+    private fun setDefaultModel(id: String?) {
+        val profile = current.activeProfile ?: return
+        if (id != null && current.models.none { it.id == id }) return
+        operate {
+            val saved = profile.copy(defaultModelId = id)
+            val profiles = current.profiles.map { if (it.id == saved.id) saved else it }
+            store.saveProfiles(profiles, saved.id)
+            update { it.copy(activeProfile = saved, profiles = profiles) }
+        }
+    }
 
     private fun open(id: String) = authenticated { profile, session ->
         val conversation = gateway.loadConversation(profile.endpoint, session.token, id)
@@ -212,9 +237,9 @@ internal class ClientViewModel(
                 messages = turns + user,
                 modelId = model.id,
             )
-            val saved = gateway.saveConversation(profile.endpoint, session.token, requested)
+            val saved = gateway.saveConversation(profile.endpoint, session.token, requested).copy(modelId = model.id)
             remember(saved)
-            update { it.copy(draft = "") }
+            update { it.copy(draft = it.draft.takeUnless { draft -> draft.trim() == prompt }.orEmpty()) }
             generate(profile, session, saved, saved)
         }
     }
@@ -230,16 +255,26 @@ internal class ClientViewModel(
         val model = requireNotNull(branch.modelId)
         val reply = ChatMessage(identifier(), Role.ASSISTANT, "")
         val response = StringBuilder()
+        val reasoning = StringBuilder()
+        val citations = linkedSetOf<Citation>()
+        fun message() = reply.copy(text = response.toString(), reasoning = reasoning.toString(), citations = citations.toList())
         update { it.copy(isStreaming = true, conversation = branch.withReply(reply)) }
         try {
-            gateway.streamReply(profile.endpoint, session.token, model, branch.messages).collect { delta ->
-                response.append(delta)
-                update { it.copy(conversation = branch.withReply(reply.copy(text = response.toString()))) }
+            gateway.streamReply(profile.endpoint, session.token, model, branch.messages).collect { event ->
+                when (event) {
+                    is ReplyEvent.Text -> response.append(event.delta)
+                    is ReplyEvent.Reasoning -> if (reasoning.length < MAX_REASONING_LENGTH) {
+                        reasoning.append(event.delta.take(MAX_REASONING_LENGTH - reasoning.length))
+                    } else Unit
+                    is ReplyEvent.Sources -> citations.addAll(event.citations.take((MAX_CITATIONS - citations.size).coerceAtLeast(0)))
+                }
+                if (response.length > MAX_REPLY_LENGTH) throw ApiException(null, "This reply exceeds the client’s size limit.")
+                update { it.copy(conversation = branch.withReply(message())) }
             }
             if (response.isEmpty()) throw ApiException(null, "The model returned an empty response.")
             update { it.copy(isStreaming = false) }
             val final = gateway.saveConversation(
-                profile.endpoint, session.token, branch.withReply(reply.copy(text = response.toString())),
+                profile.endpoint, session.token, branch.withReply(message()),
             )
             remember(final)
         } catch (cancelled: CancellationException) {
@@ -337,4 +372,10 @@ internal class ClientViewModel(
     private fun identifier() = UUID.randomUUID().toString()
     private fun ServerProfile.requiresHttpConsent() = endpoint.baseUrl.startsWith("http://") && !endpoint.allowInsecure
     private inline fun update(transform: (ClientState) -> ClientState) = mutableState.update(transform)
+
+    private companion object {
+        const val MAX_REPLY_LENGTH = 2_000_000
+        const val MAX_REASONING_LENGTH = 120_000
+        const val MAX_CITATIONS = 40
+    }
 }

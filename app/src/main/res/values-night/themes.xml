@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.OpenWebUIClient" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#111614</item>
+        <item name="android:windowBackground">@color/chat_dark_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

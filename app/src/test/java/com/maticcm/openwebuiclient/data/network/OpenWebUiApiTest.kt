@@ -2,6 +2,8 @@ package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.Citation
+import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.ServerEndpoint
 import java.util.concurrent.TimeUnit
@@ -81,7 +83,9 @@ class OpenWebUiApiTest {
         val stream = """
             : keepalive
 
-            data: {"sources":[{"name":"fixture"}]}
+            data: {"sources":[{"source":{"name":"Fixture doc","url":"https://example.test/guide"},"document":["Quoted text"]}]}
+
+            data: {"choices":[{"index":0,"delta":{"reasoning_content":"Check the example."}}]}
 
             data: {"choices":[{"index":0,"delta":{"role":"assistant","content":"Żółć "}}]}
 
@@ -94,7 +98,15 @@ class OpenWebUiApiTest {
 
         """.trimIndent() + "\n"
         backend.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream; charset=utf-8").setChunkedBody(stream, 7))
-        assertEquals(listOf("Żółć ", "is Polish."), api.streamReply(lab(), "test-session", "fixture", listOf(message)).toList())
+        assertEquals(
+            listOf(
+                ReplyEvent.Sources(listOf(Citation("Fixture doc", "https://example.test/guide", "Quoted text"))),
+                ReplyEvent.Reasoning("Check the example."),
+                ReplyEvent.Text("Żółć "),
+                ReplyEvent.Text("is Polish."),
+            ),
+            api.streamReply(lab(), "test-session", "fixture", listOf(message)).toList(),
+        )
         val request = backend.takeRequest()
         assertEquals("/webui/api/chat/completions", request.path)
         val entity = Json.parseToJsonElement(request.body.readUtf8()).objectValue()
@@ -105,7 +117,7 @@ class OpenWebUiApiTest {
 
     @Test
     fun truncatedStreamPreservesDeliveredPartsAndSurfacesInterruption() {
-        val deltas = mutableListOf<String>()
+        val deltas = mutableListOf<ReplyEvent>()
         val failure = assertThrows(ApiException::class.java) {
             runBlocking {
                 readChatEvents(Buffer().writeUtf8("data: {\"choices\":[{\"delta\":{\"content\":\"Partial\"}}]}\n\n")) {
@@ -113,7 +125,7 @@ class OpenWebUiApiTest {
                 }
             }
         }
-        assertEquals(listOf("Partial"), deltas)
+        assertEquals(listOf(ReplyEvent.Text("Partial")), deltas)
         assertTrue(failure.message.orEmpty().contains("ended before"))
     }
 
@@ -129,7 +141,8 @@ class OpenWebUiApiTest {
     @Test
     fun streamOverrideIsAcceptedAndProviderErrorsDoNotExposeBodies() = runBlocking {
         backend.enqueue(json("""{"choices":[{"message":{"content":"Synchronous reply"}}]}"""))
-        assertEquals(listOf("Synchronous reply"), api.streamReply(lab(), "test-session", "fixture", listOf(message)).toList())
+        assertEquals(listOf(ReplyEvent.Text("Synchronous reply")),
+            api.streamReply(lab(), "test-session", "fixture", listOf(message)).toList())
         backend.enqueue(json("""{"error":{"provider_key":"private"}}""").setResponseCode(502))
         val failure = assertThrows(ApiException::class.java) { runBlocking { api.probe(lab()) } }
         assertEquals(502, failure.status)

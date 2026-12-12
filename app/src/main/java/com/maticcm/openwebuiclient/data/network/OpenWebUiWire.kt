@@ -2,7 +2,9 @@ package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.Conversation
+import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -15,6 +17,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Response
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okio.BufferedSource
 
 private const val MAX_JSON_BYTES = 16L * 1024 * 1024
@@ -63,7 +66,11 @@ internal fun JsonObject.toConversation(): Conversation {
         val messageId = raw.string("id")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
         val text = raw.string("content") ?: (raw["content"] as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonObject)?.string("text") }.joinToString("\n")
-        ChatMessage(id = messageId, role = role, text = text)
+        ChatMessage(
+            id = messageId, role = role, text = text,
+            reasoning = raw.reasoningText().orEmpty(),
+            citations = raw.citations(),
+        )
     }
     return Conversation(
         id = id,
@@ -111,6 +118,18 @@ internal fun Conversation.toChatPayload(existing: JsonObject?, timestampMillis: 
                 if (message.role == Role.ASSISTANT) {
                     put("done", true)
                     modelId?.let { put("model", it) }
+                    if (message.reasoning.isNotBlank()) put("reasoning_content", message.reasoning)
+                    if (message.citations.isNotEmpty()) {
+                        put("sources", JsonArray(message.citations.map { citation ->
+                            buildJsonObject {
+                                put("source", buildJsonObject {
+                                    put("name", citation.title)
+                                    citation.url?.let { put("url", it) }
+                                })
+                                citation.excerpt?.let { put("document", JsonArray(listOf(JsonPrimitive(it)))) }
+                            }
+                        }))
+                    }
                 } else {
                     modelId?.let { put("models", JsonArray(listOf(JsonPrimitive(it)))) }
                 }
@@ -140,7 +159,22 @@ private fun JsonObject.primaryChoice(): JsonObject? = (get("choices") as? JsonAr
     .mapNotNull { it as? JsonObject }
     .firstOrNull { ((it["index"] as? JsonPrimitive)?.intOrNull ?: 0) == 0 }
 
-internal fun JsonObject.completionText(container: String): String? {
+private fun JsonObject.reasoningText(): String? =
+    listOf("reasoning_content", "reasoning", "thinking").firstNotNullOfOrNull { key -> string(key) }
+
+private fun JsonObject.citations(): List<Citation> =
+    (this["sources"] as? JsonArray).orEmpty().take(40).mapNotNull { item ->
+        val entry = item as? JsonObject ?: return@mapNotNull null
+        val source = entry.nested("source") ?: entry
+        val url = source.string("url")?.toHttpUrlOrNull()
+            ?.takeIf { it.username.isEmpty() && it.password.isEmpty() }?.toString()
+        val excerpt = (entry["document"] as? JsonArray)?.firstNotNullOfOrNull { it.stringValue() }
+            ?.take(600)?.trim()?.takeIf(String::isNotEmpty)
+        val title = (source.string("name") ?: source.string("title") ?: url.orEmpty()).take(160).trim()
+        if (title.isEmpty() && excerpt == null) null else Citation(title.ifEmpty { "Source" }, url, excerpt)
+    }.distinct()
+
+internal fun JsonObject.replyEvents(container: String): List<ReplyEvent> {
     if (get("error")?.let { it != JsonNull } == true) {
         throw ApiException(null, "The model provider could not complete this response.")
     }
@@ -148,13 +182,19 @@ internal fun JsonObject.completionText(container: String): String? {
     if (choice?.string("finish_reason") in setOf("tool_calls", "function_call")) {
         throw ApiException(null, "This response requires a tool the client cannot run.")
     }
-    return choice?.nested(container)?.string("content")
+    val data = choice?.nested(container)
+    val sources = citations()
+    return buildList {
+        if (sources.isNotEmpty()) add(ReplyEvent.Sources(sources))
+        data?.reasoningText()?.takeIf(String::isNotEmpty)?.let { add(ReplyEvent.Reasoning(it)) }
+        data?.string("content")?.takeIf(String::isNotEmpty)?.let { add(ReplyEvent.Text(it)) }
+    }
 }
 
-internal suspend fun Response.readChatEvents(emit: suspend (String) -> Unit) =
+internal suspend fun Response.readChatEvents(emit: suspend (ReplyEvent) -> Unit) =
     readChatEvents(body?.source() ?: throw invalidResponse(), emit)
 
-internal suspend fun readChatEvents(source: BufferedSource, emit: suspend (String) -> Unit) {
+internal suspend fun readChatEvents(source: BufferedSource, emit: suspend (ReplyEvent) -> Unit) {
     val event = StringBuilder()
     var sawFinish = false
     var firstLine = true
@@ -174,7 +214,7 @@ internal suspend fun readChatEvents(source: BufferedSource, emit: suspend (Strin
             } catch (_: SerializationException) {
                 throw ApiException(null, "The server returned an invalid streaming event.")
             }
-            parsed.completionText("delta")?.takeIf(String::isNotEmpty)?.let { emit(it) }
+            parsed.replyEvents("delta").forEach { emit(it) }
             val finish = parsed.primaryChoice()?.string("finish_reason")
             if (finish != null) sawFinish = true
             continue

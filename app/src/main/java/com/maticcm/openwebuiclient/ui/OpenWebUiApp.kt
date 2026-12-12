@@ -12,15 +12,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +29,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -39,9 +43,9 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
-    OpenWebUiTheme(state.appearance) {
+    OpenWebUiTheme(state.appearance, state.reading.typography.applicationFont) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 state.notice?.let { notice ->
                     NoticeStrip(notice) { onAction(ClientAction.DismissNotice) }
                 }
@@ -51,17 +55,24 @@ fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
                         Destination.SERVERS -> ServerScreen(state, onAction)
                         Destination.SIGN_IN -> SignInScreen(state, onAction)
                         Destination.SETTINGS -> SettingsScreen(state, onAction)
+                        Destination.TYPOGRAPHY -> TypographyScreen(state.reading, onAction)
+                        Destination.FONT_LICENSES -> FontLicensesScreen(onAction)
                     }
                 }
             }
         }
     }
 
-    BackHandler(enabled = state.destination == Destination.SETTINGS ||
-        state.destination == Destination.SIGN_IN ||
-        (state.destination == Destination.SERVERS && state.accountName != null)) {
-        if (state.destination == Destination.SIGN_IN) onAction(ClientAction.OpenServers)
-        else onAction(ClientAction.OpenChat)
+    val back = when (state.destination) {
+        Destination.FONT_LICENSES -> ClientAction.OpenTypography
+        Destination.TYPOGRAPHY -> ClientAction.OpenSettings
+        Destination.SETTINGS -> ClientAction.OpenChat
+        Destination.SIGN_IN -> ClientAction.OpenServers
+        Destination.SERVERS -> ClientAction.OpenChat.takeIf { state.accountName != null }
+        Destination.CHAT -> null
+    }
+    BackHandler(enabled = back != null) {
+        back?.let(onAction)
     }
 }
 
@@ -91,11 +102,26 @@ private fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Unit
     var modelsOpen by rememberSaveable { mutableStateOf(false) }
     val drawer = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun dismissInput() {
+        focus.clearFocus()
+        keyboard?.hide()
+    }
+
+    LaunchedEffect(drawer.isOpen) {
+        // The drawer remains composed after a swipe or scrim dismissal.
+        if (!drawer.isOpen) dismissInput()
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= 840.dp) {
+        if (maxWidth >= Layout.expandedWidth) {
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(296.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surface)) {
-                    HistoryPanel(state, onAction, onClose = null)
+                Box(Modifier.width(Layout.drawerExpandedWidth).fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    HistoryPanel(state, {
+                        dismissInput()
+                        onAction(it)
+                    }, onClose = null)
                 }
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Box(Modifier.weight(1f)) {
@@ -105,25 +131,34 @@ private fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Unit
         } else {
             ModalNavigationDrawer(
                 drawerState = drawer,
+                scrimColor = Color.Black.copy(alpha = .38f),
                 drawerContent = {
-                    ModalDrawerSheet(
-                        modifier = Modifier.width(320.dp),
-                        drawerContainerColor = MaterialTheme.colorScheme.surface,
+                    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+                    Box(
+                        Modifier.width(Layout.drawerCompactWidth.coerceAtMost(maxWidth * .88f))
+                            .fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow),
                     ) {
                         HistoryPanel(
                             state,
                             onAction = {
+                                dismissInput()
                                 scope.launch { drawer.close() }
                                 onAction(it)
                             },
-                            onClose = { scope.launch { drawer.close() } },
+                            onClose = {
+                                dismissInput()
+                                scope.launch { drawer.close() }
+                            },
                         )
                     }
                 },
                 content = {
                     ChatScreen(
                         state, onAction,
-                        onHistory = { scope.launch { drawer.open() } },
+                        onHistory = {
+                            dismissInput()
+                            scope.launch { drawer.open() }
+                        },
                         onModels = { modelsOpen = true },
                     )
                 },

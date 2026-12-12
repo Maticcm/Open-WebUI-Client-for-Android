@@ -1,0 +1,193 @@
+{
+  "source": "https://github.com/google/fonts",
+  "commit": "97b86ff6f36da243cc5de16185f9e82eebec2970",
+  "redistribution": "SIL Open Font License 1.1",
+  "files": [
+    {
+      "output": "dmsans.txt",
+      "upstream": "ofl/dmsans/OFL.txt",
+      "bytes": 4482,
+      "sha256": "9af36190332437f5ecd09974de43c1f7c77a310a996cdd8ceb25628b458840e1"
+    },
+    {
+      "output": "dmsans_variable.ttf",
+      "upstream": "ofl/dmsans/DMSans[opsz,wght].ttf",
+      "bytes": 240164,
+      "sha256": "8cd08d97e89c24d0aa92edd2f0f4c8ee6195eee9b7c9f154865a58b02f0c1c0d"
+    },
+    {
+      "output": "firacode.txt",
+      "upstream": "ofl/firacode/OFL.txt",
+      "bytes": 4391,
+      "sha256": "926041dac670e6922505e35ac1661a4e8d20f1ffeabbbcb5edb5544370702369"
+    },
+    {
+      "output": "firacode_variable.ttf",
+      "upstream": "ofl/firacode/FiraCode[wght].ttf",
+      "bytes": 260364,
+      "sha256": "9335b082b3c7850d98a64b584f3417f65355f3471278bb5eeb8c6c0e8657aeeb"
+    },
+    {
+      "output": "geist.txt",
+      "upstream": "ofl/geist/OFL.txt",
+      "bytes": 4387,
+      "sha256": "1781d2806a07d91c4edf4740b88449fab7d0eadad53f7c351b94cd4d4eb8c00f"
+    },
+    {
+      "output": "geist_variable.ttf",
+      "upstream": "ofl/geist/Geist[wght].ttf",
+      "bytes": 169056,
+      "sha256": "73894e0448cae90a92b6c2f8732b7bb9acb7b94c418bff559dad4a18e1de9659"
+    },
+    {
+      "output": "geistmono.txt",
+      "upstream": "ofl/geistmono/OFL.txt",
+      "bytes": 4387,
+      "sha256": "1781d2806a07d91c4edf4740b88449fab7d0eadad53f7c351b94cd4d4eb8c00f"
+    },
+    {
+      "output": "geistmono_variable.ttf",
+      "upstream": "ofl/geistmono/GeistMono[wght].ttf",
+      "bytes": 171948,
+      "sha256": "d00e590b8eb3a59acc329b2d044fd143ae935090b7da33199ebee27cc7de8196"
+    },
+    {
+      "output": "ibmplexmono.txt",
+      "upstream": "ofl/ibmplexmono/OFL.txt",
+      "bytes": 4456,
+      "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
+    },
+    {
+      "output": "ibmplexmono_regular.ttf",
+      "upstream": "ofl/ibmplexmono/IBMPlexMono-Regular.ttf",
+      "bytes": 135580,
+      "sha256": "6a3412f058c7d8dfd9170c41e85ade48e5156ecb89356110ca57a0a27734af46"
+    },
+    {
+      "output": "ibmplexsans.txt",
+      "upstream": "ofl/ibmplexsans/OFL.txt",
+      "bytes": 4456,
+      "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
+    },
+    {
+      "output": "ibmplexsans_variable.ttf",
+      "upstream": "ofl/ibmplexsans/IBMPlexSans[wdth,wght].ttf",
+      "bytes": 537244,
+      "sha256": "3b031aa4216174205bd8471f88a49b91f093169e9e87bd5262242bc5967fe2e3"
+    },
+    {
+      "output": "inter.txt",
+      "upstream": "ofl/inter/OFL.txt",
+      "bytes": 4377,
+      "sha256": "5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57"
+    },
+    {
+      "output": "inter_variable.ttf",
+      "upstream": "ofl/inter/Inter[opsz,wght].ttf",
+      "bytes": 876576,
+      "sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
+    },
+    {
+      "output": "jetbrainsmono.txt",
+      "upstream": "ofl/jetbrainsmono/OFL.txt",
+      "bytes": 4399,
+      "sha256": "b2fe5e8987594e9ffd1d2ca52a2f5d73eb8335243893c5d6254b5ad69269591d"
+    },
+    {
+      "output": "jetbrainsmono_variable.ttf",
+      "upstream": "ofl/jetbrainsmono/JetBrainsMono[wght].ttf",
+      "bytes": 187208,
+      "sha256": "48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda"
+    },
+    {
+      "output": "lato.txt",
+      "upstream": "ofl/lato/OFL.txt",
+      "bytes": 4407,
+      "sha256": "74ba064d03f1f1c4a952da936c3eb71866c34404916734de3cae73b34357e59e"
+    },
+    {
+      "output": "lato_bold.ttf",
+      "upstream": "ofl/lato/Lato-Bold.ttf",
+      "bytes": 656544,
+      "sha256": "8a0aace75d33794eece4b28187bfc1df0bbd2888b5d8a56e01788c8d65d16be1"
+    },
+    {
+      "output": "lato_regular.ttf",
+      "upstream": "ofl/lato/Lato-Regular.ttf",
+      "bytes": 656568,
+      "sha256": "d636e4683231f931eda222d588e944d082bfd3bdba02f928bee461c0f185b251"
+    },
+    {
+      "output": "manrope.txt",
+      "upstream": "ofl/manrope/OFL.txt",
+      "bytes": 4387,
+      "sha256": "58172e0c0fac2cda8a37b348164bb55e44b0e69051e557e92b1d3f6910141f7b"
+    },
+    {
+      "output": "manrope_variable.ttf",
+      "upstream": "ofl/manrope/Manrope[wght].ttf",
+      "bytes": 164700,
+      "sha256": "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6"
+    },
+    {
+      "output": "opensans.txt",
+      "upstream": "ofl/opensans/OFL.txt",
+      "bytes": 4389,
+      "sha256": "fbbbcfef55318de350562559b671360de6d597112ecc5c73881b05092db89602"
+    },
+    {
+      "output": "opensans_variable.ttf",
+      "upstream": "ofl/opensans/OpenSans[wdth,wght].ttf",
+      "bytes": 532636,
+      "sha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878"
+    },
+    {
+      "output": "outfit.txt",
+      "upstream": "ofl/outfit/OFL.txt",
+      "bytes": 4389,
+      "sha256": "c676351bf8576b9aba743cd5eaa8c0e7ee0d51f805d720447b4df4ddb6a2e416"
+    },
+    {
+      "output": "outfit_variable.ttf",
+      "upstream": "ofl/outfit/Outfit[wght].ttf",
+      "bytes": 110884,
+      "sha256": "fc7287273e66929776e2ba54f144fe699080bec29f61bf649d70d871468aeade"
+    },
+    {
+      "output": "plusjakartasans.txt",
+      "upstream": "ofl/plusjakartasans/OFL.txt",
+      "bytes": 4402,
+      "sha256": "995c7199cab65954f545996326755daee7b63cc6b42b06c13da1f9502ab08a99"
+    },
+    {
+      "output": "plusjakartasans_variable.ttf",
+      "upstream": "ofl/plusjakartasans/PlusJakartaSans[wght].ttf",
+      "bytes": 176288,
+      "sha256": "89b3fb38aa0d275d7a731d0d817a4f1622b316b4d7fbdedcf02ee9099ff68bc8"
+    },
+    {
+      "output": "robotoflex.txt",
+      "upstream": "ofl/robotoflex/OFL.txt",
+      "bytes": 4488,
+      "sha256": "9cbaed04b20c853f99840efe5dc96956f6f6120ed83a0ade35f9281a2b63e5d0"
+    },
+    {
+      "output": "robotoflex_variable.ttf",
+      "upstream": "ofl/robotoflex/RobotoFlex[GRAD,opsz,slnt,wdth,wght].ttf",
+      "bytes": 1787292,
+      "sha256": "9b523f7d82593df0107173849ebb8c817471a1df4b4fb2c3cbf40cfd810c8281"
+    },
+    {
+      "output": "sourcesans3.txt",
+      "upstream": "ofl/sourcesans3/OFL.txt",
+      "bytes": 4579,
+      "sha256": "09746787287a289323b0ec3cff4d1a4a801331b82b7207c1e186f5d26619a392"
+    },
+    {
+      "output": "sourcesans3_variable.ttf",
+      "upstream": "ofl/sourcesans3/SourceSans3[wght].ttf",
+      "bytes": 646340,
+      "sha256": "042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9"
+    }
+  ]
+}

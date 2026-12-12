@@ -12,12 +12,26 @@ data class ServerProfile(
     val name: String,
     val endpoint: ServerEndpoint,
     val version: String? = null,
+    val defaultModelId: String? = null,
 )
 
 class Account(val token: String, val displayName: String)
 data class ChatModel(val id: String, val name: String)
 enum class Role { USER, ASSISTANT }
-data class ChatMessage(val id: String, val role: Role, val text: String)
+data class Citation(val title: String, val url: String? = null, val excerpt: String? = null)
+data class ChatMessage(
+    val id: String,
+    val role: Role,
+    val text: String,
+    val reasoning: String = "",
+    val citations: List<Citation> = emptyList(),
+)
+
+sealed interface ReplyEvent {
+    data class Text(val delta: String) : ReplyEvent
+    data class Reasoning(val delta: String) : ReplyEvent
+    data class Sources(val citations: List<Citation>) : ReplyEvent
+}
 data class Conversation(
     val id: String,
     val title: String,
@@ -26,7 +40,7 @@ data class Conversation(
 )
 data class ConversationSummary(val id: String, val title: String)
 
-enum class Destination { CHAT, SERVERS, SIGN_IN, SETTINGS }
+enum class Destination { CHAT, SERVERS, SIGN_IN, SETTINGS, TYPOGRAPHY, FONT_LICENSES }
 enum class Appearance { SYSTEM, LIGHT, DARK }
 enum class ReadingSize(val multiplier: Float) { COMPACT(.90f), STANDARD(1f), LARGE(1.15f), EXTRA_LARGE(1.30f) }
 enum class ReadingTypeface { SYSTEM, SERIF }
@@ -39,6 +53,7 @@ data class ReadingPreferences(
     val starterIdeas: Boolean = true,
     val animateComposer: Boolean = true,
     val hideKeyboardAfterSending: Boolean = false,
+    val typography: TypographyPreferences = TypographyPreferences(),
 )
 
 data class ClientState(
@@ -65,12 +80,15 @@ sealed interface ClientAction {
     data object Regenerate : ClientAction
     data object OpenServers : ClientAction
     data object OpenSettings : ClientAction
+    data object OpenTypography : ClientAction
+    data object OpenFontLicenses : ClientAction
     data object OpenChat : ClientAction
     data object Refresh : ClientAction
     data object SignOut : ClientAction
     data object DismissNotice : ClientAction
     data class Draft(val text: String) : ClientAction
     data class SelectModel(val id: String) : ClientAction
+    data class SetDefaultModel(val id: String?) : ClientAction
     data class OpenConversation(val id: String) : ClientAction
     data class DeleteConversation(val id: String) : ClientAction
     data class RenameConversation(val id: String, val title: String) : ClientAction
@@ -96,6 +114,6 @@ interface OpenWebUiGateway {
         token: String,
         modelId: String,
         messages: List<ChatMessage>,
-    ): Flow<String>
+    ): Flow<ReplyEvent>
     suspend fun deleteConversation(server: ServerEndpoint, token: String, id: String)
 }

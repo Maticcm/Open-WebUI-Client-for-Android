@@ -1,0 +1,2 @@
+# Preserve the audited upstream SIL OFL files byte for byte.
+app/src/main/assets/font-licenses/*.txt -text whitespace=-trailing-space
