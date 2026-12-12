@@ -1,0 +1,88 @@
+package com.maticcm.openwebuiclient.data.network
+
+import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.ServerEndpoint
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+
+class ChatReadSocketTest {
+    private val backend = MockWebServer()
+    private val api = OpenWebUiApi()
+    private fun endpoint() = ServerEndpoint(backend.url("/prefix/").toString(), allowInsecure = true)
+
+    @Before fun start() = backend.start()
+    @After fun stop() = backend.shutdown()
+
+    @Test fun onlyMatchingServerConfirmationCompletesRead() = runBlocking {
+        val received = CopyOnWriteArrayList<String>()
+        backend.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send("""0{"sid":"engine"}""")
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                received.add(text)
+                when {
+                    text.startsWith("40") -> {
+                        webSocket.send("2")
+                        webSocket.send("""40{"sid":"namespace"}""")
+                    }
+                    text.startsWith("42") -> {
+                        webSocket.send("""42["events",{"chat_id":"other","data":{"type":"chat:list","data":{"chat_id":"other","last_read_at":3}}}]""")
+                        webSocket.send("""42["events",{"chat_id":"id","data":{"type":"chat:list","data":{"chat_id":"id","last_read_at":0}}}]""")
+                        webSocket.send("""42["events",{"chat_id":"id","data":{"type":"chat:list","data":{"chat_id":"id","last_read_at":345}}}]""")
+                    }
+                }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(code, null)
+            }
+        }))
+        assertEquals(345L, api.markChatRead(endpoint(), "session", "id"))
+        assertEquals("/prefix/ws/socket.io/?EIO=4&transport=websocket", backend.takeRequest().path)
+        assertEquals(listOf("""40{"token":"session"}""", "3",
+            """42["events:chat",{"chat_id":"id","data":{"type":"last_read_at"}}]"""), received)
+    }
+
+    @Test fun cancellationClosesOutstandingConnection() = runBlocking {
+        val connected = CompletableDeferred<Unit>()
+        val disconnected = CompletableDeferred<Unit>()
+        backend.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                connected.complete(Unit)
+            }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                disconnected.complete(Unit)
+            }
+        }))
+        val pending = launch { api.markChatRead(endpoint(), "session", "id") }
+        withTimeout(3_000) {
+            connected.await()
+            pending.cancelAndJoin()
+            disconnected.await()
+        }
+        assertEquals(1, backend.requestCount)
+    }
+
+    @Test fun refusesRedirectsAndDoesNotReplay() = runBlocking {
+        backend.enqueue(MockResponse().setResponseCode(307).addHeader("Location", "/different"))
+        backend.enqueue(MockResponse().setResponseCode(401))
+        val failure = runCatching { api.markChatRead(endpoint(), "session", "id") }.exceptionOrNull()
+        assertTrue(failure is ApiException)
+        assertEquals(1, backend.requestCount)
+    }
+}

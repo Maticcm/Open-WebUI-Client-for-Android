@@ -24,6 +24,8 @@ import com.maticcm.openwebuiclient.core.ServerProfile
 import com.maticcm.openwebuiclient.core.UnsavedVoice
 import com.maticcm.openwebuiclient.core.VoiceTurnQueue
 import com.maticcm.openwebuiclient.core.isRasterAttachmentType
+import com.maticcm.openwebuiclient.core.isUnread
+import com.maticcm.openwebuiclient.core.markedRead
 import com.maticcm.openwebuiclient.core.replyBranch
 import com.maticcm.openwebuiclient.core.reviseTurn
 import com.maticcm.openwebuiclient.data.local.ClientStore
@@ -50,6 +52,7 @@ internal class ClientViewModel(
     private var account: Account? = null
     private var generation = UUID.randomUUID().mostSignificantBits
     private var work: Job? = null
+    private val pendingReads = mutableMapOf<String, Job>()
     private val cache = com.maticcm.openwebuiclient.core.ConversationCache()
     private var reloadChatId: String? = null
     private val drafts = linkedMapOf<String?, EditorDraft>()
@@ -210,6 +213,19 @@ internal class ClientViewModel(
             is ClientAction.RenameConversation -> rename(action.id, action.title)
             is ClientAction.CreateFolder -> createFolder(action)
             is ClientAction.MoveToFolder -> moveToFolder(action)
+            is ClientAction.MarkUnread -> if (current.history.any { it.id == action.id && !it.archived }) {
+                authenticated { profile, session ->
+                    pendingReads[action.id]?.join()
+                    gateway.markChatUnread(profile.endpoint, session.token, action.id)
+                    update { state -> state.copy(history = state.history.map {
+                        if (it.id == action.id) it.copy(lastReadAt = 0L) else it
+                    }) }
+                }
+            }
+            ClientAction.MarkAllRead -> authenticated { profile, session ->
+                gateway.markAllChatsRead(profile.endpoint, session.token)
+                update { state -> state.copy(history = state.history.map { it.markedRead() }) }
+            }
             is ClientAction.SetConversationPinned -> setPinned(action.id, action.pinned)
             is ClientAction.SetConversationArchived -> setArchived(action.id, action.archived)
             is ClientAction.Connect -> connect(action)
@@ -269,6 +285,8 @@ internal class ClientViewModel(
         reloadChatId = null
         drafts.clear()
         account = null
+        pendingReads.values.toList().forEach { it.cancel() }
+        pendingReads.clear()
         voiceTurns.discard()
         generation++
         update {
@@ -431,7 +449,29 @@ internal class ClientViewModel(
                     attachmentError = null,
                 )
             }
+            if (!stale && !conversation.archived) confirmRead(profile, session, id)
         }
+    }
+
+    private fun confirmRead(profile: ServerProfile, session: Account, id: String) {
+        val entry = current.history.find { it.id == id }
+        if (entry?.isUnread(null) == false || id in pendingReads) return
+        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                val readAt = gateway.markChatRead(profile.endpoint, session.token, id)
+                if (account === session) update { state ->
+                    state.copy(history = state.history.map { row ->
+                        if (row.id != id) row else row.copy(lastReadAt = maxOf(readAt, row.lastReadAt ?: 0L))
+                    })
+                }
+            } catch (_: ApiException) {
+                // Keep the unread marker until a later open or refresh confirms the change.
+            } finally {
+                if (pendingReads[id] === coroutineContext[Job]) pendingReads.remove(id)
+            }
+        }
+        pendingReads[id] = job
+        job.start()
     }
 
     private fun editTurn(action: ClientAction.EditTurn) {
@@ -722,6 +762,8 @@ internal class ClientViewModel(
 
     private fun clearAccount(destination: Destination) {
         account = null
+        pendingReads.values.toList().forEach { it.cancel() }
+        pendingReads.clear()
         voiceTurns.discard()
         generation++
         cache.clear()

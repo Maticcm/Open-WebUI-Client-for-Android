@@ -59,6 +59,7 @@ data class ConversationSummary(
     val archived: Boolean = false,
     val folderId: String? = null,
     val updatedAt: Long? = null,
+    val lastReadAt: Long? = null,
 )
 
 data class ChatFolder(
@@ -154,6 +155,8 @@ sealed interface ClientAction {
     data class RenameConversation(val id: String, val title: String) : ClientAction
     data class CreateFolder(val name: String, val parentId: String? = null) : ClientAction
     data class MoveToFolder(val id: String, val folderId: String?) : ClientAction
+    data class MarkUnread(val id: String) : ClientAction
+    data object MarkAllRead : ClientAction
     data class SetConversationPinned(val id: String, val pinned: Boolean) : ClientAction
     data class SetConversationArchived(val id: String, val archived: Boolean) : ClientAction
     data class Connect(val name: String, val address: String, val allowHttp: Boolean) : ClientAction
@@ -168,7 +171,7 @@ class ApiException(val status: Int?, message: String, val offline: Boolean = fal
 
 data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false)
 
-interface OpenWebUiGateway : ChatSearchGateway {
+interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
     suspend fun probe(server: ServerEndpoint): String
     suspend fun signIn(server: ServerEndpoint, email: String, password: String): Account
     suspend fun getModels(server: ServerEndpoint, token: String): List<ChatModel>

@@ -253,6 +253,9 @@ class OpenWebUiApi : OpenWebUiGateway {
     override suspend fun getArchivedHistory(server: ServerEndpoint, token: String): List<ConversationSummary> =
         getChatPages(server, token, CHAT_PATH + "archived").map { it.copy(archived = true) }
 
+    override suspend fun markChatRead(server: ServerEndpoint, token: String, id: String): Long =
+        http.markConversationRead(server, token, id)
+
     override suspend fun markChatUnread(server: ServerEndpoint, token: String, id: String) {
         require(id.isNotBlank()) { "A conversation is required." }
         withChatAccess(server, token) {

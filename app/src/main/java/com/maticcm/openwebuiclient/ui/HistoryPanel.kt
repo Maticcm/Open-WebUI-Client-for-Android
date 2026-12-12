@@ -220,6 +220,7 @@ internal fun HistoryPanel(
             )
             if (!showArchive) HistoryOptions(
                 byName, { byName = it }, state.isBusy, openArchive,
+                { onAction(ClientAction.MarkAllRead) },
                 if (state.foldersEnabled) ({ parent = null; creating = true }) else null,
             )
         }
@@ -417,6 +418,7 @@ private fun HistoryRow(
     val pressed by interactions.collectIsPressedAsState()
     val hovered by interactions.collectIsHoveredAsState()
     val focused by interactions.collectIsFocusedAsState()
+    val unread = !selected && entry.isUnread(null)
     val opacity = animateFloatAsState(when {
         pressed -> .15f
         selected -> .08f
@@ -429,12 +431,19 @@ private fun HistoryRow(
         },
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).hoverable(interactions)
+            .semantics { if (unread) stateDescription = "Unread" }
             .selectable(selected, interactions, null, enabled, Role.Button) { onOpen(entry.id) }
             .heightIn(min = rowHeight).padding(start = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (entry.pinned) AppIcon(Glyph.Pin, size = 16.dp, color = colors.onSurfaceVariant)
-            Text(entry.title.ifBlank { "Untitled chat" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal)
+            Text(entry.title.ifBlank { "Untitled chat" }, Modifier.weight(1f), maxLines = 1,
+                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+                fontWeight = when {
+                    unread -> FontWeight.SemiBold
+                    selected -> FontWeight.Medium
+                    else -> FontWeight.Normal
+                })
+            if (unread) Box(Modifier.size(6.dp).background(colors.onSurface, RoundedCornerShape(50)))
         }
         HistoryActions(entry, rowHeight, enabled, canClone, onAction, { onRename(entry) }, { onDelete(entry.id) }, onMove)
     }
@@ -500,6 +509,10 @@ private fun HistoryActions(
                 open = false
                 onRename()
             }, leading = Glyph.Write, enabled = enabled)
+            if (!entry.archived) MenuAction("Mark as unread", {
+                open = false
+                onAction(ClientAction.MarkUnread(entry.id))
+            }, Glyph.Unread, enabled = enabled)
             MenuAction(if (entry.archived) "Restore to history" else "Archive", {
                 open = false
                 onAction(ClientAction.SetConversationArchived(entry.id, !entry.archived))
@@ -519,6 +532,7 @@ private fun HistoryOptions(
     change: (Boolean) -> Unit,
     busy: Boolean,
     archive: () -> Unit,
+    readAll: () -> Unit,
     create: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -526,6 +540,7 @@ private fun HistoryOptions(
         IconAction(Glyph.Sort, "History options", { open = true }, tint = MaterialTheme.colorScheme.onSurfaceVariant, iconSize = 19.dp)
         InkMenu(open, { open = false }) {
             if (create != null) MenuAction("New folder", { open = false; create() }, Glyph.Folder, enabled = !busy)
+            MenuAction("Mark all as read", { open = false; readAll() }, Glyph.Check, enabled = !busy)
             MenuAction("Archived chats", { open = false; archive() }, Glyph.Archive, enabled = !busy)
             Hairline()
             MenuAction("Last activity", { change(false); open = false }, Glyph.Clock, selected = !byName)
