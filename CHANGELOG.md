@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Suggest a conversation title in the rename dialog using the server task model.
+
 - Add individual prompt export with server permission checks.
 - Add camera photo capture for image-capable models. Recovery after process death is still in progress.
 - Preserve the available assistant response when generation is stopped.

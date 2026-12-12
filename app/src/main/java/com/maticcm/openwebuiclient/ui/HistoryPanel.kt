@@ -227,6 +227,7 @@ internal fun HistoryPanel(
         }
         val openChat: (String) -> Unit = { onAction(ClientAction.OpenConversation(it)) }
         val renameChat: (ConversationSummary) -> Unit = { entry ->
+            onAction(ClientAction.ClearTitleSuggestion)
             rename = entry.id
             title = entry.title
         }
@@ -371,11 +372,21 @@ internal fun HistoryPanel(
         }
     }
     if (rename != null) {
-        InkDialog("Rename conversation", { rename = null }, "Save name", {
+        val suggestion = state.titleSuggestion?.takeIf { it.chatId == rename }
+        LaunchedEffect(suggestion) { suggestion?.title?.let { title = it } }
+        InkDialog("Rename conversation", {
+            rename = null
+            onAction(ClientAction.ClearTitleSuggestion)
+        }, "Save name", {
             rename?.let { onAction(ClientAction.RenameConversation(it, title)) }
             rename = null
-        }, enabled = title.isNotBlank()) {
-            InkField(title, { title = it.take(100) }, "Conversation name", Modifier.fillMaxWidth())
+            onAction(ClientAction.ClearTitleSuggestion)
+        }, enabled = title.isNotBlank() && !state.isBusy, dismissible = !state.isBusy) {
+            InkField(title, { if (!state.isBusy) title = it.take(100) }, "Conversation name", Modifier.fillMaxWidth(), readOnly = state.isBusy)
+            suggestion?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            InkButton(if (state.isBusy) "Generating…" else "Generate title", {
+                rename?.let { onAction(ClientAction.SuggestConversationTitle(it)) }
+            }, enabled = !state.isBusy, filled = false)
         }
     }
 }

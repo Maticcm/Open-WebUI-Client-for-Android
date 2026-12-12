@@ -19,3 +19,5 @@ Track each unresolved gate separately from the historical review in [UI audit](U
 | C2 | P1 | Partial | Lost-acknowledgement recovery persists an encrypted session-bound record and matches the exact user message without replay. Fresh-ViewModel v0.14 tests passed, see c2-persistent-tests.txt. A forced process kill after a committed v0.14 write recovered without replay, c2-kill-clean-stage2.txt. Other server versions and failure timings remain unverified. |
 
 | W1 | P1 | Partial | A session-bound journal records confirmed import counts and displays an interruption warning after restart. A seeded recovery test passed. Actual process kill during a server write and safe resume remain unverified. |
+
+| I9 | P1 | Open | In dark mode, InkDialog can display dark system status icons over a dark status bar. Reproduce in rename and delete dialogs, then verify both themes and system inset behavior across Android versions. |

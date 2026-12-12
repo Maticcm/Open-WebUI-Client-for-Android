@@ -235,6 +235,10 @@ Two additional C2 tests recreated the ViewModel after a lost acknowledgement and
 
 A restricted v0.14 lab account was denied prompt import and export and then removed. A seeded partial-import journal survived app restart and displayed its status. The initial dialog showed redundant Cancel and OK buttons. The notice now uses only OK, verified after a fresh process restart in prompt-recovery-final.png. The import action now has a dedicated arrow icon (prompt-import-icon.png). This does not yet test a dropped import write.
 
-Camera cancellation after background process eviction restored the synthetic text draft and left no camera cache file (camera-canceled-restore.png). Existing attachment recovery and physical device behavior remain open.
+Camera cancellation after background process eviction restored the synthetic text draft and left no camera cache file (camera-canceled-restore.png). This run did not cover existing attachments or physical devices.
 
 The disposable emulator restored an existing image attachment, a new photo and unsent text after process eviction (verify-current/camera-attachment-restored.png). The v0.14 admin clone flow created the expected prompt with its tag, then the synthetic clone was removed (verify-current/prompt-clone.png). The light editor is readable. Live shared grants and multi-version checks remain open. Accented commands now normalize in shared tests and a dark-theme Android editor assertion. A two-stage process-kill test confirmed pending message recovery without replay (verify-current/c2-kill-clean-stage2.txt).
+
+The clone editor was reviewed in both themes. The dark form retains readable labels, input contrast and left-aligned text (verify-current/clone-dark.png). Sharing controls with a live shared prompt and animation remain unverified.
+
+The title suggestion dialog was checked in dark mode on v0.14 using a deterministic provider response (title-suggestion-success.png). Cancel preserved the title and explicit Save changed it. The status bar has dark icons on a dark background, tracked as I9. Light mode, motion and real provider output remain open.

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.TitleSuggestion
 import com.maticcm.openwebuiclient.core.AttachmentProgress
 import com.maticcm.openwebuiclient.core.AttachmentStage
 import com.maticcm.openwebuiclient.core.ChatAttachment
@@ -296,6 +297,8 @@ internal class ClientViewModel(
             is ClientAction.CloneConversation -> copyChat(action.id)
             is ClientAction.ForkConversation -> copyChat(action.id, action.messageId)
             is ClientAction.DeleteConversation -> delete(action.id)
+            is ClientAction.SuggestConversationTitle -> suggestTitle(action.id)
+            ClientAction.ClearTitleSuggestion -> update { it.copy(titleSuggestion = null) }
             is ClientAction.RenameConversation -> rename(action.id, action.title)
             is ClientAction.CreateFolder -> createFolder(action)
             is ClientAction.MoveToFolder -> moveToFolder(action)
@@ -669,6 +672,23 @@ internal class ClientViewModel(
                 history = it.history.filterNot { entry -> entry.id == id },
                 archivedHistory = it.archivedHistory?.filterNot { entry -> entry.id == id },
                 conversation = it.conversation?.takeUnless { chat -> chat.id == id })
+        }
+    }
+
+    private fun suggestTitle(id: String) = authenticated { profile, session ->
+        update { it.copy(titleSuggestion = null) }
+        try {
+            val conversation = gateway.loadConversation(profile.endpoint, session.token, id)
+            val model = conversation.messages.lastOrNull { it.role == Role.ASSISTANT }?.modelId
+                ?: conversation.modelId ?: current.selectedModel?.id
+            if (model == null || current.models.none { it.id == model }) {
+                throw ApiException(null, "The conversation's model is unavailable.")
+            }
+            val suggested = gateway.suggestTitle(profile.endpoint, session.token, model, conversation.messages)
+            update { it.copy(titleSuggestion = TitleSuggestion(id, title = suggested)) }
+        } catch (failure: ApiException) {
+            if (failure.status == 401) throw failure
+            update { it.copy(titleSuggestion = TitleSuggestion(id, error = failure.message ?: "Could not generate a title.")) }
         }
     }
 

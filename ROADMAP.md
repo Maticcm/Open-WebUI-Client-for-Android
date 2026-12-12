@@ -5,14 +5,14 @@ Beta 1 focuses on connecting a server and completing a text conversation. The [t
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 154/629 | 24.48% |
+| Functional implementation | 155/629 | 24.64% |
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 76/629 | 12.08% |
+| Automated test coverage | 77/629 | 12.24% |
 | Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 89 IMPLEMENTED · 17 PARTIAL · 456 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 90 IMPLEMENTED · 17 PARTIAL · 455 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -140,7 +140,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Match by folder name · CHAT-12.02 · implemented
 - [x] Full-text server search · CHAT-12.03 · verified
 - [x] Matching snippets · CHAT-12.04 · verified
-- [ ] Generate title using task model · CHAT-13.01 · missing
+- [ ] Generate title using task model · CHAT-13.01 · implemented
 - [ ] Generate tags · CHAT-13.02 · missing
 - [ ] Rename conversation · CHAT-14.01 · implemented
 - [ ] Delete conversation · CHAT-14.02 · implemented

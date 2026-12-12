@@ -7,14 +7,14 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 154/629 | 24.48% |
+| Functional implementation | 155/629 | 24.64% |
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 76/629 | 12.08% |
+| Automated test coverage | 77/629 | 12.24% |
 | Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 89 IMPLEMENTED · 17 PARTIAL · 456 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 90 IMPLEMENTED · 17 PARTIAL · 455 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
@@ -50,3 +50,5 @@ The durable-final-build run passed debug, release, 121 JVM tests and lint. Camer
 The clone-camera-build run passed debug, test APK, 122 JVM tests and lint. VoiceLabTest changingEditorDuringVoiceRequiresReview passed with the pending-save guard. A forced process kill after a committed v0.14 user-message write recovered the exact draft without replay and cleaned the synthetic chat. A camera eviction run restored an existing image, new photo and text. Admin prompt cloning succeeded and the synthetic clone was removed. Live shared-grant clone, physical camera and other server versions remain open.
 
 Prompt clone command generation now applies NFD normalization using MIT-licensed doistx-normalize. Composed and decomposed accented inputs passed the shared JVM tests in normalize-build.log. Android debug and release builds passed, and the dark-theme clone editor test passed in normalize-accent-ui.txt. Gradle resolves the iOS ARM64 dependency (ios-resolution.log). The iOS framework must still be rebuilt with this dependency before claiming compatibility.
+
+Manual title suggestion now calls the v0.14 system-model endpoint from Rename. A disposable provider fixture exercised invalid output, a suggestion, Cancel and Save; the synthetic chat was removed and the original mock restored. See title-suggestion-success.png and title-suggestion-build2.log. Real provider output, v0.13 compatibility, light-theme and motion remain open. Dark status-bar icons on dark dialog backgrounds are tracked as I9.

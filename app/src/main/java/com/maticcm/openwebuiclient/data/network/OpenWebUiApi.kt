@@ -37,6 +37,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -241,6 +242,31 @@ class OpenWebUiApi : OpenWebUiGateway {
                 else -> throw invalidResponse()
             }
         }
+    }
+
+    override suspend fun suggestTitle(server: ServerEndpoint, token: String, model: String, messages: List<ChatMessage>): String {
+        if (model.isBlank() || messages.isEmpty()) throw ApiException(null, "A model and conversation are required.")
+        val body = buildJsonObject {
+            put("model", model)
+            put("messages", JsonArray(messages.map { message -> buildJsonObject {
+                put("role", message.role.wireName)
+                put("content", message.text)
+            } }))
+        }
+        val response = request(server, listOf("api", "v1", "system_model", "title", "completions"), token, body = body).objectValue()
+        response.string("detail")?.let { throw ApiException(null, it) }
+        val choices = response["choices"] as? JsonArray ?: throw ApiException(null, "The server did not return a title.")
+        val message = choices.firstOrNull()?.let { it as? JsonObject }?.get("message") as? JsonObject
+        val text = message?.string("content") ?: throw ApiException(null, "The server did not return a title.")
+        val start = text.indexOf('{')
+        val end = text.lastIndexOf('}')
+        fun parsed(input: String): JsonObject? = try {
+            Json.parseToJsonElement(input) as? JsonObject
+        } catch (_: SerializationException) { null }
+        val block = if (start >= 0 && end > start) text.substring(start, end + 1) else ""
+        val obj = parsed(block) ?: parsed(block.replace(Regex("['‘’`]"), "\""))
+        return obj?.string("title")?.trim()?.takeIf { it.isNotBlank() && it.length <= 100 }
+            ?: throw ApiException(null, "The model did not return a usable title.")
     }
 
     override suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary> {

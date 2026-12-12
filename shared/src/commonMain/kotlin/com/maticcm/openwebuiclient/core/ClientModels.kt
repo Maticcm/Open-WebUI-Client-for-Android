@@ -116,6 +116,7 @@ data class ClientState(
     val restoringSession: Boolean = false,
     val isStreaming: Boolean = false,
     val notice: String? = null,
+    val titleSuggestion: TitleSuggestion? = null,
     val appearance: Appearance = Appearance.SYSTEM,
     val reading: ReadingPreferences = ReadingPreferences(),
     val destination: Destination = Destination.SERVERS,
@@ -125,6 +126,8 @@ data class ClientState(
     val attachmentsSupported: Boolean get() =
         draftAttachments.isEmpty() || (canAttachFiles && (canAttachImages || draftAttachments.none { it.isImage }))
 }
+
+data class TitleSuggestion(val chatId: String, val title: String? = null, val error: String? = null)
 
 class UnsavedVoice(val transcript: String, val retry: Boolean, val uncertain: Boolean)
 
@@ -166,6 +169,8 @@ sealed interface ClientAction {
     data class CloneConversation(val id: String) : ClientAction
     data class ForkConversation(val id: String, val messageId: String) : ClientAction
     data class DeleteConversation(val id: String) : ClientAction
+    data class SuggestConversationTitle(val id: String) : ClientAction
+    data object ClearTitleSuggestion : ClientAction
     data class RenameConversation(val id: String, val title: String) : ClientAction
     data class CreateFolder(val name: String, val parentId: String? = null) : ClientAction
     data class MoveToFolder(val id: String, val folderId: String?) : ClientAction
@@ -197,6 +202,7 @@ interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
         file: AttachmentInput,
         onProcessing: () -> Unit,
     ): ChatAttachment
+    suspend fun suggestTitle(server: ServerEndpoint, token: String, model: String, messages: List<ChatMessage>): String
     suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary>
     suspend fun getFolders(server: ServerEndpoint, token: String): List<ChatFolder>?
     suspend fun getFolderHistory(server: ServerEndpoint, token: String, folders: List<ChatFolder>): List<ConversationSummary>

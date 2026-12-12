@@ -643,6 +643,28 @@ class OpenWebUiApiTest {
 
     private fun lab() = ServerEndpoint(backend.url("/webui/").toString(), allowInsecure = true)
 
+    @Test fun titleSuggestionUsesSystemModelAndRequiresAValidTitle() = runBlocking {
+        backend.enqueue(json("""{"choices":[{"message":{"content":"{\"title\": \"A Short Title\"}"}}]}"""))
+        val api = OpenWebUiApi()
+        val messages = listOf(ChatMessage("u", Role.USER, "Hello"), ChatMessage("a", Role.ASSISTANT, "Hi"))
+        assertEquals("A Short Title", api.suggestTitle(lab(), "session", "test-model", messages))
+        val req = backend.takeRequest()
+        assertEquals("/webui/api/v1/system_model/title/completions", req.path)
+        assertEquals("Bearer session", req.getHeader("Authorization"))
+        val request = Json.parseToJsonElement(req.body.readUtf8()).objectValue()
+        assertEquals("test-model", request.string("model"))
+        val rows = request["messages"] as kotlinx.serialization.json.JsonArray
+        assertEquals("user", rows[0].objectValue().string("role"))
+        assertEquals("Hello", rows[0].objectValue().string("content"))
+        backend.enqueue(json("""{"choices":[{"message":{"content":"{\"title\": \"It's useful\"}"}}]}"""))
+        assertEquals("It's useful", api.suggestTitle(lab(), "session", "test-model", messages))
+        backend.enqueue(json("""{"detail":"Title generation is disabled"}"""))
+        val disabled = runCatching { api.suggestTitle(lab(), "session", "test-model", messages) }.exceptionOrNull()
+        assertEquals("Title generation is disabled", disabled?.message)
+        backend.enqueue(json("""{"choices":[{"message":{"content":"No JSON"}}]}"""))
+        assertTrue(runCatching { api.suggestTitle(lab(), "session", "test-model", messages) }.exceptionOrNull() is ApiException)
+    }
+
     private fun json(body: String) = MockResponse()
         .setHeader("Content-Type", "application/json")
         .setBody(body)

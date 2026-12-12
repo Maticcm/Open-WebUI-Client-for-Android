@@ -106,7 +106,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-12.02 | Match by folder name | I | I | - | Index | K | See family |
 | CHAT-12.03 | Full-text server search | V | V | V | SearchApi | K | v0.14 account, search-refined.mp4, search-retry.mp4, search-api-labs.json |
 | CHAT-12.04 | Matching snippets | V | V | V | SearchUi | K | search-native.mp4 and search-refined.mp4, matching body opened on device |
-| CHAT-13.01 | Generate title using task model | M | M | - | - | - | No native flow |
+| CHAT-13.01 | Generate title using task model | I | I | - | API | - | v0.14 rename dialog, fixture title-suggestion-success.png. Real provider, v0.13 and motion remain open |
 | CHAT-13.02 | Generate tags | M | M | - | - | - | No native flow |
 | CHAT-14.01 | Rename conversation | I | I | - | - | - | See family |
 | CHAT-14.02 | Delete conversation | I | I | - | - | - | See family |
