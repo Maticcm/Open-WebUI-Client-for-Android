@@ -297,7 +297,14 @@ internal class ClientViewModel(
 
     private fun connect(action: ClientAction.Connect) = operate {
         val endpoint = ServerAddress.parse(action.address, action.allowHttp)
-        val version = gateway.probe(endpoint)
+        val version = try {
+            gateway.probe(endpoint)
+        } catch (failure: ApiException) {
+            // A challenge on a new host has no authority over the current account.
+            if (failure.status == 401) throw ApiException(403,
+                "This server requires access before sign-in. Check the proxy or VPN with your administrator.")
+            throw failure
+        }
         val existing = current.profiles.firstOrNull { it.endpoint.baseUrl == endpoint.baseUrl }
         val profile = ServerProfile(
             id = existing?.id ?: identifier(),
@@ -311,10 +318,10 @@ internal class ClientViewModel(
         }
         store.saveProfiles(profiles, profile.id)
         update { it.copy(profiles = profiles) }
-        activate(profile)
+        activate(profile, justChecked = existing == null)
     }
 
-    private suspend fun activate(profile: ServerProfile) {
+    private suspend fun activate(profile: ServerProfile, justChecked: Boolean = false) {
         val switchingServers = current.activeProfile?.id?.let { it != profile.id } == true
         cache.clear()
         reloadChatId = null
@@ -333,7 +340,7 @@ internal class ClientViewModel(
                 workspacePrompts = false, chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
                 draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
                 attachmentError = null,
-                restoringSession = true, destination = Destination.SIGN_IN,
+                restoringSession = !justChecked, destination = Destination.SIGN_IN,
             )
         }
         if (profile.requiresHttpConsent()) {
@@ -341,10 +348,25 @@ internal class ClientViewModel(
             return
         }
         val restored = store.loadSession(profile) ?: return
-        account = restored
+        enterSession(profile, restored)
+    }
+
+    private suspend fun enterSession(profile: ServerProfile, session: Account) {
+        account = session
+        // Never flash a signed-in chat before the first authenticated request can reject a stale session.
+        try {
+            loadCatalog(profile, session, opening = true)
+        } catch (failure: Exception) {
+            if (failure is CancellationException || failure is ApiException && failure.status == 401) throw failure
+            if (current.accountName == null) revealChat(session)
+            throw failure
+        }
+    }
+
+    private fun revealChat(session: Account) {
         generation++
-        update { it.copy(restoringSession = false, accountName = restored.displayName, sessionGeneration = generation, destination = Destination.CHAT) }
-        loadCatalog(profile, restored)
+        update { it.copy(restoringSession = false, accountName = session.displayName,
+            sessionGeneration = generation, destination = Destination.CHAT) }
     }
 
     private fun signIn(action: ClientAction.SignIn) {
@@ -353,19 +375,17 @@ internal class ClientViewModel(
         operate {
             val signedIn = gateway.signIn(profile.endpoint, action.email.trim(), action.password)
             store.saveSession(profile, signedIn)
-            account = signedIn
-            generation++
-            update { it.copy(accountName = signedIn.displayName, sessionGeneration = generation, destination = Destination.CHAT) }
-            loadCatalog(profile, signedIn)
+            enterSession(profile, signedIn)
         }
     }
 
-    private suspend fun loadCatalog(profile: ServerProfile, session: Account) {
+    private suspend fun loadCatalog(profile: ServerProfile, session: Account, opening: Boolean = false) {
         val models = gateway.getModels(profile.endpoint, session.token)
         update {
             val preferred = it.selectedModel?.id ?: profile.defaultModelId
             it.copy(models = models, selectedModel = models.find { model -> model.id == preferred } ?: models.firstOrNull())
         }
+        if (opening) revealChat(session)
         val history = gateway.getHistory(profile.endpoint, session.token)
         cache.clear()
         try {
@@ -828,6 +848,7 @@ internal class ClientViewModel(
     }
 
     private fun show(destination: Destination) {
+        if (current.isBusy && current.destination in listOf(Destination.SERVERS, Destination.SIGN_IN)) return
         update { it.copy(destination = destination, notice = null) }
     }
 

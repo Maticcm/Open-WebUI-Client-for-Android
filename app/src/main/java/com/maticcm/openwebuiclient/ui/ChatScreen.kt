@@ -351,6 +351,9 @@ private fun EmptyChat(state: ClientState, onAction: (ClientAction) -> Unit) {
             InkButton("Connect server", { onAction(ClientAction.OpenServers) }, leading = Glyph.Server)
         } else {
             Text("No models available", style = MaterialTheme.typography.titleMedium)
+            Text("Check model access with your server administrator, then refresh.",
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             InkButton("Refresh models", { onAction(ClientAction.Refresh) }, leading = Glyph.Refresh, filled = false)
         }
     }

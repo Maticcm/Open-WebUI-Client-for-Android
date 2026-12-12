@@ -2,6 +2,11 @@ package com.maticcm.openwebuiclient.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +43,7 @@ fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
                 if (voice?.call != true) voice?.error?.let { message ->
                     NoticeStrip(message) { voice.error = null }
                 }
-                state.notice?.let { notice ->
+                if (state.destination != Destination.SERVERS && state.destination != Destination.SIGN_IN) state.notice?.let { notice ->
                     NoticeStrip(notice) { onAction(ClientAction.DismissNotice) }
                 }
                 // Keep UI state inside its authenticated session, including during sign-out.
@@ -46,18 +51,27 @@ fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
                     if (state.destination == Destination.CHAT) state.unsavedVoice?.let {
                         VoiceRecovery(it, state.isBusy, onAction)
                     }
+                    val arrival = remember { Animatable(if (state.activeProfile != null) 0f else 1f) }
+                    LaunchedEffect(arrival) {
+                        if (arrival.value < 1f) arrival.animateTo(1f, tween(240))
+                    }
                     val pages = rememberSaveableStateHolder()
                     val target = AppPage(state.destination, state.destination == Destination.CHAT && voice?.call == true)
                     AnimatedContent(
                         targetState = target,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier.weight(1f).fillMaxWidth().graphicsLayer {
+                            alpha = arrival.value
+                            translationY = (1f - arrival.value) * 10.dp.toPx()
+                        },
                         transitionSpec = { UiMotion.pageChange(initialState, targetState) },
                         label = "Client destination",
                     ) { page ->
                         val active = page == target
                         val dispatch: (ClientAction) -> Unit = { if (active) onAction(it) }
                         pages.SaveableStateProvider(page.key) {
-                            PageFrame(active, backAction(page.destination, state.accountName != null), dispatch) {
+                            val setupBusy = state.isBusy && page.destination in listOf(Destination.SERVERS, Destination.SIGN_IN)
+                            androidx.activity.compose.BackHandler(active && setupBusy) {}
+                            PageFrame(active, if (setupBusy) null else backAction(page.destination, state.accountName != null), dispatch) {
                                 when (page.destination) {
                                     Destination.CHAT -> if (page.call && voice != null) {
                                         CallScreen(voice, state, dispatch)

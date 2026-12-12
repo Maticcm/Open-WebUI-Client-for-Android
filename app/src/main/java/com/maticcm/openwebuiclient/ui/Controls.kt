@@ -26,7 +26,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -115,6 +118,9 @@ internal fun InkField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     lines: Int = 1,
+    readOnly: Boolean = false,
+    autofill: ContentType? = null,
+    onSubmit: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
@@ -147,7 +153,14 @@ internal fun InkField(
             BasicTextField(
                 value = value,
                 onValueChange = onChange,
-                modifier = Modifier.weight(1f).semantics { contentDescription = label },
+                modifier = Modifier.weight(1f).semantics {
+                    contentDescription = label
+                    if (autofill != null) contentType = autofill
+                },
+                readOnly = readOnly,
+                keyboardActions = if (onSubmit == null) KeyboardActions.Default else KeyboardActions(
+                    onDone = { onSubmit() }, onGo = { onSubmit() },
+                ),
                 singleLine = lines == 1,
                 maxLines = lines,
                 interactionSource = interaction,

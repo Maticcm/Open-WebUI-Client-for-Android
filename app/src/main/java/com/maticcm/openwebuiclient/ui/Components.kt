@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal enum class Glyph {
-    Menu, Plus, Down, Back, Forward, Send, Stop, Copy, Share, Settings, Server, Search,
+    Menu, Heart, Plus, Down, Back, Forward, Send, Stop, Copy, Share, Settings, Server, Search,
     Check, Close, Refresh, Trash, SignOut, Link, Code, Write, More, Chat, Unread, File, Image, Attach,
     Pin, Archive, Unarchive, Folder, Sort, Clock, Fork, Mic, Muted, Wave, Speaker, Pause, Play, End,
 }
@@ -110,6 +110,17 @@ internal fun AppIcon(
             Glyph.Menu -> {
                 rect(3, 5, 18, 14)
                 line(9, 5, 9, 19)
+            }
+            Glyph.Heart -> {
+                val path = Path().apply {
+                    moveTo(12 * unit, 20 * unit)
+                    cubicTo(9 * unit, 17 * unit, 3 * unit, 13 * unit, 3 * unit, 8.5f * unit)
+                    cubicTo(3 * unit, 4 * unit, 9 * unit, 2 * unit, 12 * unit, 6.5f * unit)
+                    cubicTo(15 * unit, 2 * unit, 21 * unit, 4 * unit, 21 * unit, 8.5f * unit)
+                    cubicTo(21 * unit, 13 * unit, 15 * unit, 17 * unit, 12 * unit, 20 * unit)
+                    close()
+                }
+                drawPath(path, color, style = Stroke(stroke, join = StrokeJoin.Round))
             }
             Glyph.Unread -> {
                 poly(12, 5, 4, 5, 4, 16, 5, 16, 5, 20, 10, 16, 20, 16, 20, 11)

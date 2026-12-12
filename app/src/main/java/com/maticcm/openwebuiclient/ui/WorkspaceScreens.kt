@@ -1,8 +1,5 @@
 package com.maticcm.openwebuiclient.ui
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,8 +7,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,39 +18,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -63,7 +47,6 @@ import com.maticcm.openwebuiclient.core.Appearance
 import com.maticcm.openwebuiclient.core.ChatModel
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
-import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.Destination
 import com.maticcm.openwebuiclient.core.ReadingPreferences
 import com.maticcm.openwebuiclient.core.ReadingSize
@@ -95,45 +78,27 @@ internal fun WorkspacePage(
 
 @Composable
 internal fun ServerScreen(state: ClientState, onAction: (ClientAction) -> Unit) {
-    val focus = LocalFocusManager.current
-    var address by rememberSaveable { mutableStateOf("") }
-    var name by rememberSaveable { mutableStateOf("") }
-    var allowHttp by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    var editId by rememberSaveable { mutableStateOf<String?>(null) }
     var remove by rememberSaveable { mutableStateOf<String?>(null) }
-    val initial = state.profiles.isEmpty()
-    val http = address.trimStart().startsWith("http://", ignoreCase = true)
-    fun cancelAdding() {
-        focus.clearFocus()
-        adding = false
-        allowHttp = false
-    }
-    BackHandler(enabled = adding && !initial && !state.isBusy, onBack = ::cancelAdding)
-    WorkspacePage(
-        title = if (initial) null else "Servers",
-        onBack = when {
-            adding && !initial -> ({ if (!state.isBusy) cancelAdding() })
-            state.accountName != null -> ({ onAction(ClientAction.OpenChat) })
-            else -> null
-        },
-        centered = initial,
-    ) {
-        if (initial) {
-            BrandMark(36.dp)
-            Text("Connect to Open WebUI", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            Text("Use the same address you open in your browser.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(4.dp))
+    if (state.profiles.isEmpty() || adding) {
+        ServerSetup(state, onAction, state.profiles.find { it.id == editId }) {
+            adding = false
+            editId = null
         }
+        return
+    }
+    WorkspacePage("Servers", if (state.accountName == null) null else ({
+        if (!state.isBusy) onAction(ClientAction.OpenChat)
+    })) {
+        state.notice?.let { SetupNotice(it) }
         state.profiles.forEach { profile ->
             Column {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(
                         Modifier.weight(1f).clickable(enabled = !state.isBusy) {
                             if (profile.endpoint.baseUrl.startsWith("http://") && !profile.endpoint.allowInsecure) {
-                                allowHttp = false
-                                address = profile.endpoint.baseUrl
-                                name = profile.name
+                                editId = profile.id
                                 adding = true
                             } else {
                                 onAction(ClientAction.SelectServer(profile.id))
@@ -151,40 +116,7 @@ internal fun ServerScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
                 }
             }
         }
-        if (initial || adding) {
-            InkField(address, {
-                if (address != it) allowHttp = false
-                address = it.take(2048)
-            }, "Server address", Modifier.fillMaxWidth(), placeholder = "https://openwebui.example",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next))
-            InkField(name, { name = it.take(80) }, "Name (optional)", Modifier.fillMaxWidth())
-            AnimatedVisibility(visible = http) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget)
-                        .toggleable(value = allowHttp, role = Role.Switch, onValueChange = { allowHttp = it }),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Allow HTTP", style = MaterialTheme.typography.titleSmall)
-                        Text("HTTP sends credentials and conversations without encryption.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    }
-                    InkSwitch(allowHttp)
-                }
-            }
-            InkButton(
-                "Connect",
-                onClick = {
-                    focus.clearFocus()
-                    onAction(ClientAction.Connect(name, address, allowHttp))
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = address.isNotBlank() && (!http || allowHttp) && !state.isBusy,
-            )
-        } else {
-            SettingsAction("Add server", Glyph.Plus, !state.isBusy) { adding = true }
-        }
+        SettingsAction("Add server", Glyph.Plus, !state.isBusy) { adding = true }
         if (state.isBusy) InkProgress()
     }
     val selected = state.profiles.find { it.id == remove }
@@ -199,41 +131,6 @@ private fun ConfirmRemoval(profile: ServerProfile, onClose: () -> Unit, onConfir
     InkDialog("Remove ${profile.name}?", onClose, "Remove server", onConfirm, destructive = true) {
         Text("This device will forget the server and its sign-in. Conversations stay on the server.",
             style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) {
-    val focus = LocalFocusManager.current
-    val profile = state.activeProfile
-    var email by rememberSaveable(profile?.id) { mutableStateOf("") }
-    var password by remember(profile?.id) { mutableStateOf("") }
-    WorkspacePage("Sign in", { onAction(ClientAction.OpenServers) }, centered = true) {
-        BrandMark(36.dp)
-        Text(profile?.name ?: "Open WebUI", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        profile?.endpoint?.baseUrl?.let {
-            Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        }
-        if (profile?.endpoint?.allowInsecure == true) {
-            Text("This server uses unencrypted HTTP.", color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium)
-        }
-        Spacer(Modifier.height(6.dp))
-        InkField(email, { email = it.take(254) }, "Email", Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
-        InkField(password, { password = it.take(4096) }, "Password", Modifier.fillMaxWidth(),
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-        InkButton(
-            "Sign in",
-            onClick = {
-                focus.clearFocus()
-                onAction(ClientAction.SignIn(email, password))
-                password = ""
-            },
-            enabled = email.isNotBlank() && password.isNotEmpty() && !state.isBusy,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (state.isBusy) InkProgress()
     }
 }
 
@@ -280,6 +177,7 @@ internal fun SettingsScreen(state: ClientState, onAction: (ClientAction) -> Unit
         }
         Text("Open WebUI Client · Independent Android client", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SupportButton()
     }
     if (defaultModelOpen) {
         ModelPicker(state, onClose = { defaultModelOpen = false }, onSelect = { id ->
