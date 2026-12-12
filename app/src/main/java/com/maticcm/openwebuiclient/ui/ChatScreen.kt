@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -404,7 +405,8 @@ private fun ConversationContent(
                 key = { _, message -> message.id },
                 contentType = { _, message -> message.role },
             ) { index, message ->
-                Box(Modifier.animateItem(placementSpec = null).semantics {
+                // A sibling occupies the same coordinates. Remove the old text before revealing its replacement.
+                Box(Modifier.animateItem(fadeInSpec = tween(UiMotion.pressMs), placementSpec = null, fadeOutSpec = null).semantics {
                     isTraversalGroup = true
                     traversalIndex = (messages.lastIndex - index).toFloat()
                 }) {
