@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.width
 import com.maticcm.openwebuiclient.core.Appearance
 import com.maticcm.openwebuiclient.core.ChatModel
 import com.maticcm.openwebuiclient.core.ClientAction
@@ -219,6 +220,7 @@ internal fun SettingsScreen(state: ClientState, onAction: (ClientAction) -> Unit
         ReadingSettings(state.reading) { onAction(ClientAction.SetReading(it)) }
         Hairline(Modifier.padding(vertical = 8.dp))
         SectionLabel("Connection")
+        Text("Open WebUI Client · Independent Android client", style = MaterialTheme.typography.bodySmall)
         state.activeProfile?.let { profile ->
             Text(profile.name, style = MaterialTheme.typography.titleMedium)
             Text(profile.endpoint.baseUrl, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -254,7 +256,7 @@ private fun ReadingSettings(reading: ReadingPreferences, onChange: (ReadingPrefe
         PreferenceToggle("Compact conversation spacing", reading.compactSpacing) {
             onChange(reading.copy(compactSpacing = it))
         }
-        PreferenceToggle("Show starter suggestions", reading.starterIdeas) {
+        PreferenceToggle("Show recent chats and suggestions", reading.starterIdeas) {
             onChange(reading.copy(starterIdeas = it))
         }
         PreferenceToggle("Animate composer size", reading.animateComposer) {
@@ -279,7 +281,7 @@ internal fun PreferenceRow(label: String, summary: String, onClick: () -> Unit) 
         .clickable(role = Role.Button, onClick = onClick).heightIn(min = Layout.touchTarget)
         .padding(horizontal = 4.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(label, style = MaterialTheme.typography.bodyMedium)
             Text(summary, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         AppIcon(Glyph.Forward, color = MaterialTheme.colorScheme.onSurfaceVariant, size = 17.dp)
@@ -337,17 +339,24 @@ internal fun HistoryPanel(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showArchive) IconAction(Glyph.Back, "Back to conversations", returnToHistory)
+            else BrandMark(26.dp)
             Text(
-                if (showArchive) "Archived" else "Conversations",
+                if (showArchive) "Archived" else "Open WebUI Client",
                 Modifier.weight(1f).padding(start = if (showArchive) 0.dp else 8.dp).semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!showArchive) {
-                IconAction(Glyph.Write, "New chat", { onAction(ClientAction.NewChat) }, enabled = !state.isBusy)
+            if (onClose != null) IconAction(Glyph.Menu, "Close conversations", onClose, tint = colors.onSurfaceVariant)
+        }
+        if (!showArchive) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = !state.isBusy, role = Role.Button) { onAction(ClientAction.NewChat) }
+                .heightIn(min = Layout.touchTarget).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppIcon(Glyph.Write, size = 18.dp)
+                Text("New Chat", style = MaterialTheme.typography.bodyMedium)
             }
-            if (onClose != null) IconAction(Glyph.Close, "Close conversations", onClose, tint = colors.onSurfaceVariant)
         }
         InkField(
             query,
@@ -399,7 +408,7 @@ internal fun HistoryPanel(
                         onAction, openChat, renameChat, { delete = it })
                 }
                 if (!showArchive && recent.isNotEmpty()) {
-                    item { HistorySection(if (query.isBlank()) "Recent" else "Search results") }
+                    item { HistorySection(if (query.isBlank()) "Chats" else "Search results") }
                 }
                 items(recent, key = { it.id }) { entry ->
                     HistoryRow(entry, state.conversation?.id == entry.id, !state.isBusy,
@@ -433,16 +442,12 @@ internal fun HistoryPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    Modifier.size(32.dp).background(colors.surfaceContainerHigh, RoundedCornerShape(8.dp)),
-                    contentAlignment = Alignment.Center,
-                ) { AppIcon(Glyph.Server, color = colors.onSurfaceVariant, size = 17.dp) }
-                Column(Modifier.weight(1f)) {
-                    Text("Server", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    Text(state.activeProfile?.name ?: "Choose a server", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleSmall)
+                Box(Modifier.size(26.dp).background(colors.surfaceContainerHigh, RoundedCornerShape(50)),
+                    contentAlignment = Alignment.Center) {
+                    Text(state.accountName.orEmpty().take(1).uppercase(), style = MaterialTheme.typography.bodySmall)
                 }
-                AppIcon(Glyph.Forward, color = colors.onSurfaceVariant, size = 14.dp)
+                Text(state.accountName ?: "Choose a server", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium)
             }
             IconAction(Glyph.Settings, "Settings", { onAction(ClientAction.OpenSettings) })
         }
@@ -499,7 +504,7 @@ private fun HistoryRow(
                 Modifier.size(width = 2.dp, height = 22.dp)
                     .background(if (selected) colors.onSurface else Color.Transparent, RoundedCornerShape(1.dp)),
             )
-            Text(entry.title.ifBlank { "Untitled chat" }, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            Text(entry.title.ifBlank { "Untitled chat" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium)
         }
         HistoryActions(entry, enabled, onAction, { onRename(entry) }, { onDelete(entry.id) })
@@ -543,6 +548,58 @@ private fun HistoryActions(
 }
 
 @Composable
+internal fun ModelMenu(state: ClientState, onAction: (ClientAction) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val colors = MaterialTheme.colorScheme
+    fun dismiss() {
+        open = false
+        query = ""
+    }
+    Box {
+        Row(Modifier.clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = !state.isBusy, role = Role.Button, onClickLabel = "Choose model") { open = true }
+            .heightIn(min = Layout.touchTarget).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(state.selectedModel?.name ?: "Choose model", Modifier.weight(1f, fill = false),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant)
+            AppIcon(Glyph.Down, color = colors.onSurfaceVariant, size = 14.dp)
+        }
+        InkMenu(open, ::dismiss) {
+            InkField(query, { query = it }, "Search a model", Modifier.width(320.dp), search = true)
+            val matches = state.models.filter { it.matches(query.trim()) }
+            if (matches.isEmpty()) Text("No matching models.", Modifier.padding(12.dp))
+            matches.forEach { model ->
+                ChoiceRow(model.name, model.id == state.selectedModel?.id, model.summary()) {
+                    onAction(ClientAction.SelectModel(model.id))
+                    dismiss()
+                }
+            }
+            state.selectedModel?.let { model ->
+                if (model.id != state.activeProfile?.defaultModelId) {
+                    Text("Set as default", Modifier.align(Alignment.End).clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) {
+                            onAction(ClientAction.SetDefaultModel(model.id))
+                            dismiss()
+                        }.padding(14.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+private fun ChatModel.matches(needle: String) = name.contains(needle, ignoreCase = true) ||
+    id.contains(needle, ignoreCase = true) || description?.contains(needle, ignoreCase = true) == true
+
+private fun ChatModel.summary(): String? {
+    val capabilities = listOfNotNull("Image input".takeIf { vision == true },
+        "File uploads".takeIf { fileUpload == true }).joinToString(" · ").takeIf(String::isNotBlank)
+    return listOfNotNull(description, capabilities).joinToString("\n").takeIf(String::isNotBlank)
+        ?: id.takeUnless { it == name }
+}
+
+@Composable
 internal fun ModelPicker(
     state: ClientState,
     onClose: () -> Unit,
@@ -553,10 +610,7 @@ internal fun ModelPicker(
     var query by rememberSaveable { mutableStateOf("") }
     val selectedId = if (forDefault) state.activeProfile?.defaultModelId else state.selectedModel?.id
     val needle = query.trim()
-    val matches = state.models.filter {
-        it.name.contains(needle, ignoreCase = true) || it.id.contains(needle, ignoreCase = true) ||
-            it.description?.contains(needle, ignoreCase = true) == true
-    }
+    val matches = state.models.filter { it.matches(needle) }
     InkSheet(onClose) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             SheetHeading(if (forDefault) "Default model" else "Choose a model", onClose)
@@ -571,13 +625,7 @@ internal fun ModelPicker(
                         Modifier.padding(vertical = 12.dp))
                 }
                 items(matches, key = { it.id }) { model ->
-                    val capabilities = listOfNotNull(
-                        "Image input".takeIf { model.vision == true },
-                        "File uploads".takeIf { model.fileUpload == true },
-                    ).joinToString(" Â· ").takeIf(String::isNotBlank)
-                    val summary = listOfNotNull(model.description, capabilities)
-                        .joinToString("\n").takeIf(String::isNotBlank) ?: model.id.takeUnless { it == model.name }
-                    ChoiceRow(model.name, model.id == selectedId, subtitle = summary) { onSelect(model.id) }
+                    ChoiceRow(model.name, model.id == selectedId, subtitle = model.summary()) { onSelect(model.id) }
                 }
             }
         }
@@ -592,7 +640,7 @@ private fun ChoiceRow(label: String, selected: Boolean, subtitle: String? = null
         .selectable(selected, role = Role.RadioButton, onClick = onSelect).heightIn(min = Layout.touchTarget)
         .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(label, style = MaterialTheme.typography.bodyMedium)
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)

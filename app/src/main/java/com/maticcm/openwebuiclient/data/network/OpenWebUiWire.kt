@@ -80,6 +80,7 @@ internal fun JsonObject.toConversation(): Conversation {
             reasoning = raw.reasoningText().orEmpty(),
             citations = raw.citations(),
             attachments = raw.chatAttachments(),
+            modelId = raw["model"].stringValue(),
         )
     }
     return Conversation(

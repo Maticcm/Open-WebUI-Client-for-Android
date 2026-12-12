@@ -371,7 +371,7 @@ internal class ClientViewModel(
 
     private suspend fun generate(profile: ServerProfile, session: Account, branch: Conversation, previous: Conversation) {
         val model = requireNotNull(branch.modelId)
-        val reply = ChatMessage(identifier(), Role.ASSISTANT, "")
+        val reply = ChatMessage(identifier(), Role.ASSISTANT, "", modelId = model)
         val response = StringBuilder()
         val reasoning = StringBuilder()
         val citations = linkedSetOf<Citation>()

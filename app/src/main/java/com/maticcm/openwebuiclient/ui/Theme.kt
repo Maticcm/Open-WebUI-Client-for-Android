@@ -147,7 +147,7 @@ internal data class LayoutTokens(
     val contentWidth: androidx.compose.ui.unit.Dp = 680.dp,
     val touchTarget: androidx.compose.ui.unit.Dp = 48.dp,
     val expandedWidth: androidx.compose.ui.unit.Dp = 840.dp,
-    val drawerCompactWidth: androidx.compose.ui.unit.Dp = 320.dp,
+    val drawerCompactWidth: androidx.compose.ui.unit.Dp = 372.dp,
     val drawerExpandedWidth: androidx.compose.ui.unit.Dp = 296.dp,
 )
 

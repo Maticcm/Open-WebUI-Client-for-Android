@@ -9,7 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -52,7 +53,7 @@ private val DocumentTypes = arrayOf(
 )
 
 @Composable
-internal fun attachmentAction(state: ClientState, onAction: (ClientAction) -> Unit): (() -> Unit)? {
+internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -79,15 +80,19 @@ internal fun attachmentAction(state: ClientState, onAction: (ClientAction) -> Un
         }
     }
 
-    if (open && state.canAttachFiles) InkSheet({ open = false }) {
-        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp)) {
-            SheetHeading("Attach to message", { open = false })
-            Text("Selected files upload to your Open WebUI server.", Modifier.padding(bottom = 8.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AttachmentChoice(Glyph.File, "Browse files") { launch(DocumentTypes) }
+    if (state.canAttachFiles) Box {
+        IconAction(Glyph.Plus, "Attach files", {
+            focus.clearFocus()
+            keyboard?.hide()
+            open = true
+        }, enabled = !state.isBusy, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        InkMenu(open, { open = false }) {
+            AttachmentChoice(Glyph.Attach, "Upload Files") { launch(DocumentTypes) }
             if (state.canAttachImages) {
                 AttachmentChoice(Glyph.Image, "Choose images") { launch(arrayOf("image/*")) }
             }
+            Text("Files upload to your Open WebUI server.", Modifier.width(272.dp).padding(12.dp),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (unavailable) {
@@ -95,11 +100,7 @@ internal fun attachmentAction(state: ClientState, onAction: (ClientAction) -> Un
             Text("Android could not find a file picker.")
         }
     }
-    return if (state.canAttachFiles) ({
-        focus.clearFocus()
-        keyboard?.hide()
-        open = true
-    }) else null
+
 }
 
 @Composable

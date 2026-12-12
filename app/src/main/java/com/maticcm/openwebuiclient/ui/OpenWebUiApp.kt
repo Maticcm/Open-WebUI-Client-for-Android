@@ -25,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,7 +98,6 @@ private fun NoticeStrip(notice: String, onClose: () -> Unit) {
 
 @Composable
 private fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Unit) {
-    var modelsOpen by rememberSaveable { mutableStateOf(false) }
     val drawer = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -117,7 +115,7 @@ private fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Unit
         if (maxWidth >= Layout.expandedWidth) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(Layout.drawerExpandedWidth).fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    .background(MaterialTheme.colorScheme.surfaceVariant)) {
                     HistoryPanel(state, {
                         dismissInput()
                         onAction(it)
@@ -125,18 +123,18 @@ private fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Unit
                 }
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Box(Modifier.weight(1f)) {
-                    ChatScreen(state, onAction, onHistory = null, onModels = { modelsOpen = true })
+                    ChatScreen(state, onAction, onHistory = null)
                 }
             }
         } else {
             ModalNavigationDrawer(
                 drawerState = drawer,
-                scrimColor = Color.Black.copy(alpha = .38f),
+                scrimColor = Color.Black.copy(alpha = .60f),
                 drawerContent = {
                     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
                     Box(
-                        Modifier.width(Layout.drawerCompactWidth.coerceAtMost(maxWidth * .88f))
-                            .fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow),
+                        Modifier.width(Layout.drawerCompactWidth.coerceAtMost(maxWidth * .90f))
+                            .fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant),
                     ) {
                         HistoryPanel(
                             state,
@@ -164,16 +162,9 @@ private fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Unit
                             dismissInput()
                             scope.launch { drawer.open() }
                         },
-                        onModels = { modelsOpen = true },
                     )
                 },
             )
         }
-    }
-    if (modelsOpen) {
-        ModelPicker(state, onClose = { modelsOpen = false }, onSelect = { id ->
-            onAction(ClientAction.SelectModel(id))
-            modelsOpen = false
-        })
     }
 }

@@ -32,6 +32,7 @@ data class ChatMessage(
     val reasoning: String = "",
     val citations: List<Citation> = emptyList(),
     val attachments: List<ChatAttachment> = emptyList(),
+    val modelId: String? = null,
 )
 
 sealed interface ReplyEvent {

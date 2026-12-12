@@ -109,7 +109,7 @@ internal fun InkField(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!search) Text(label, style = MaterialTheme.typography.labelLarge)
         Row(
-            Modifier.fillMaxWidth().clip(shape).background(if (search) colors.surfaceContainerHigh else colors.surfaceContainer)
+            Modifier.fillMaxWidth().clip(shape).background(if (search) Color.Transparent else colors.surfaceContainer)
                 .then(if (focused) Modifier.border(1.dp, colors.outline, shape) else Modifier)
                 .padding(start = 12.dp, end = if (search && value.isNotEmpty()) 0.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -231,9 +231,9 @@ internal fun InkMenu(expanded: Boolean, onClose: () -> Unit, content: @Composabl
         expanded = expanded,
         onDismissRequest = onClose,
         shape = RoundedCornerShape(10.dp),
-        containerColor = colors.surfaceContainerLow,
+        containerColor = colors.surfaceContainerLowest,
         tonalElevation = 0.dp,
-        shadowElevation = 4.dp,
+        shadowElevation = 6.dp,
         content = content,
     )
 }
