@@ -41,6 +41,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
@@ -251,6 +252,23 @@ class OpenWebUiApi : OpenWebUiGateway {
 
     override suspend fun getArchivedHistory(server: ServerEndpoint, token: String): List<ConversationSummary> =
         getChatPages(server, token, CHAT_PATH + "archived").map { it.copy(archived = true) }
+
+    override suspend fun markChatUnread(server: ServerEndpoint, token: String, id: String) {
+        require(id.isNotBlank()) { "A conversation is required." }
+        withChatAccess(server, token) {
+            val result = request(server, CHAT_PATH + listOf(id, "unread"), token,
+                body = buildJsonObject {}).objectValue()
+            if (result.requiredString("chat_id") != id || result["last_read_at"] != JsonPrimitive(0)) {
+                throw invalidResponse()
+            }
+        }
+    }
+
+    override suspend fun markAllChatsRead(server: ServerEndpoint, token: String): Int {
+        val result = request(server, CHAT_PATH + "read", token, body = buildJsonObject {}).objectValue()
+        return (result["updated_count"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+            ?.takeIf { it >= 0 } ?: throw invalidResponse()
+    }
 
     private suspend fun getChatPages(
         server: ServerEndpoint,

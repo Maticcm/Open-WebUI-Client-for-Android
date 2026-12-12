@@ -52,6 +52,11 @@ internal fun JsonObject.toConversationSummary(): ConversationSummary {
         archived = boolean("archived") == true,
         folderId = string("folder_id")?.takeIf(String::isNotBlank),
         updatedAt = timestamp("updated_at") ?: timestamp("created_at"),
+        lastReadAt = when (val value = get("last_read_at")) {
+            null -> null
+            JsonNull -> 0L
+            else -> (value as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull?.takeIf { it >= 0 }
+        },
     )
 }
 
