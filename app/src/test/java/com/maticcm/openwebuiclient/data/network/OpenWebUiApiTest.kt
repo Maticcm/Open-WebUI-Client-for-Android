@@ -3,6 +3,7 @@ package com.maticcm.openwebuiclient.data.network
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.AttachmentInput
 import com.maticcm.openwebuiclient.core.ChatAttachment
+import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.ReplyEvent
@@ -269,6 +270,113 @@ class OpenWebUiApiTest {
         val messages = history.getValue("messages").objectValue()
         assertEquals(setOf("next"), messages.keys)
         assertEquals("branch-b", messages.getValue("next").objectValue().string("parentId"))
+    }
+
+    @Test
+    fun foldersPreserveHierarchyAndReadAllTenRowPages() = runBlocking {
+        backend.enqueue(json("""[{"id":"child","name":"Reading","parent_id":"work","is_expanded":true}]"""))
+        val page = (1..10).joinToString(",", "[", "]") { id ->
+            """{"id":"$id","title":"Chat $id","updated_at":1800000000}"""
+        }
+        backend.enqueue(json(page))
+        backend.enqueue(json("""[{"id":"11","title":"Oldest","created_at":1500000000}]"""))
+
+        val folders = api.getFolders(lab(), "session").orEmpty()
+        assertEquals(listOf(ChatFolder("child", "Reading", "work", true)), folders)
+        val members = api.getFolderHistory(lab(), "session", folders)
+        assertEquals(11, members.size)
+        assertTrue(members.all { it.folderId == "child" })
+        assertEquals(1800000000L, members.first().updatedAt)
+        assertEquals(1500000000L, members.last().updatedAt)
+        assertEquals("/webui/api/v1/folders/", backend.takeRequest().path)
+        assertEquals("/webui/api/v1/chats/folder/child/list?page=1", backend.takeRequest().path)
+        assertEquals("/webui/api/v1/chats/folder/child/list?page=2", backend.takeRequest().path)
+    }
+
+    @Test
+    fun foldersDistinguishDisabledFromEmptyAndExpiredSessions() = runBlocking {
+        backend.enqueue(MockResponse().setResponseCode(403))
+        backend.enqueue(json("[]"))
+        backend.enqueue(MockResponse().setResponseCode(401))
+        assertNull(api.getFolders(lab(), "session"))
+        assertEquals(emptyList<ChatFolder>(), api.getFolders(lab(), "session"))
+        val failure = assertThrows(ApiException::class.java) {
+            runBlocking { api.getFolders(lab(), "expired") }
+        }
+        assertEquals(401, failure.status)
+    }
+
+    @Test
+    fun folderCreationAndMoveUseDedicatedAuthorizedRoutes() = runBlocking {
+        backend.enqueue(json("""{"id":"new","name":"Research","parent_id":"team"}"""))
+        backend.enqueue(json("""{"id":"chat","title":"Draft","folder_id":"new","pinned":false,"archived":false}"""))
+        backend.enqueue(json("""{"id":"chat","title":"Draft","folder_id":null}"""))
+
+        val created = api.createFolder(lab(), "session", " Research ", "team")
+        val moved = api.moveToFolder(lab(), "session", "chat", created.id)
+        assertEquals("new", moved.folderId)
+        assertFalse(moved.archived || moved.pinned)
+        assertNull(api.moveToFolder(lab(), "session", "chat", null).folderId)
+
+        val create = backend.takeRequest()
+        assertEquals("/webui/api/v1/folders/", create.path)
+        assertEquals("POST", create.method)
+        assertEquals("Bearer session", create.getHeader("Authorization"))
+        assertEquals("""{"name":"Research","parent_id":"team"}""", create.body.readUtf8())
+        val move = backend.takeRequest()
+        assertEquals("/webui/api/v1/chats/chat/folder", move.path)
+        assertEquals("POST", move.method)
+        assertEquals("""{"folder_id":"new"}""", move.body.readUtf8())
+        assertEquals("""{"folder_id":null}""", backend.takeRequest().body.readUtf8())
+    }
+
+    @Test
+    fun failedFolderMoveDoesNotReplayOrInvalidateAnAuthorizedSession() {
+        backend.enqueue(MockResponse().setResponseCode(401))
+        backend.enqueue(json("""{"id":"owner"}"""))
+        val error = assertThrows(ApiException::class.java) {
+            runBlocking { api.moveToFolder(lab(), "session", "chat", "folder") }
+        }
+        assertEquals(403, error.status)
+        assertEquals(2, backend.requestCount)
+        assertEquals("/webui/api/v1/chats/chat/folder", backend.takeRequest().path)
+        assertEquals("/webui/api/v1/auths/", backend.takeRequest().path)
+    }
+
+    @Test
+    fun corruptedMoveResponseNeverChangesLocalMembership() {
+        backend.enqueue(json("""{"id":"chat","folder_id":"other"}"""))
+        assertThrows(ApiException::class.java) {
+            runBlocking { api.moveToFolder(lab(), "session", "chat", "folder") }
+        }
+        assertEquals(1, backend.requestCount)
+    }
+
+    @Test
+    fun longHistoryReadsPastTwentyPagesAndStopsOnRepeatedPage() = runBlocking {
+        fun page(number: Int) = (1..60).joinToString(",", "[", "]") { """{"id":"$number-$it"}""" }
+        repeat(21) { backend.enqueue(json(page(it))) }
+        backend.enqueue(json(page(20)))
+        backend.enqueue(json("[]"))
+        val entries = api.getHistory(lab(), "session")
+        assertEquals(1260, entries.size)
+        assertEquals(23, backend.requestCount)
+    }
+
+    @Test
+    fun chatSaveRetainsFolderAndTimestampWithoutSendingOrganizationFields() = runBlocking {
+        val existing = """{"id":"chat","title":"Old","folder_id":"team","updated_at":1800000000,"chat":{}}"""
+        backend.enqueue(json(existing))
+        backend.enqueue(json(existing))
+        backend.enqueue(json(existing.replace("Old", "New").replace("1800000000", "1800000030")))
+        val chat = api.loadConversation(lab(), "session", "chat")
+        val saved = api.saveConversation(lab(), "session", chat.copy(title = "New"))
+        assertEquals("team", saved.folderId)
+        assertEquals(1800000030L, saved.updatedAt)
+        assertEquals(1800000000L, chat.updatedAt)
+        backend.takeRequest()
+        backend.takeRequest()
+        assertEquals("""{"chat":{"title":"New"}}""", backend.takeRequest().body.readUtf8())
     }
 
     @Test
