@@ -281,6 +281,77 @@ class OpenWebUiApiTest {
         assertEquals("branch-b", messages.getValue("next").objectValue().string("parentId"))
     }
 
+    private fun branchFixture(current: String = "a") = """
+        {"id":"chat","title":"Choices","write_access":true,"current_message_id":"$current",
+         "chat":{"history":{"currentId":"$current","messages":{
+            "q":{"id":"q","parentId":null,"childrenIds":["b","a"],"role":"user","content":"Question"},
+            "a":{"id":"a","parentId":"q","childrenIds":[],"role":"assistant","content":"A"},
+            "b":{"id":"b","parentId":"q","childrenIds":["c","d"],"role":"assistant","content":"B"},
+            "c":{"id":"c","parentId":"b","childrenIds":[],"role":"user","content":"First"},
+            "d":{"id":"d","parentId":"b","childrenIds":["e"],"role":"user","content":"Second"},
+            "e":{"id":"e","parentId":"d","childrenIds":[],"role":"assistant","content":"Last"},
+            "x":{"id":"x","parentId":null,"childrenIds":[],"role":"user","content":"Alternative root"}
+         }}}}
+    """.trimIndent()
+
+    @Test
+    fun siblingNavigationUsesDeclaredOrderAndPersistsOnlyTheLastDescendant() = runBlocking {
+        backend.enqueue(json(branchFixture()))
+        backend.enqueue(json(branchFixture("e")))
+        val selected = api.selectBranch(lab(), "session", "chat", "a", "b")
+        assertEquals(listOf("q", "b", "d", "e"), selected.messages.map { it.id })
+        assertEquals(listOf("q", "x"), selected.messages.first().alternatives)
+        assertEquals(listOf("b", "a"), selected.messages[1].alternatives)
+        assertEquals(listOf("c", "d"), selected.messages[2].alternatives)
+        assertTrue(selected.messages.last().alternatives.isEmpty())
+        assertEquals("GET", backend.takeRequest().method)
+        val change = backend.takeRequest()
+        assertEquals("POST", change.method)
+        assertEquals("/webui/api/v1/chats/chat", change.path)
+        assertEquals("Bearer session", change.getHeader("Authorization"))
+        assertEquals("""{"chat":{"history":{"currentId":"e"}}}""", change.body.readUtf8())
+    }
+
+    @Test
+    fun rootAlternativeAlsoSupportsSwitchingBackToANestedBranch() = runBlocking {
+        backend.enqueue(json(branchFixture("x")))
+        backend.enqueue(json(branchFixture("a")))
+        val selected = api.selectBranch(lab(), "session", "chat", "x", "q")
+        assertEquals(listOf("q", "a"), selected.messages.map { it.id })
+    }
+
+    @Test
+    fun staleReadOnlyOrMalformedBranchesNeverSendAnUpdate() {
+        val history = branchFixture()
+        val invalid = listOf(
+            branchFixture("e"),
+            history.replace(""""write_access":true""", """"write_access":false"""),
+            history.replace(""""current_message_id":"a",""", ""),
+            history.replace(""""childrenIds":["e"]""", """"childrenIds":["b"]"""),
+            history.replace(""""childrenIds":["e"]""", """"childrenIds":["gone"]"""),
+            history.replace(""""parentId":"q","childrenIds":["c","d"]""", """"parentId":"x","childrenIds":["c","d"]"""),
+        )
+        invalid.forEach { fixture ->
+            backend.enqueue(json(fixture))
+            assertThrows(ApiException::class.java) {
+                runBlocking { api.selectBranch(lab(), "session", "chat", "a", "b") }
+            }
+            assertEquals("GET", backend.takeRequest().method)
+        }
+        assertEquals(invalid.size, backend.requestCount)
+    }
+
+    @Test
+    fun serverDisagreementOnActiveBranchDoesNotTriggerAnotherWrite() {
+        backend.enqueue(json(branchFixture()))
+        backend.enqueue(json(branchFixture()))
+        val failure = assertThrows(ApiException::class.java) {
+            runBlocking { api.selectBranch(lab(), "session", "chat", "a", "b") }
+        }
+        assertEquals(409, failure.status)
+        assertEquals(2, backend.requestCount)
+    }
+
     @Test
     fun copyOperationsUseServerHistoryAndNeverUploadReconstructedMessages() = runBlocking {
         backend.enqueue(json("""{"id":"new","title":"Clone of Test","pinned":true,"folder_id":"folder",

@@ -83,6 +83,7 @@ internal fun JsonObject.toConversation(): Conversation {
     } else {
         (chat["messages"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
     }
+    val choices = navigationIndex()
     val messages = branch.mapNotNull { raw ->
         val role = when (raw.string("role")) {
             "user" -> Role.USER
@@ -98,6 +99,7 @@ internal fun JsonObject.toConversation(): Conversation {
             citations = raw.citations(),
             attachments = raw.chatAttachments(),
             modelId = raw["model"].stringValue(),
+            alternatives = choices?.siblings(messageId).orEmpty(),
         )
     }
     return Conversation(
@@ -110,6 +112,59 @@ internal fun JsonObject.toConversation(): Conversation {
         folderId = summary.folderId,
         updatedAt = summary.updatedAt,
     )
+}
+
+// Database-backed versions merge a currentId-only patch. Never send that patch to older
+// servers where an incomplete history may replace the whole tree.
+private fun JsonObject.navigationIndex(): JsonObject? {
+    if (boolean("write_access") == false) return null
+    val current = string("current_message_id") ?: return null
+    val history = nested("chat")?.nested("history") ?: return null
+    if (history.string("currentId") != current) return null
+    return history.nested("messages")
+}
+
+private fun JsonObject.siblings(id: String): List<String> {
+    val node = nested(id) ?: return emptyList()
+    val parent = node["parentId"]
+    val ids = if (parent == JsonNull) keys else {
+        val parentId = parent.stringValue() ?: return emptyList()
+        val children = nested(parentId)?.get("childrenIds") as? JsonArray ?: return emptyList()
+        if (children.size < 2) return emptyList()
+        children.mapNotNull { it.stringValue() }
+    }
+    val siblings = ids.filter { candidate ->
+        val other = nested(candidate)
+        candidate.isNotBlank() && other?.string("id") == candidate && other["parentId"] == parent &&
+            other.string("role") == node.string("role")
+    }.distinct()
+    return if (siblings.size > 1 && id in siblings) siblings else emptyList()
+}
+
+internal fun branchConflict() = ApiException(409, "This conversation changed. Reopen it to see the latest replies.")
+
+internal fun JsonObject.selectedLeaf(from: String, to: String): String {
+    if (boolean("write_access") == false) throw ApiException(403, "You cannot change this conversation.")
+    val index = navigationIndex() ?: throw branchConflict()
+    val path = index.branchEndingAt(string("current_message_id"))
+    if (path.firstOrNull()?.get("parentId") != JsonNull ||
+        path.any { index.nested(it.requiredString("id")) !== it } ||
+        path.none { it.string("id") == from } || from == to || to !in index.siblings(from)
+    ) throw branchConflict()
+    if (path.any { it.boolean("done") == false }) throw ApiException(409, "Wait for the current response to finish.")
+    // Match getDeepestChildId in Open WebUI. Each hop must agree in both directions.
+    val seen = path.mapTo(mutableSetOf()) { it.requiredString("id") }
+    var cursor = to
+    while (seen.add(cursor)) {
+        val node = index.nested(cursor) ?: throw branchConflict()
+        if (node.string("id") != cursor || node.boolean("done") == false) throw branchConflict()
+        val children = node["childrenIds"] as? JsonArray ?: throw branchConflict()
+        if (children.isEmpty()) return cursor
+        val child = children.last().stringValue() ?: throw branchConflict()
+        if (index.nested(child)?.string("parentId") != cursor) throw branchConflict()
+        cursor = child
+    }
+    throw branchConflict()
 }
 
 private fun JsonObject.branchEndingAt(lastId: String?): List<JsonObject> {
