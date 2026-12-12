@@ -14,8 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationSource
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -58,8 +61,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +74,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role as SemanticRole
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -90,6 +97,7 @@ import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.ReadingPreferences
 import com.maticcm.openwebuiclient.core.Role
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 internal fun ChatScreen(
@@ -104,23 +112,22 @@ internal fun ChatScreen(
     val scrollStates = rememberSaveableStateHolder()
     val messages = state.conversation?.messages.orEmpty()
     val welcome = messages.isEmpty() && state.selectedModel != null && !state.isBusy
-    val editing = WindowInsets.ime.getBottom(LocalDensity.current) > 0 ||
-        state.draft.isNotBlank() || state.draftAttachments.isNotEmpty()
-    val resting = welcome && !editing
-    val spaceBelow by animateFloatAsState(
-        targetValue = if (resting) 1f else 0f,
-        animationSpec = if (state.reading.animateComposer) UiMotion.composerSize() else snap(),
-        label = "Composer position",
-    )
+    var editorFocused by remember { mutableStateOf(false) }
+    val editorActive = editorFocused && LocalWindowInfo.current.isWindowFocused
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val keyboardVisible by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    val emptyDraft = state.draft.isBlank() && state.draftAttachments.isEmpty()
+    val resting = welcome && emptyDraft && !(editorActive && keyboardVisible)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         ChatBar(state, onHistory, onNew = { onAction(ClientAction.NewChat) })
         Box(
-            Modifier.weight(.60f)
+            Modifier.weight(1f)
                 .widthIn(max = Layout.contentWidth).fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
             if (welcome) {
-                if (!editing) {
+                if (resting) {
                     val firstName = state.accountName.orEmpty().trim().substringBefore(' ')
                     val greeting = when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
                         in 5..11 -> "Good morning"
@@ -186,6 +193,8 @@ internal fun ChatScreen(
             streaming = state.isStreaming,
             animate = state.reading.animateComposer,
             focusRequester = focusRequester,
+            focused = editorFocused,
+            onEditorFocus = { editorFocused = it },
             canAttach = !state.isBusy,
             attachments = state.draftAttachments,
             onRemove = { onAction(ClientAction.RemoveDraftAttachment(it)) },
@@ -195,10 +204,11 @@ internal fun ChatScreen(
             onCancelUpload = { onAction(ClientAction.CancelUpload) },
             blockedByModel = !state.attachmentsSupported,
         )
-        if (spaceBelow > .001f) {
-            Column(
-                Modifier.weight(spaceBelow).widthIn(max = Layout.contentWidth).fillMaxWidth()
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 18.dp),
+        if (messages.isEmpty()) {
+            WelcomeFooter(
+                reserveSpace = welcome && emptyDraft,
+                editorActive = editorActive,
+                animate = state.reading.animateComposer && !keyboardVisible,
             ) {
                 if (resting && state.reading.starterIdeas) {
                     val recent = state.history.take(3)
@@ -216,6 +226,47 @@ internal fun ChatScreen(
             }
         }
     }
+}
+
+// The parent Column measures this after the header and editor, before the
+// weighted conversation area. Only measurement needs the per-frame IME insets.
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WelcomeFooter(
+    reserveSpace: Boolean,
+    editorActive: Boolean,
+    animate: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val ime = WindowInsets.ime
+    val source = WindowInsets.imeAnimationSource
+    val target = WindowInsets.imeAnimationTarget
+    val bars = WindowInsets.navigationBars
+    val fraction = animateFloatAsState(
+        targetValue = if (reserveSpace) 1f else 0f,
+        animationSpec = if (animate) UiMotion.composerSize() else snap(),
+        label = "Welcome footer",
+    )
+    Column(
+        Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth()
+            .layout { measurable, constraints ->
+                val navigation = bars.getBottom(this)
+                val keyboard = (ime.getBottom(this) - navigation).coerceAtLeast(0)
+                val fullSpace = constraints.maxHeight + keyboard
+                // Leave 3/8 above the resting editor. A popup's keyboard only
+                // consumes spare area below it. Editor focus follows the IME.
+                val restingTop = fullSpace * .375f
+                val openHeight = (maxOf(source.getBottom(this), target.getBottom(this)) - navigation)
+                    .coerceAtLeast(keyboard)
+                val progress = if (editorActive && openHeight > 0) keyboard.toFloat() / openHeight else 0f
+                val editorTop = restingTop + (fullSpace - openHeight - restingTop) * progress
+                val height = ((constraints.maxHeight - editorTop) * fraction.value).roundToInt()
+                    .coerceIn(constraints.minHeight, constraints.maxHeight)
+                val child = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                layout(child.width, height) { child.placeRelative(0, 0) }
+            }
+            .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 18.dp),
+    ) { content() }
 }
 
 @Composable
@@ -273,7 +324,7 @@ private fun ConversationContent(
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val nearTailPx = with(LocalDensity.current) { 64.dp.roundToPx() }
-    val reversedMessages = remember(messages) { messages.asReversed() }
+    val reversedMessages = messages.asReversed()
     val lastMessage = messages.last()
     var followTail by remember(id) {
         mutableStateOf(list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= nearTailPx)
@@ -286,7 +337,9 @@ private fun ConversationContent(
             if (scrolling) followTail = atTail
         }
     }
-    LaunchedEffect(lastMessage.id, lastMessage.text.length) {
+    // Reverse layout already keeps item zero at the bottom as its text grows.
+    // Only insertion of a new tail item requires overriding the previous key.
+    LaunchedEffect(lastMessage.id) {
         if (followTail && !list.isScrollInProgress) list.requestScrollToItem(0)
     }
     Box(Modifier.fillMaxSize()) {
@@ -299,7 +352,11 @@ private fun ConversationContent(
             ),
             modifier = Modifier.fillMaxSize().semantics { isTraversalGroup = true },
         ) {
-            itemsIndexed(reversedMessages, key = { _, message -> "message-${message.id}" }) { index, message ->
+            itemsIndexed(
+                reversedMessages,
+                key = { _, message -> message.id },
+                contentType = { _, message -> message.role },
+            ) { index, message ->
                 Box(Modifier.animateItem(placementSpec = null).semantics {
                     isTraversalGroup = true
                     traversalIndex = (messages.lastIndex - index).toFloat()
@@ -332,9 +389,15 @@ private fun ConversationContent(
 
 @Composable
 internal fun UserReply(text: String, reading: ReadingPreferences, files: List<ChatAttachment> = emptyList()) {
-    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Surface(
-            modifier = Modifier.widthIn(max = maxWidth * .87f),
+            modifier = Modifier.layout { measurable, constraints ->
+                val limit = if (constraints.hasBoundedWidth) {
+                    (constraints.maxWidth * .87f).roundToInt().coerceAtLeast(constraints.minWidth)
+                } else constraints.maxWidth
+                val child = measurable.measure(constraints.copy(maxWidth = limit))
+                layout(child.width, child.height) { child.placeRelative(0, 0) }
+            },
             color = MaterialTheme.colorScheme.surfaceVariant,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 8.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
         ) {
@@ -373,10 +436,10 @@ private fun AssistantReply(message: ChatMessage, streaming: Boolean, reading: Re
         }
         if (message.reasoning.isNotBlank()) {
             DetailPanel("Model reasoning") {
-                Markdown(message.reasoning, Modifier.fillMaxWidth(), reading)
+                Markdown(message.reasoning, Modifier.fillMaxWidth(), reading, streaming)
             }
         }
-        if (text.isNotBlank()) Markdown(text, Modifier.fillMaxWidth(), reading)
+        if (text.isNotBlank()) Markdown(text, Modifier.fillMaxWidth(), reading, streaming)
         if (streaming && text.isBlank()) {
             InkProgress()
         }
@@ -479,6 +542,8 @@ private fun Composer(
     streaming: Boolean,
     animate: Boolean,
     focusRequester: FocusRequester,
+    focused: Boolean,
+    onEditorFocus: (Boolean) -> Unit,
     modelMenu: @Composable () -> Unit,
     attachmentMenu: @Composable () -> Unit,
     canAttach: Boolean,
@@ -491,12 +556,6 @@ private fun Composer(
     blockedByModel: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
-    val actionRadius by animateDpAsState(
-        targetValue = if (streaming) 9.dp else 18.dp,
-        animationSpec = if (animate) UiMotion.actionShape() else snap(),
-        label = "Composer action shape",
-    )
-    var focused by remember { mutableStateOf(false) }
     val enabled = streaming || (canSend && (draft.isNotBlank() || attachments.isNotEmpty()))
     val shape = RoundedCornerShape(24.dp)
     val dark = colors.background.luminance() < .5f
@@ -547,7 +606,7 @@ private fun Composer(
                     value = draft,
                     onValueChange = onDraft,
                     modifier = Modifier.weight(1f).padding(horizontal = 14.dp).focusRequester(focusRequester)
-                        .onFocusChanged { focused = it.isFocused }
+                        .onFocusChanged { onEditorFocus(it.isFocused) }
                         .semantics { contentDescription = "Message" },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface, fontSize = 15.sp),
                     cursorBrush = SolidColor(colors.primary),
@@ -569,7 +628,7 @@ private fun Composer(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 VoiceToolbar(draft.isBlank() && attachments.isEmpty() && !streaming, canSend,
                     attachmentMenu, modelMenu) {
-                    SendAction(enabled, streaming, actionRadius, onSend, onStop)
+                    SendAction(enabled, streaming, animate, onSend, onStop)
                 }
             }
         }
@@ -580,16 +639,21 @@ private fun Composer(
 private fun SendAction(
     enabled: Boolean,
     streaming: Boolean,
-    radius: androidx.compose.ui.unit.Dp,
+    animate: Boolean,
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val actionRadius = animateDpAsState(
+        targetValue = if (streaming) 9.dp else 18.dp,
+        animationSpec = if (animate) UiMotion.actionShape() else snap(),
+        label = "Composer action shape",
+    )
+    val fill = if (enabled) colors.primary else colors.surfaceContainerHigh
     Box(Modifier.size(Layout.touchTarget), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(32.dp).background(
-            if (enabled) colors.primary else colors.surfaceContainerHigh,
-            RoundedCornerShape(radius),
-        ))
+        Box(Modifier.size(32.dp).drawBehind {
+            drawRoundRect(fill, cornerRadius = CornerRadius(actionRadius.value.toPx()))
+        })
         IconAction(
             if (streaming) Glyph.Stop else Glyph.Send,
             if (streaming) "Stop generation" else "Send message",

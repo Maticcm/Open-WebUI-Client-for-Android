@@ -16,8 +16,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +47,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maticcm.openwebuiclient.R
 import com.maticcm.openwebuiclient.core.ReadingPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private sealed interface Block {
     data class Text(val body: String, val level: Int = 0) : Block
@@ -133,7 +140,14 @@ private val inlineTokens = Regex(
         "\\*([^*\\n]+)\\*|_([^_\\n]+)_|\\[([^\\]\\n]+)]\\((https?://[^\\s)]+)\\)",
 )
 
+@Composable
 private fun inlineMarkdown(text: String, accent: Color, codeBackground: Color, codeFont: FontFamily): AnnotatedString =
+    remember(text, accent, codeBackground, codeFont) {
+        if (text.none { it == '*' || it == '_' || it == '`' || it == '[' }) AnnotatedString(text)
+        else formatInline(text, accent, codeBackground, codeFont)
+    }
+
+private fun formatInline(text: String, accent: Color, codeBackground: Color, codeFont: FontFamily): AnnotatedString =
     buildAnnotatedString {
         var index = 0
         for (match in inlineTokens.findAll(text)) {
@@ -164,8 +178,33 @@ private fun inlineMarkdown(text: String, accent: Color, codeBackground: Color, c
     }
 
 @Composable
-internal fun Markdown(text: String, modifier: Modifier = Modifier, reading: ReadingPreferences = ReadingPreferences()) {
-    val blocks = remember(text) { parseMarkdown(text) }
+private fun markdownBlocks(text: String, streaming: Boolean): List<Block> {
+    if (!streaming || text.length < 4096) return remember(text) { parseMarkdown(text) }
+
+    // Long answers can grow faster than a full parse. Keep the last complete
+    // render visible and collapse queued updates while parsing the next one.
+    val latest by rememberUpdatedState(text)
+    val first = remember { text }
+    val blocks by produceState(initialValue = remember { parseMarkdown(first) }) {
+        var rendered = first
+        snapshotFlow { latest }.conflate().collect { source ->
+            if (source != rendered) {
+                value = withContext(Dispatchers.Default) { parseMarkdown(source) }
+                rendered = source
+            }
+        }
+    }
+    return blocks
+}
+
+@Composable
+internal fun Markdown(
+    text: String,
+    modifier: Modifier = Modifier,
+    reading: ReadingPreferences = ReadingPreferences(),
+    streaming: Boolean = false,
+) {
+    val blocks = markdownBlocks(text, streaming)
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val codeFont = reading.typography.codeFont.family
