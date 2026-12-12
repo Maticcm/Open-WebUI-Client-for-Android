@@ -2,7 +2,7 @@
 
 ## Release status · 2026-12-12
 
-**Open P1, I5 / S4.** Both Pixel 7 runs missed the proposed 60 Hz journey budget. The [earlier visual audit](UI_UX_AUDIT.md) found the composer moved monotonically on IME dismissal after the layout change. Frame delivery still stalls. The prior branch-only sample missed 39 of 51 frames and the last reported cold start took 1,127 ms. Those workloads differ from this run. See the [defect backlog](DEFECT_BACKLOG.md).
+**Open P1, I5 / S4.** Both Pixel 7 runs missed the proposed 60 Hz journey budget. The same release passed once on the primary Pixel 10 emulator. The [earlier visual audit](UI_UX_AUDIT.md) found the composer moved monotonically on IME dismissal after the layout change. Frame delivery still stalls. The prior branch-only sample missed 39 of 51 frames and the last reported cold start took 1,127 ms. Those workloads differ from this run. See the [defect backlog](DEFECT_BACKLOG.md).
 
 ### Keyboard, drawer and search
 
@@ -15,7 +15,7 @@ Local evidence lives under `D:/Tools/Android-Codex/evidence/perf-20261212/`. The
 
 The video contact sheet `preview.png` shows composer focus, keyboard dismissal, history search for “bicycle”, two results, clearing the search and returning to the empty conversation, then reopening and dismissing history. Recording adds overhead. These are separate observations of the journey. Neither is a matched after sample.
 
-### Perfetto findings
+### Pixel 7 Perfetto findings
 
 [Trace queries](../test-infrastructure/performance/ime_drawer.sql) reported zero error or data-loss counters and zero low-memory kills. Perfetto and gfxinfo use different populations. Keep their denominators separate.
 
@@ -23,6 +23,26 @@ The video contact sheet `preview.png` shows composer focus, keyboard dismissal, 
 - The main thread spent 3,430.33 ms inside `postAndWait` during 3,585.11 ms of draw time. Scheduler intersections show 3,345.22 ms asleep and 4.08 ms running in that call. The RenderThread spent 3,998.83 ms in 131 buffer swaps, averaging 30.53 ms. Of that time 1,899.76 ms was asleep and 1,840.31 ms was running. Emulator sync encoding averaged 14.07 ms. Nested durations overlap.
 - On the compositor main thread, 224 present calls averaged 30.68 ms, including 30.06 ms per hardware composer present. The 62 RenderEngine draw calls were split between region sampling and screen capture. This points to substantial system-wide presentation delay. Host GPU timing and causality remain unverified.
 - Compose took 1.47 ms on average for 82 layout passes and 1.27 ms for 80 recompositions. Outliers reached 18.16 ms for layout at uptime 1501.911 s and 22.53 ms for recomposition at 1503.800 s. Inspect drawer entry and first search input in a new trace with action timestamps and composition tracing. This trace contains no per-composable source slices.
+
+### Pixel 10 cross-check with the same APK
+
+The primary Pixel 10 API 37.2 ran `upstream-reference/edit-release.apk` (SHA-256 `4ff0ae09e028de1fafc41bd58720213f91026905f6a0135a99fa75a5806320fa`, version 2.0.0-dev, code 2) at 1080 × 2424 and 420 dpi. The test operator identified the same APK for both AVDs. Run files are under `perf-20261212/primary/`. The most frequent expected compositor interval rounded to 16.7 ms on both AVDs. Neither trace reported data loss, errors or low-memory kills.
+
+| Metric | Pixel 7 baseline | Pixel 10 primary |
+|---|---:|---:|
+| gfxinfo janky frames | 105/131 (80.15%) | 9/204 (4.41%) |
+| p50 / p90 / p95 / p99, ms | 61 / 101 / 125 / 150 | 22 / 28 / 29 / 40 |
+| SurfaceFlinger CPU misses on compositor frames | 218/218 | 0/220 |
+| Mean compositor present | 30.68 ms | 2.51 ms |
+| Mean RenderThread swap | 30.53 ms | 9.70 ms |
+| Mean main-thread postAndWait | 32.67 ms | 3.93 ms |
+| App deadline misses on mapped UI frames | 87/104 | 3/128 |
+| Largest Compose layout | 18.16 ms | 27.84 ms |
+
+The primary trace shows substantially shorter renderer waits, while both drawer entries still exceed a refresh interval. The image, API level and run conditions changed together. This comparison cannot establish a client optimization or isolate the source of the compositor delay.
+
+- Align `primary/steps.tsv` with `primary/journey.pftrace`. The two drawer taps at 340.50 s and 346.31 s preceded main-thread `doFrame` spans of 48.52 and 34.22 ms. Compose layout took 27.84 and 26.25 ms inside those spans. The first entry also spent 14.31 ms recomposing.
+- Two app deadline misses at 341.540 and 341.624 s followed search focus at 341.47 s. The third at 343.874 s followed Back at 343.48 s. The frame labels also include 104 buffer-stuffing rows. Separate those labels from missed app deadlines. Investigate both keyboard transitions and drawer measurement on this AVD, with per-composable tracing for attribution.
 
 ### Reproduction
 
@@ -34,6 +54,8 @@ $e = 'D:/Tools/Android-Codex/evidence/perf-20261212'
 python -B -m unittest discover -s $perf
 python "$perf/ime_drawer.py" --report "$e/baseline.txt" --gate
 python "$e/trace_processor.py" query "$e/baseline.pftrace" -f "$perf/ime_drawer.sql"
+python "$perf/ime_drawer.py" --report "$e/primary/gfxinfo.txt" --gate
+python "$e/trace_processor.py" query "$e/primary/journey.pftrace" -f "$perf/ime_drawer.sql"
 ```
 
 The baseline gate intentionally returns exit code 1. For a new capture, replace the example serial with the verified one and choose an unused evidence directory. Keep traces, recordings and hierarchies outside Git. The helper records a 14.5 second trace, and the runner records device uptime for each action. Validate the journey visually in a separate rehearsal because the runner checks only the start and end screens.
@@ -52,4 +74,4 @@ python "$perf/ime_drawer.py" --report "$run/gfxinfo.txt" --gate
 - **Startup**. Target median cold time to initial display ≤500 ms and warm ≤200 ms across ten launches each. Add Macrobenchmark startup and frame timing scenarios for long Markdown streams, scrolling, navigation, sidebar gestures and menus. Check per-screen misses using JankStats. These checks are pending.
 - **Resource cost**. Profile retained memory after ten identical conversation cycles, duplicate HTTP requests per search, and CPU, battery and audio underruns during a fixed ten-minute voice call. Target no duplicate completed searches for unchanged input, zero underruns and ≤10% growth in settled PSS, transferred bytes and energy against paired reference runs. Baselines for those journeys remain outstanding.
 
-Capture an identical APK on both AVDs first to isolate presentation delays. Then change one client behavior at a time and repeat on the same AVD. Keep the controlled before/after comparison open until the release build, state, sequence and measurement conditions match.
+Change one client behavior at a time and repeat on the same AVD. Keep the controlled before/after comparison open until the release build, state, sequence and measurement conditions match.

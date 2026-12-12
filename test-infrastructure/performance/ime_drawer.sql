@@ -15,11 +15,31 @@ FROM android_frames f JOIN actual_frame_timeline_slice a ON f.actual_frame_timel
 JOIN process p ON a.upid = p.upid
 WHERE p.name = 'com.maticcm.openwebuiclient' GROUP BY a.jank_type;
 
+-- Match deadline misses to the uptime column in steps.tsv. Keep long doFrame
+-- spans separate below, since they need not have the same FrameTimeline label.
+SELECT ROUND(f.ts / 1e9, 3) AS uptime_s, ROUND(f.dur / 1e6, 2) AS frame_ms, a.jank_type
+FROM android_frames f JOIN actual_frame_timeline_slice a ON f.actual_frame_timeline_id = a.id
+JOIN process p ON a.upid = p.upid
+WHERE p.name = 'com.maticcm.openwebuiclient' AND a.jank_type GLOB '*App Deadline Missed*'
+ORDER BY f.ts;
+
+WITH expected AS (
+    SELECT ts - LAG(ts) OVER (ORDER BY ts) AS interval_ns
+    FROM expected_frame_timeline_slice e JOIN process p USING (upid)
+    WHERE p.name = '/system/bin/surfaceflinger'
+)
+SELECT ROUND(interval_ns / 1e6, 1) AS interval_ms, COUNT(*) AS n
+FROM expected WHERE interval_ns > 0 GROUP BY interval_ms ORDER BY n DESC LIMIT 3;
+
 CREATE PERFETTO VIEW client_slices AS
 SELECT s.name, s.ts, s.dur, t.name AS thread, t.utid
 FROM slice s JOIN thread_track tr ON tr.id = s.track_id
 JOIN thread t USING (utid) JOIN process p USING (upid)
 WHERE p.name = 'com.maticcm.openwebuiclient' AND s.dur >= 0;
+
+SELECT ROUND(ts / 1e9, 3) AS uptime_s, name, ROUND(dur / 1e6, 2) AS duration_ms
+FROM client_slices WHERE name GLOB 'Choreographer#doFrame [0-9]*' AND dur > 16666666
+ORDER BY ts;
 
 SELECT thread, name, COUNT(*) AS n, ROUND(SUM(dur) / 1e6, 2) AS total_ms,
        ROUND(AVG(dur) / 1e6, 2) AS mean_ms, ROUND(MAX(dur) / 1e6, 2) AS max_ms
