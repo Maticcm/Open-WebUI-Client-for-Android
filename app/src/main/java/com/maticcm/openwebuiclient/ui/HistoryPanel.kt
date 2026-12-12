@@ -1,6 +1,13 @@
 package com.maticcm.openwebuiclient.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
@@ -27,12 +34,35 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.maticcm.openwebuiclient.core.*
 import java.util.Calendar
 
-private fun localBoundaries(): HistoryCutoffs {
-    val clock = Calendar.getInstance().apply {
+@Composable
+private fun rememberHistoryCutoffs(visible: Boolean): HistoryCutoffs {
+    var cutoffs by remember { mutableStateOf(localBoundaries()) }
+    val context = LocalContext.current
+    if (visible) LifecycleResumeEffect(context) {
+        cutoffs = localBoundaries()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                cutoffs = localBoundaries()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onPauseOrDispose { context.unregisterReceiver(receiver) }
+    }
+    return cutoffs
+}
+
+internal fun localBoundaries(now: Calendar = Calendar.getInstance()): HistoryCutoffs {
+    val clock = (now.clone() as Calendar).apply {
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0)
@@ -74,6 +104,7 @@ internal fun HistoryPanel(
     val colors = MaterialTheme.colorScheme
     val compactHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 480.dp }
     val density = LocalDensity.current
+    val rowHeight = if (state.reading.compactSpacing && density.fontScale <= 1.15f) 40.dp else Layout.touchTarget
     val ime = WindowInsets.ime
     var searching by remember { mutableStateOf(false) }
     val editing by remember(ime, density, visible) {
@@ -86,7 +117,7 @@ internal fun HistoryPanel(
     var parent by rememberSaveable { mutableStateOf<String?>(null) }
     var moving by rememberSaveable { mutableStateOf<String?>(null) }
     var byName by rememberSaveable { mutableStateOf(false) }
-    val cutoffs = remember(visible) { localBoundaries() }
+    val cutoffs = rememberHistoryCutoffs(visible)
     val folders = state.folders
     val alphabetical = byName && !showArchive
     val large = entries.size + folders.size > 500
@@ -140,41 +171,39 @@ internal fun HistoryPanel(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
         if (!editing || !compactHeight) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showArchive) IconAction(Glyph.Back, "Back to conversations", returnToHistory)
-                else Box(Modifier.width(38.dp), contentAlignment = Alignment.Center) { BrandMark(26.dp) }
+                else Box(Modifier.width(38.dp), contentAlignment = Alignment.Center) { BrandMark(24.dp) }
                 Text(
                     if (showArchive) "Archived" else "Open WebUI Client",
                     Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
+                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+                    maxLines = if (density.fontScale > 1.3f) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (compactHeight && !showArchive) {
-                    IconAction(Glyph.Write, "New Chat", { onAction(ClientAction.NewChat) }, enabled = !state.isBusy)
-                    SortHistory(byName) { byName = it }
-                    IconAction(Glyph.Archive, "Archived chats", openArchive, enabled = !state.isBusy)
+                if (!showArchive) {
+                    IconAction(Glyph.Write, "New Chat", { onAction(ClientAction.NewChat) }, enabled = !state.isBusy, iconSize = 19.dp)
                 }
-                if (onClose != null) IconAction(Glyph.Menu, "Close conversations", onClose, tint = colors.onSurfaceVariant)
+                if (onClose != null) IconAction(Glyph.Menu, "Close conversations", onClose, tint = colors.onSurfaceVariant, iconSize = 19.dp)
             }
         }
-        if (!showArchive && !compactHeight) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                MenuActionInRow("New Chat", Glyph.Write, !state.isBusy) { onAction(ClientAction.NewChat) }
-                SortHistory(byName) { byName = it }
-            }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            InkField(
+                query,
+                { if (showArchive) archiveQuery = it else historyQuery = it },
+                if (showArchive) "Search archive" else "Search chats",
+                Modifier.weight(1f).onFocusChanged { searching = it.hasFocus }, search = true,
+            )
+            if (!showArchive) HistoryOptions(
+                byName, { byName = it }, state.isBusy, openArchive,
+                if (state.foldersEnabled) ({ parent = null; creating = true }) else null,
+            )
         }
-        InkField(
-            query,
-            { if (showArchive) archiveQuery = it else historyQuery = it },
-            if (showArchive) "Search archive" else "Search chats",
-            Modifier.fillMaxWidth().onFocusChanged { searching = it.hasFocus }, search = true,
-        )
         val openChat: (String) -> Unit = { onAction(ClientAction.OpenConversation(it)) }
         val renameChat: (ConversationSummary) -> Unit = { entry ->
             rename = entry.id
@@ -182,7 +211,7 @@ internal fun HistoryPanel(
         }
         fun LazyListScope.chatRows(chats: List<ConversationSummary>, depth: Int = 0) {
             items(chats, key = { "chat:" + it.id }, contentType = { "chat" }) { entry ->
-                HistoryRow(entry, state.conversation?.id == entry.id, !state.isBusy, onAction, openChat,
+                HistoryRow(entry, rowHeight, state.conversation?.id == entry.id, !state.isBusy, onAction, openChat,
                     renameChat, { delete = it },
                     if (state.foldersEnabled && state.folders.isNotEmpty() && !showArchive) ({ moving = entry.id }) else null,
                     Modifier.animateItem().padding(start = (depth.coerceAtMost(4) * 14).dp))
@@ -198,19 +227,11 @@ internal fun HistoryPanel(
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
             if (!showArchive && state.foldersEnabled && query.isBlank()) {
-                item("folders") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        HistorySection("Folders")
-                        Spacer(Modifier.weight(1f))
-                        IconAction(Glyph.Plus, "New folder", { parent = null; creating = true },
-                            enabled = !state.isBusy, tint = colors.onSurfaceVariant)
-                    }
-                }
                 tree.forEach { node ->
                     val folder = node.folder
                     val open = folder.id in expanded
                     item("folder:" + folder.id, contentType = "folder") {
-                        FolderRow(node, open, Modifier.animateItem(), toggle = {
+                        FolderRow(node, open, rowHeight, Modifier.animateItem(), toggle = {
                             toggled = if (folder.id in toggled) toggled - folder.id else toggled + folder.id
                         }, add = { parent = folder.id; creating = true })
                     }
@@ -256,64 +277,32 @@ internal fun HistoryPanel(
                 }
             }
         }
-        if (!showArchive && !compactHeight && !editing) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = !state.isBusy, role = Role.Button, onClick = openArchive)
-                    .heightIn(min = Layout.touchTarget).padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AppIcon(Glyph.Archive, color = colors.onSurfaceVariant, size = 18.dp)
-                Text("Archived chats", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                AppIcon(Glyph.Forward, color = colors.onSurfaceVariant, size = 14.dp)
-            }
-        }
         if (!editing) {
-            Hairline()
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                var accountMenu by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 var servers by remember { mutableStateOf(false) }
                 if (servers) ServerSelector(state, { servers = false }) {
                     servers = false
                     onAction(it)
                 }
-                Box(Modifier.weight(1f)) {
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).heightIn(min = Layout.touchTarget)
-                            .clickable(role = Role.Button, onClickLabel = "Account menu") { accountMenu = true }
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(Modifier.size(26.dp).background(colors.surfaceContainerHigh, RoundedCornerShape(50)),
-                            contentAlignment = Alignment.Center) {
-                            val name = state.accountName.orEmpty().trim()
-                            val initial = if (name.isBlank()) "" else name.take(name.offsetByCodePoints(0, 1))
-                            Text(initial.uppercase(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                Row(
+                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).heightIn(min = Layout.touchTarget)
+                        .clickable(enabled = !state.isBusy, role = Role.Button, onClickLabel = "Switch server") {
+                            servers = true
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text(state.accountName ?: "Choose a server", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyMedium)
-                            state.activeProfile?.let { profile ->
-                                Text(profile.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                            }
-                        }
-                        AppIcon(Glyph.Down, size = 14.dp, color = colors.onSurfaceVariant)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(26.dp).background(colors.surfaceContainerHigh, RoundedCornerShape(50)),
+                        contentAlignment = Alignment.Center) {
+                        val name = state.accountName.orEmpty().trim()
+                        val initial = if (name.isBlank()) "" else name.take(name.offsetByCodePoints(0, 1))
+                        Text(initial.uppercase(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                     }
-                    InkMenu(accountMenu, { accountMenu = false }) {
-                        MenuAction("Settings", {
-                            accountMenu = false
-                            onAction(ClientAction.OpenSettings)
-                        }, Glyph.Settings)
-                        MenuAction(if (state.profiles.size > 1) "Switch server" else "Manage servers", {
-                            accountMenu = false
-                            if (state.profiles.size > 1) servers = true else onAction(ClientAction.OpenServers)
-                        }, Glyph.Server, state.activeProfile?.name, enabled = !state.isBusy)
-                    }
+                    Text(state.accountName ?: "Choose a server", Modifier.weight(1f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                 }
-                IconAction(Glyph.Settings, "Settings", { onAction(ClientAction.OpenSettings) })
+                IconAction(Glyph.Settings, "Settings", { onAction(ClientAction.OpenSettings) }, iconSize = 19.dp)
             }
         }
     }
@@ -352,17 +341,12 @@ internal fun HistoryPanel(
 
 @Composable
 private fun HistorySection(label: String) {
-    Text(label, Modifier.padding(start = 12.dp, top = 10.dp, bottom = 6.dp).semantics { heading() },
+    Text(label, Modifier.padding(start = 12.dp, top = 9.dp, bottom = 3.dp).semantics { heading() },
         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun RowScope.MenuActionInRow(label: String, icon: Glyph, enabled: Boolean, click: () -> Unit) {
-    Box(Modifier.weight(1f)) { MenuAction(label, click, icon, enabled = enabled) }
-}
-
-@Composable
-private fun FolderRow(node: HistoryIndex.Node, open: Boolean, modifier: Modifier, toggle: () -> Unit, add: () -> Unit) {
+private fun FolderRow(node: HistoryIndex.Node, open: Boolean, rowHeight: Dp, modifier: Modifier, toggle: () -> Unit, add: () -> Unit) {
     val rotation = animateFloatAsState(if (open) 90f else 0f, UiMotion.settle(), label = "Expand folder")
     val colors = MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth().padding(start = (14 * node.depth.coerceAtMost(4)).dp),
@@ -370,21 +354,21 @@ private fun FolderRow(node: HistoryIndex.Node, open: Boolean, modifier: Modifier
         Row(Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
             .clickable(role = Role.Button, onClick = toggle)
             .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
-            .heightIn(min = Layout.touchTarget).padding(start = 12.dp),
+            .heightIn(min = rowHeight).padding(start = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(Glyph.Folder, size = 18.dp)
+            AppIcon(Glyph.Folder, size = 16.dp)
             Text(node.folder.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium)
-            AppIcon(Glyph.Forward, Modifier.graphicsLayer { rotationZ = rotation.value }, colors.onSurfaceVariant, 14.dp)
+            AppIcon(Glyph.Forward, Modifier.padding(end = if (open) 0.dp else 17.dp).graphicsLayer { rotationZ = rotation.value }, colors.onSurfaceVariant, 14.dp)
         }
-        if (open) IconAction(Glyph.Plus, "New subfolder in " + node.folder.name, add, tint = colors.onSurfaceVariant)
-        else Spacer(Modifier.width(Layout.touchTarget))
+        if (open) IconAction(Glyph.Plus, "New subfolder in " + node.folder.name, add, Modifier.height(rowHeight), tint = colors.onSurfaceVariant)
+
     }
 }
 
 @Composable
 private fun HistoryRow(
-    entry: ConversationSummary, selected: Boolean, enabled: Boolean,
+    entry: ConversationSummary, rowHeight: Dp, selected: Boolean, enabled: Boolean,
     onAction: (ClientAction) -> Unit, onOpen: (String) -> Unit,
     onRename: (ConversationSummary) -> Unit, onDelete: (String) -> Unit,
     onMove: (() -> Unit)?, modifier: Modifier,
@@ -396,30 +380,24 @@ private fun HistoryRow(
     val focused by interactions.collectIsFocusedAsState()
     val opacity = animateFloatAsState(when {
         pressed -> .15f
-        selected -> .095f
+        selected -> .08f
         hovered || focused -> .06f
         else -> 0f
     }, UiMotion.settle(), label = "Conversation highlight")
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
         .drawBehind {
             drawRect(colors.onSurface.copy(alpha = opacity.value))
-            if (selected) {
-                val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 3.dp.toPx() else size.width - 3.dp.toPx()
-                drawLine(colors.onSurface, androidx.compose.ui.geometry.Offset(x, center.y - 8.dp.toPx()),
-                    androidx.compose.ui.geometry.Offset(x, center.y + 8.dp.toPx()), 2.dp.toPx(),
-                    androidx.compose.ui.graphics.StrokeCap.Round)
-            }
         },
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).hoverable(interactions)
             .selectable(selected, interactions, null, enabled, Role.Button) { onOpen(entry.id) }
-            .heightIn(min = Layout.touchTarget).padding(start = 12.dp),
+            .heightIn(min = rowHeight).padding(start = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (entry.pinned) AppIcon(Glyph.Pin, size = 16.dp, color = colors.onSurfaceVariant)
             Text(entry.title.ifBlank { "Untitled chat" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal)
         }
-        HistoryActions(entry, enabled, onAction, { onRename(entry) }, { onDelete(entry.id) }, onMove)
+        HistoryActions(entry, rowHeight, enabled, onAction, { onRename(entry) }, { onDelete(entry.id) }, onMove)
     }
 }
 
@@ -451,6 +429,7 @@ private fun MoveSheet(entry: ConversationSummary, index: HistoryIndex, dismiss: 
 @Composable
 private fun HistoryActions(
     entry: ConversationSummary,
+    rowHeight: Dp,
     enabled: Boolean,
     onAction: (ClientAction) -> Unit,
     onRename: () -> Unit,
@@ -459,8 +438,9 @@ private fun HistoryActions(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconAction(Glyph.More, "Actions for ${entry.title.ifBlank { "Untitled chat" }}", { open = true }, enabled = enabled,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        IconAction(Glyph.More, "Actions for ${entry.title.ifBlank { "Untitled chat" }}", { open = true },
+            modifier = Modifier.height(rowHeight), enabled = enabled, iconSize = 17.dp,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .8f))
         InkMenu(expanded = open, onClose = { open = false }) {
             if (!entry.archived) {
                 MenuAction(if (entry.pinned) "Unpin" else "Pin", {
@@ -490,13 +470,22 @@ private fun HistoryActions(
 }
 
 @Composable
-private fun SortHistory(byName: Boolean, change: (Boolean) -> Unit) {
+private fun HistoryOptions(
+    byName: Boolean,
+    change: (Boolean) -> Unit,
+    busy: Boolean,
+    archive: () -> Unit,
+    create: (() -> Unit)?,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconAction(Glyph.Sort, "Sort conversations", { open = true }, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        IconAction(Glyph.Sort, "History options", { open = true }, tint = MaterialTheme.colorScheme.onSurfaceVariant, iconSize = 19.dp)
         InkMenu(open, { open = false }) {
-            MenuAction("Last activity", { change(false); open = false }, selected = !byName)
-            MenuAction("Title", { change(true); open = false }, selected = byName)
+            if (create != null) MenuAction("New folder", { open = false; create() }, Glyph.Folder, enabled = !busy)
+            MenuAction("Archived chats", { open = false; archive() }, Glyph.Archive, enabled = !busy)
+            Hairline()
+            MenuAction("Last activity", { change(false); open = false }, Glyph.Clock, selected = !byName)
+            MenuAction("Title", { change(true); open = false }, Glyph.Sort, selected = byName)
         }
     }
 }

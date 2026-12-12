@@ -19,12 +19,44 @@ import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.ui.HistoryPanel
 import com.maticcm.openwebuiclient.ui.OpenWebUiTheme
+import com.maticcm.openwebuiclient.ui.localBoundaries
+import java.util.Calendar
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
 class HistoryUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun localDateUsesCalendarMidnightAcrossDaylightSaving() {
+        val clock = Calendar.getInstance(TimeZone.getTimeZone("Europe/Budapest"))
+        clock.set(2026, Calendar.MARCH, 30, 12, 0)
+        val spring = localBoundaries(clock)
+        assertEquals(23 * 3600L, spring.today - spring.yesterday)
+        clock.set(2026, Calendar.OCTOBER, 26, 12, 0)
+        val autumn = localBoundaries(clock)
+        assertEquals(25 * 3600L, autumn.today - autumn.yesterday)
+    }
+
+    @Test
+    fun compactHeaderKeepsNewChatAndFolderCreationReachable() {
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent {
+            OpenWebUiTheme(Appearance.DARK) {
+                HistoryPanel(ClientState(foldersEnabled = true), onAction = { actions += it }, onClose = null)
+            }
+        }
+        compose.onNodeWithContentDescription("New Chat").performClick()
+        compose.onNodeWithContentDescription("History options").performClick()
+        compose.onNodeWithText("New folder").performClick()
+        compose.onNodeWithContentDescription("Folder name").performTextInput("Ideas")
+        compose.onNodeWithText("Create").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(ClientAction.NewChat, ClientAction.CreateFolder("Ideas", null)), actions)
+        }
+    }
 
     @Test
     fun rapidSearchReplacesOlderResultsInLargeHistory() {
@@ -95,6 +127,7 @@ class HistoryUiTest {
         compose.onNodeWithContentDescription("Actions for Fixture chat").performClick()
         compose.onNodeWithText("Archive").performClick()
         compose.onNodeWithText("Fixture chat").assertDoesNotExist()
+        compose.onNodeWithContentDescription("History options").performClick()
         compose.onNodeWithText("Archived chats").performClick()
         compose.onNodeWithContentDescription("Actions for Fixture chat").performClick()
         compose.onNodeWithText("Restore to history").performClick()

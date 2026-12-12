@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 internal enum class Glyph {
     Menu, Plus, Down, Back, Forward, Send, Stop, Copy, Share, Settings, Server, Search,
     Check, Close, Refresh, Trash, SignOut, Link, Code, Write, More, Chat, File, Image, Attach,
-    Pin, Archive, Unarchive, Folder, Sort, Mic, Muted, Wave, Speaker, Pause, Play, End,
+    Pin, Archive, Unarchive, Folder, Sort, Clock, Mic, Muted, Wave, Speaker, Pause, Play, End,
 }
 
 @Composable
@@ -91,6 +91,10 @@ internal fun AppIcon(
             Glyph.Play -> poly(6, 4, 19, 12, 6, 20, 6, 4)
             Glyph.End -> poly(2, 15, 2, 12, 5, 9, 9, 8, 15, 8, 19, 9, 22, 12, 22, 15, 17, 15, 16, 12, 8, 12, 7, 15, 2, 15)
             Glyph.Folder -> poly(3, 6, 3, 18, 4, 19, 20, 19, 21, 18, 21, 8, 20, 7, 12, 7, 10, 5, 4, 5, 3, 6)
+            Glyph.Clock -> {
+                drawCircle(color, 9 * unit, point(12, 12), style = Stroke(stroke))
+                poly(12, 7, 12, 12, 16, 14)
+            }
             Glyph.Sort -> {
                 line(4, 6, 20, 6)
                 line(4, 12, 16, 12)
@@ -228,6 +232,7 @@ internal fun IconAction(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tint: Color = LocalContentColor.current,
+    iconSize: Dp = 22.dp,
 ) {
     Box(
         modifier.size(Layout.touchTarget).clip(RoundedCornerShape(12.dp))
@@ -235,7 +240,7 @@ internal fun IconAction(
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        AppIcon(icon, color = if (enabled) tint else tint.copy(alpha = 0.38f))
+        AppIcon(icon, size = iconSize, color = if (enabled) tint else tint.copy(alpha = 0.38f))
     }
 }
 

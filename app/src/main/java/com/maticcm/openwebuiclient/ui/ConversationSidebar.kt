@@ -122,8 +122,9 @@ internal fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Uni
     val sidebar = if (colors.background.luminance() < .5f) colors.surfaceContainerLowest else colors.surfaceVariant
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val persistent = maxWidth >= Layout.expandedWidth
+        val phoneWidth = if (LocalDensity.current.fontScale > 1.3f) Layout.drawerCompactWidth else 328.dp
         val width = if (persistent) (maxWidth * .31f).coerceIn(Layout.drawerExpandedWidth, Layout.drawerCompactWidth)
-            else minOf(Layout.drawerCompactWidth, maxWidth - Layout.touchTarget).coerceAtLeast(1.dp)
+            else minOf(phoneWidth, maxWidth - Layout.touchTarget).coerceAtLeast(1.dp)
         val widthPx = with(LocalDensity.current) { width.toPx() }
         val modal = !persistent && motion.visible
         LaunchedEffect(widthPx, persistent, direction) {
