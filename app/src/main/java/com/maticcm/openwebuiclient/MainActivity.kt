@@ -1,6 +1,7 @@
 package com.maticcm.openwebuiclient
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -36,7 +37,11 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(dark) {
                 val bars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
-                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+                // Android 7 only draws light navigation buttons.
+                val navigation = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                    SystemBarStyle.dark(getColor(R.color.chat_dark_background))
+                } else bars
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = navigation)
             }
             OpenWebUiApp(state, model::dispatch)
         }

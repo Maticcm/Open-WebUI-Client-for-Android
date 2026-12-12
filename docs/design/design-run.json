@@ -1,0 +1,183 @@
+{
+  "schemaVersion": "0.1.0",
+  "runId": "openwebui-native-review",
+  "productName": "Open WebUI Client",
+  "requestedOutcome": "Native Compose implementation and emulator design review",
+  "platform": "android",
+  "runStatus": "complete",
+  "stages": [
+    {
+      "id": "product-brief",
+      "skill": "mobile-product-brief",
+      "status": "not-required",
+      "inputs": [],
+      "outputs": [],
+      "validation": {
+        "status": "not-run",
+        "command": "",
+        "evidence": ""
+      },
+      "notes": "The implementation brief and native rewrite specification establish the scope."
+    },
+    {
+      "id": "reference-research",
+      "skill": "mobile-reference-research",
+      "status": "complete",
+      "inputs": [],
+      "outputs": [
+        "reference-research.json",
+        "RESEARCH.md"
+      ],
+      "validation": {
+        "status": "pass",
+        "command": "validate_reference_research.py",
+        "evidence": "Validator passed on 2026-12-12."
+      },
+      "notes": "Seven Android references mapped to reusable principles."
+    },
+    {
+      "id": "design-dna",
+      "skill": "analyze-mobile-ui",
+      "status": "not-required",
+      "inputs": [],
+      "outputs": [],
+      "validation": {
+        "status": "not-run",
+        "command": "",
+        "evidence": ""
+      },
+      "notes": "Reference evidence and adaptation boundaries are recorded in the comparison. The app retained its existing independent visual direction."
+    },
+    {
+      "id": "ux-architecture",
+      "skill": "mobile-ux-architect",
+      "status": "complete",
+      "inputs": [],
+      "outputs": [
+        "ux-architecture.json"
+      ],
+      "validation": {
+        "status": "pass",
+        "command": "validate_ux_architecture.py",
+        "evidence": "Validator passed on 2026-12-12."
+      },
+      "notes": "Mapped the six active surfaces and their recovery paths."
+    },
+    {
+      "id": "wireframe",
+      "skill": "mobile-wireframe",
+      "status": "not-required",
+      "inputs": [],
+      "outputs": [],
+      "validation": {
+        "status": "not-run",
+        "command": "",
+        "evidence": ""
+      },
+      "notes": "DIRECTION.md compares the existing layout options and the installed build supplies live layout evidence."
+    },
+    {
+      "id": "ui-design",
+      "skill": "mobile-ui-design",
+      "status": "not-required",
+      "inputs": [],
+      "outputs": [],
+      "validation": {
+        "status": "not-run",
+        "command": "",
+        "evidence": ""
+      },
+      "notes": "This iteration implements and reviews the existing direction in native Compose. The user asked for real app screenshots."
+    },
+    {
+      "id": "design-system",
+      "skill": "mobile-design-system",
+      "status": "not-required",
+      "inputs": [],
+      "outputs": [],
+      "validation": {
+        "status": "not-run",
+        "command": "",
+        "evidence": ""
+      },
+      "notes": "The palette, type, shape, spacing, and motion definitions live in the app."
+    },
+    {
+      "id": "prototype",
+      "skill": "mobile-prototype",
+      "status": "not-required",
+      "inputs": [],
+      "outputs": [],
+      "validation": {
+        "status": "not-run",
+        "command": "",
+        "evidence": ""
+      },
+      "notes": "Review uses the installed Compose preview build and its local backend."
+    },
+    {
+      "id": "platform-guidelines",
+      "skill": "mobile-platform-guidelines",
+      "status": "not-required",
+      "inputs": [],
+      "outputs": [],
+      "validation": {
+        "status": "not-run",
+        "command": "",
+        "evidence": ""
+      },
+      "notes": "The Android skills, manifest checks, Compose tests, and emulator review cover the targeted platform behaviors."
+    },
+    {
+      "id": "design-review",
+      "skill": "mobile-design-review",
+      "status": "complete",
+      "inputs": [
+        "reference-research.json",
+        "ux-architecture.json",
+        "DIRECTION.md"
+      ],
+      "outputs": [
+        "review.json",
+        "review-report.md"
+      ],
+      "validation": {
+        "status": "pass",
+        "command": "validate_review.py",
+        "evidence": "Structured review validated. Phone capture and instrumentation evidence are recorded in review.json."
+      },
+      "notes": "Rechecked the drawer focus fix and stronger search field on the emulator."
+    },
+    {
+      "id": "code-handoff",
+      "skill": "mobile-design-to-code",
+      "status": "not-required",
+      "inputs": [],
+      "outputs": [],
+      "validation": {
+        "status": "not-run",
+        "command": "",
+        "evidence": ""
+      },
+      "notes": "The repository contains the working Compose implementation."
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "decision": "Use an original warm neutral palette, a custom conversation mark, Inter Variable, and JetBrains Mono.",
+      "source": "user",
+      "date": "2026-12-12",
+      "affectedStages": [
+        "reference-research",
+        "design-review"
+      ],
+      "rationale": "Reference products inform hierarchy and interaction. The client has its own identity and native controls."
+    }
+  ],
+  "openRisks": [
+    "Dedicated tablet and foldable review remain open.",
+    "Direct TalkBack traversal remains open."
+  ],
+  "nextAction": "Review the dedicated large-screen and accessibility test coverage before wider distribution."
+}

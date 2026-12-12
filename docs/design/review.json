@@ -1,0 +1,225 @@
+{
+  "schemaVersion": "0.1.0",
+  "meta": {
+    "productName": "Open WebUI Client",
+    "reviewMode": "implementation",
+    "platform": "android",
+    "generatedAt": "2026-12-12"
+  },
+  "sources": [
+    {
+      "id": "E1",
+      "artifact": "D:/Tools/Android-Codex/evidence/native-v2",
+      "version": "Pixel 10 API 37.2, local build 9c22493",
+      "limitation": "Phone portrait, default, 130% and 200% Android text scale."
+    },
+    {
+      "id": "E2",
+      "artifact": "test-infrastructure/openwebui",
+      "version": "Open WebUI 0.14.0",
+      "limitation": "Synthetic server replies, two test models."
+    },
+    {
+      "id": "E3",
+      "artifact": "fonts.json",
+      "version": "Google Fonts 97b86ff6f36da243cc5de16185f9e82eebec2970",
+      "limitation": "Audited font binaries and exact upstream license files."
+    },
+    {
+      "version": "Pixel API 24",
+      "artifact": "35-final-api24-sign-in.png",
+      "limitation": "Compact phone in the light theme.",
+      "id": "E4"
+    }
+  ],
+  "validationRuns": [
+    {
+      "method": "Android emulator MCP",
+      "result": "pass",
+      "evidence": "Inspected the updated drawer, composer with IME, live reply, typography, model picker, settings, and font licenses."
+    },
+    {
+      "method": "Compose instrumentation",
+      "result": "pass",
+      "evidence": "Three Android 17 tests passed with Wi-Fi and mobile data disabled. Typography test selects all 17 app and code choices, changes conversation reading settings, and resets."
+    },
+    {
+      "method": "Gradle and lint",
+      "result": "pass",
+      "evidence": "Debug and release assembled, JVM tests passed, and Android lint found zero errors."
+    },
+    {
+      "evidence": "All three instrumented tests passed on API 24. The final sign-in screenshot confirms the dark system navigation bar.",
+      "result": "pass",
+      "method": "Android 7 emulator"
+    }
+  ],
+  "decision": {
+    "result": "conditional-pass",
+    "nextStage": "beta",
+    "conditions": [
+      "Verify TalkBack navigation and dedicated tablet and foldable layouts before wider release."
+    ],
+    "rationale": "The primary chat and personalization flows passed on the phone emulator."
+  },
+  "findings": [
+    {
+      "id": "I1",
+      "severity": "P2",
+      "blocker": false,
+      "dimension": "information-architecture-ux",
+      "title": "Drawer search kept the keyboard open when a chat was selected",
+      "locations": [
+        "22-final-history-search-keyboard.png",
+        "23-final-conversation-light.png"
+      ],
+      "evidenceType": "observed",
+      "evidence": "The keyboard covered the lower portion of the reopened thread on the first attempt.",
+      "affectedUsers": "People reopening a chat from typed history search.",
+      "impact": "The conversation lost reading space.",
+      "fix": "Release focus and dismiss the IME when the drawer closes or a thread opens.",
+      "verification": "Search for the fixture thread, tap the result, and check that the full-height conversation returns.",
+      "confidence": "high",
+      "status": "fixed"
+    },
+    {
+      "id": "I2",
+      "severity": "P3",
+      "blocker": false,
+      "dimension": "visual-hierarchy-consistency",
+      "title": "The dark drawer search field blended into the surrounding panel",
+      "locations": [
+        "07-custom-history-dark.png",
+        "33-final-history-inter-dark.png"
+      ],
+      "evidenceType": "observed",
+      "evidence": "The first capture showed little tonal definition around search.",
+      "affectedUsers": "People looking for older threads in dark mode.",
+      "impact": "Search was easy to miss.",
+      "fix": "Use a stronger neutral fill while keeping a focus-only outline.",
+      "verification": "Compare the settled dark drawer captures and the calculated search placeholder contrast of 6.66:1.",
+      "confidence": "high",
+      "status": "fixed"
+    },
+    {
+      "id": "I3",
+      "severity": "P2",
+      "blocker": false,
+      "dimension": "platform-native",
+      "title": "Dedicated tablet and foldable layouts still need device review",
+      "locations": [
+        "OpenWebUiApp.kt"
+      ],
+      "evidenceType": "not-tested",
+      "evidence": "The screenshot set covers compact phone layouts.",
+      "affectedUsers": "People using tablets, foldables, or a resized app window.",
+      "impact": "Readability and focus order in the persistent history pane are unconfirmed on dedicated devices.",
+      "fix": "Review the wide layout with a persistent history pane, folding, and a resized window.",
+      "verification": "Open and switch between fixture chats with the wide pane visible, then verify width changes, keyboard insets, and scroll position.",
+      "confidence": "medium",
+      "status": "open"
+    },
+    {
+      "id": "I4",
+      "severity": "P2",
+      "blocker": false,
+      "dimension": "accessibility-privacy-ethics",
+      "title": "TalkBack traversal still needs a device review",
+      "locations": [
+        "ChatScreen.kt",
+        "TypographyScreen.kt",
+        "WorkspaceScreens.kt"
+      ],
+      "evidenceType": "not-tested",
+      "evidence": "The review inspected the emulator accessibility hierarchy and visually checked 130% and 200% Android text scaling.",
+      "affectedUsers": "People using TalkBack.",
+      "impact": "The practical traversal order through the drawer, picker, and announcement states is unconfirmed.",
+      "fix": "Test the complete interaction using TalkBack on the emulator.",
+      "verification": "Check focus when opening and closing drawers or sheets, font radio announcements, and generation status changes.",
+      "confidence": "medium",
+      "status": "open"
+    },
+    {
+      "fix": "Use a dark system navigation bar on releases that only support light navigation glyphs.",
+      "impact": "System navigation buttons were difficult to distinguish.",
+      "id": "I5",
+      "dimension": "platform-native",
+      "affectedUsers": "People using Android 7 with the light app theme.",
+      "title": "Android 7 navigation buttons lacked contrast on the light canvas",
+      "status": "fixed",
+      "severity": "P2",
+      "blocker": false,
+      "evidence": "The first API 24 capture showed light navigation glyphs on the light app canvas.",
+      "confidence": "high",
+      "verification": "Install on API 24 and confirm Back, Home, and Recents are readable in the light sign-in screen.",
+      "evidenceType": "observed",
+      "locations": [
+        "MainActivity.kt",
+        "35-final-api24-sign-in.png"
+      ]
+    }
+  ],
+  "strengths": [
+    "The custom mark appears in chat, onboarding, and the launcher.",
+    "The live typography preview uses the same native renderer as conversation and shows Latin accents, Japanese, and Greek."
+  ],
+  "notTested": [
+    "Dedicated tablet and foldable layouts.",
+    "TalkBack traversal and announcements."
+  ],
+  "nextActions": [
+    "Verify the outstanding device coverage before wider distribution."
+  ],
+  "score": {
+    "dimensions": [
+      {
+        "id": "product-task",
+        "maximum": 20,
+        "awarded": 20,
+        "deductionFindingIds": []
+      },
+      {
+        "id": "information-architecture-ux",
+        "maximum": 20,
+        "awarded": 20,
+        "deductionFindingIds": []
+      },
+      {
+        "id": "visual-hierarchy-consistency",
+        "maximum": 20,
+        "awarded": 20,
+        "deductionFindingIds": []
+      },
+      {
+        "id": "platform-native",
+        "maximum": 15,
+        "awarded": 12,
+        "deductionFindingIds": [
+          "I3"
+        ]
+      },
+      {
+        "id": "state-completeness",
+        "maximum": 10,
+        "awarded": 10,
+        "deductionFindingIds": []
+      },
+      {
+        "id": "accessibility-privacy-ethics",
+        "maximum": 10,
+        "awarded": 6,
+        "deductionFindingIds": [
+          "I4"
+        ]
+      },
+      {
+        "id": "brand-differentiation",
+        "maximum": 5,
+        "awarded": 5,
+        "deductionFindingIds": []
+      }
+    ],
+    "total": 93,
+    "maximum": 100
+  }
+}
