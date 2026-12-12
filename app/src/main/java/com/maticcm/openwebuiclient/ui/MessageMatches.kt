@@ -47,7 +47,8 @@ internal fun MessageMatch(
         if (!snippet.isNullOrBlank()) {
             val excerpt = remember(snippet, search.query, colors.onSurface) {
                 val hit = snippet.indexOf(search.query, ignoreCase = true)
-                val start = (hit - 32).coerceAtLeast(0)
+                val cut = (hit - 32).coerceAtLeast(0)
+                val start = if (cut > 0 && snippet[cut].isLowSurrogate()) cut - 1 else cut
                 buildAnnotatedString {
                     if (start > 0) append("…")
                     val offset = length - start
@@ -57,7 +58,7 @@ internal fun MessageMatch(
                 }
             }
             Text(excerpt, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }

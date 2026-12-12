@@ -157,12 +157,15 @@ internal fun HistoryPanel(
     }
     val service = LocalConversationSearch.current
     val term = query.trim()
-    val remote = remember(service, term, showArchive, visible, entries) {
-        if (service != null && visible && !showArchive && term.isNotEmpty())
+    val remote = remember(service, term, showArchive, entries) {
+        if (service != null && !showArchive && term.isNotEmpty())
             ConversationMatches(service, term) else null
     }
     val results = key(remote) { remote?.state?.collectAsState()?.value ?: SearchResults() }
-    LaunchedEffect(remote) { remote?.next() }
+    // Keep the last hits on screen during the exit animation, but cancel page requests.
+    LaunchedEffect(remote, visible) {
+        if (visible && remote != null && !remote.state.value.started) remote.next()
+    }
     val additional = remember(results.page, matches, byName) {
         results.additionalChats(matches.orEmpty(), byName)
     }
