@@ -61,12 +61,35 @@ internal class VoiceController(
     private var ignored: String? = null
     private var busyTurn = false
     private var submittedDraft: String? = null
-    private data class Editor(val text: String, val files: List<ChatAttachment>)
+    private data class Editor(val text: String, val files: List<ChatAttachment>, val model: String?)
     private var initialEditor: Editor? = null
-    private fun ClientState.editor() = Editor(draft, draftAttachments)
+    private fun ClientState.editor() = Editor(draft, draftAttachments, selectedModel?.id)
+    private val ownerGeneration = current().sessionGeneration
     private var origin: String? = null
+    private var dictationLeaf: String? = null
+    private var firstPrompt: String? = null
     var limitReached by mutableStateOf(false)
         private set
+
+    // Audio events can arrive before Compose observes a navigation or account change.
+    private fun ClientState.inSession() = sessionGeneration == ownerGeneration &&
+        destination == Destination.CHAT && !staleConversation
+
+    private fun checkTarget(state: ClientState = current()): Boolean {
+        val chat = state.conversation
+        if (state.inSession()) {
+            // A new call acquires its chat ID when its first turn is persisted.
+            if (call && origin == null && chat != null && firstPrompt != null &&
+                chat.messages.firstOrNull()?.let { it.role == Role.USER && it.text == firstPrompt } == true) {
+                origin = chat.id
+                firstPrompt = null
+            }
+            val dictating = !call && (recording || transcribing)
+            if (origin == chat?.id && (!dictating || dictationLeaf == chat?.messages?.lastOrNull()?.id)) return true
+        }
+        end()
+        return false
+    }
 
     fun configure() {
         scope.launch {
@@ -85,7 +108,7 @@ internal class VoiceController(
     }
 
     fun begin(handsFree: Boolean) {
-        if (recording || transcribing || current().isBusy) return
+        if (!scope.isActive || recording || transcribing || current().isBusy || !current().inSession()) return
         val allowed = config ?: return
         if (handsFree && (!allowed.call || (!realtime && !(allowed.dictate && allowed.read)))) return
         if (!handsFree && !allowed.dictate) return
@@ -94,6 +117,7 @@ internal class VoiceController(
         error = null
         disconnected = false
         origin = current().conversation?.id
+        dictationLeaf = current().conversation?.messages?.lastOrNull()?.id
         initialEditor = if (handsFree) null else current().editor()
         limitReached = false
         call = handsFree
@@ -107,25 +131,26 @@ internal class VoiceController(
             if (call && realtime) {
                 val model = current().selectedModel?.id ?: error("No model")
                 bridge = service.connect(current().conversation, model) { event ->
-                    scope.launch { if (epoch == session) handle(event) }
+                    scope.launch { if (epoch == session && checkTarget() && !stopForNewDraft(current())) handle(event) }
                 }
                 scope.launch {
                     delay(15000)
                     if (session == epoch && !online) disconnect("Voice server didn’t respond")
                 }
             }
-            capture = scope.launch {
+            capture = scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     val rate = if (bridge == null) 16000 else 24000
                     (input?.invoke(rate) ?: audio.capture(rate)).collect { frame ->
-                        if (!muted && recording) process(frame)
+                        if (session == epoch && !muted && recording && !limitReached && checkTarget()) process(frame)
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    disconnect("Microphone unavailable")
+                    if (session == epoch) disconnect("Microphone unavailable")
                 }
             }
+            capture?.start()
         } catch (_: Exception) {
             disconnect("Couldn’t start audio")
         }
@@ -158,7 +183,7 @@ internal class VoiceController(
 
     fun confirm() {
         if (!recording || call) return
-        if (origin != current().conversation?.id) return end()
+        if (!checkTarget()) return
         capture?.cancel()
         recording = false
         audio.releaseFocus()
@@ -179,15 +204,14 @@ internal class VoiceController(
     private fun transcribe(samples: List<ByteArray>) {
         if (samples.isEmpty() || stopForNewDraft(current())) return
         transcribing = true
-        val chatId = current().conversation?.id
         val session = epoch
         transcription = scope.launch {
             try {
                 val wav = withContext(Dispatchers.Default) { waveFile(samples) }
+                if (session != epoch || !checkTarget() || stopForNewDraft(current())) return@launch
                 val result = service.transcribe(wav, options.language)
                 val state = current()
-                if (session != epoch || state.conversation?.id != chatId || state.destination != Destination.CHAT ||
-                    stopForNewDraft(state)) return@launch
+                if (session != epoch || !checkTarget(state) || stopForNewDraft(state)) return@launch
                 if (result.isBlank()) {
                     if (!call) error = "No speech detected. Try again."
                     return@launch
@@ -198,9 +222,10 @@ internal class VoiceController(
                 if (call && send) {
                     busyTurn = true
                     submittedDraft = combined
+                    if (origin == null) firstPrompt = combined.trim()
                 }
                 dispatch(ClientAction.Draft(combined))
-                if (send && current().draft == combined && current().draftAttachments == state.draftAttachments) {
+                if (send && checkTarget() && current().editor() == state.editor().copy(text = combined)) {
                     dispatch(ClientAction.Send)
                 }
             } catch (e: CancellationException) {
@@ -217,16 +242,11 @@ internal class VoiceController(
     }
 
     fun observe(state: ClientState) {
+        if ((call || recording || transcribing || speakingId != null) && !checkTarget(state)) return
+        if (!state.inSession() || disconnected) return
         if (stopForNewDraft(state)) return
         if (initialEditor != null && initialEditor != state.editor()) initialEditor = null
-        if (!call && (recording || transcribing || speakingId != null) && origin != state.conversation?.id) {
-            end()
-            return
-        }
-        if (state.destination != Destination.CHAT) {
-            if (call || recording || transcribing || speakingId != null) end()
-            return
-        }
+        if (speakingId != null && state.conversation?.messages?.any { it.id == speakingId } != true) stopPlayback()
         if (busyTurn && !state.isBusy) {
             busyTurn = false
             submittedDraft = null
@@ -246,7 +266,8 @@ internal class VoiceController(
     }
 
     fun read(message: ChatMessage) {
-        if (config?.read != true || recording || transcribing) return
+        if (config?.read != true || recording || transcribing || call || !current().inSession() ||
+            current().conversation?.messages?.contains(message) != true) return
         startPlayback(message.id)
         feed(message.text, true)
     }
@@ -266,17 +287,22 @@ internal class VoiceController(
         val speech = Channel<String>(Channel.UNLIMITED)
         queue = speech
         chunks = SpeechChunks(config?.split ?: "punctuation")
+        fun canPlay() = queue === speech && checkTarget() &&
+            current().conversation?.messages?.any { it.id == id } == true
         playback = scope.launch {
             try {
                 for (line in speech) {
+                    if (!canPlay()) return@launch
                     val prefs = options
                     val bytes = if (config?.serverSpeech == true && !prefs.deviceSpeech)
                         service.synthesize(line, prefs.serverVoice) else null
+                    if (!canPlay()) return@launch
                     audio.acquire(call)
                     audio.play(line, prefs.deviceVoice, prefs.speed, bytes, paused, ::level)
                 }
             } catch (e: Exception) {
                 if (e is CancellationException && e !is TimeoutCancellationException) throw e
+                if (queue !== speech) return@launch
                 if (call) disconnect("Playback unavailable. Check your voice settings.")
                 else error = "Couldn’t play audio. Check your voice settings."
             } finally {
@@ -328,6 +354,7 @@ internal class VoiceController(
                 liveText = event.text
                 if (event.role == Role.USER) question = event.text
                 else if (question.isNotBlank()) {
+                    if (origin == null && firstPrompt == null) firstPrompt = question
                     saveTurn(question, event.text, config?.realtimeModel.orEmpty())
                     question = ""
                 }
@@ -373,6 +400,8 @@ internal class VoiceController(
         call = false
         busyTurn = false
         initialEditor = null
+        firstPrompt = null
+        dictationLeaf = null
         submittedDraft = null
         recording = false
         transcribing = false

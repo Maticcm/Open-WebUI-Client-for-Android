@@ -20,10 +20,14 @@ class VoiceLabTest {
         var state = empty
         val actions = mutableListOf<ClientAction>()
         var pending = CompletableDeferred<String>()
+        var started = CompletableDeferred<Unit>()
         val service = object : VoiceService {
             override suspend fun configuration() = VoiceConfig(true, true, true, false, emptyMap(),
                 "punctuation", null, VoicePreferences(autoSend = true))
-            override suspend fun transcribe(wav: ByteArray, language: String) = pending.await()
+            override suspend fun transcribe(wav: ByteArray, language: String): String {
+                started.complete(Unit)
+                return pending.await()
+            }
             override suspend fun synthesize(input: String, voice: String) = error("Unexpected playback")
             override fun connect(chat: Conversation?, model: String, receive: (VoiceEvent) -> Unit) =
                 error("Unexpected bridge")
@@ -43,13 +47,15 @@ class VoiceLabTest {
                 voice.observe(state)
                 check(!voice.call && !voice.recording && actions.isEmpty() && state.draft == "Shared")
 
-                suspend fun dictate(changed: ClientState) {
+                suspend fun dictate(changed: ClientState, initial: ClientState = empty) {
                     actions.clear()
-                    state = empty
+                    state = initial
                     pending = CompletableDeferred()
+                    started = CompletableDeferred()
                     voice.begin(false)
                     voice.confirm()
                     check(voice.transcribing)
+                    withTimeout(5000) { started.await() }
                     state = changed // No observe call. The result can arrive before recomposition.
                     pending.complete("Hello")
                     withTimeout(5000) { while (voice.transcribing) delay(10) }
@@ -59,8 +65,63 @@ class VoiceLabTest {
                 val file = ChatAttachment("one", "notes.txt", "text/plain")
                 dictate(empty.copy(draftAttachments = listOf(file)))
                 check(actions == listOf(ClientAction.Draft("Hello")) && state.draftAttachments == listOf(file))
+                dictate(empty.copy(selectedModel = ChatModel("other", "Other")))
+                check(actions == listOf(ClientAction.Draft("Hello")))
+                dictate(empty.copy(sessionGeneration = 1))
+                check(actions.isEmpty())
+                dictate(empty.copy(staleConversation = true))
+                check(actions.isEmpty())
+                fun branch(id: String) = empty.copy(conversation = Conversation(
+                    "same", "Title", listOf(ChatMessage(id, Role.ASSISTANT, "Answer"))))
+                dictate(branch("second"), branch("first"))
+                check(actions.isEmpty())
                 dictate(empty)
                 check(actions == listOf(ClientAction.Draft("Hello"), ClientAction.Send))
+            } finally {
+                voice.dispose()
+            }
+        }
+    }
+
+    @Test fun realtimeCallbacksStayInTheOriginatingSession() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var state = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("test", "Test"))
+        var closed = false
+        lateinit var emit: (VoiceEvent) -> Unit
+        val saved = mutableListOf<String>()
+        val service = object : VoiceService {
+            override suspend fun configuration() = VoiceConfig(true, true, true, false, emptyMap(),
+                "punctuation", "realtime", VoicePreferences(realtime = true))
+            override suspend fun transcribe(wav: ByteArray, language: String) = error("Unexpected transcription")
+            override suspend fun synthesize(input: String, voice: String) = error("Unexpected playback")
+            override fun connect(chat: Conversation?, model: String, receive: (VoiceEvent) -> Unit): VoiceBridge {
+                emit = receive
+                return object : VoiceBridge {
+                    override fun append(pcm: ByteArray) = Unit
+                    override fun clear() = Unit
+                    override fun close() { closed = true }
+                }
+            }
+        }
+        withContext(Dispatchers.Main) {
+            val voice = VoiceController(context, service, { state }, { error("Unexpected action") },
+                { _, response, _ -> saved.add(response) }) { flow { awaitCancellation() } }
+            try {
+                voice.configure()
+                voice.begin(true)
+                emit(VoiceEvent.Ready)
+                emit(VoiceEvent.Speech("Question", Role.USER))
+                emit(VoiceEvent.Speech("Answer", Role.ASSISTANT))
+                state = state.copy(conversation = Conversation("saved", "Title", listOf(
+                    ChatMessage("1", Role.USER, "Question"), ChatMessage("2", Role.ASSISTANT, "Answer"))))
+                voice.observe(state)
+                check(voice.call && !closed && saved == listOf("Answer"))
+                emit(VoiceEvent.Speech("Second question", Role.USER))
+                state = state.copy(sessionGeneration = 1)
+                emit(VoiceEvent.Speech("Late answer", Role.ASSISTANT))
+                check(!voice.call && closed && saved == listOf("Answer") && voice.liveText.isEmpty())
+                voice.begin(true)
+                check(!voice.recording)
             } finally {
                 voice.dispose()
             }
