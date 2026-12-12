@@ -131,3 +131,31 @@ Exclude the unrelated system activity visible at the end of the last two recordi
 The initial keyboard check showed the upward-opening model popup shrinking from the top as results changed. The new implementation records its unfiltered height and constrains it to the available viewport. In `model-filter-final.mp4`, `native-model-before.png` and `native-model-after.png`, the search field stays at the same vertical position as the list narrows to three matches. Tapping outside closed both the popup and keyboard. The same debug emulator with gfxinfo reset before this recording reported 36/123 janky frames, p50 17 ms, p90 48 ms, p95 81 ms and p99 200 ms. The position defect is resolved. Keyboard smoothness is still an open performance gate.
 
 Debug and unsigned release assembled. The JVM reports contained 32 tests and no failures. Android lint reported 0 errors and 23 warnings. All six instrumented tests passed with the lab flag on the preceding overlay build. The final rerun used the normal suite without the opt-in live upload. Inter, dark mode and fixture-model were restored after interaction tests.
+
+### Sidebar, keyboard and branding retest · 12 December
+
+Use the local `upstream-reference` evidence folder. The reference remains Open WebUI v0.14.0. The release comparison used the API 37.2 Pixel emulator at density 420, a locally signed release APK, dark appearance and the same empty-chat keyboard, dismissal, drawer and bicycle search sequence. Each row represents one recording with gfxinfo reset before capture. The after sample used 6bdff28, before the large-list and icon follow-ups. Timing includes screen recording overhead.
+
+| Journey | Janky / frames | p50 | p90 | p95 | p99 | Cold start | PSS / RSS in KB |
+|---|---|---|---|---|---|---|---|
+| before.mp4 | 26 / 202 | 20 ms | 30 ms | 36 ms | 61 ms | 738 ms | 30950 / 158168 |
+| after.mp4 | 20 / 167 | 18 ms | 31 ms | 34 ms | 65 ms | 468 ms | 23423 / 153928 |
+| folder-release.mp4 | 11 / 274 | 9 ms | 18 ms | 18 ms | 31 ms | — | — |
+
+The keyboard opening no longer visibly swings up and then down in the sampled frames. On dismissal the editor still briefly moves down before settling. The p99 regression and different frame counts preclude a general performance claim. Repeat on physical 60, 90 and 120 Hz devices. A warm launch that returned zero was excluded. The cold launch used force-stop and a separate launch command.
+
+The baseline register covers 25 journeys. This pass changed six areas directly (drawer, composer, saved conversations, offline recovery, dictation and history actions). No journey has cleared all four release gates. The 115 upstream workflow rows include 3 marked Verified, 1 Verified locally, 6 with verified and partial scope, 15 partial, 8 partial with missing pieces, 1 implemented, 80 unstarted and 1 blocked with missing pieces. See NATIVE_FEATURE_PARITY.md for scope.
+
+| Follow-up | Severity | Reproduction and outcome | Evidence |
+|---|---|---|---|
+| S1 · Resolved | P0 | Change editor contents or shared attachments while dictating with auto-send. The result requires review. | VoiceLabTest changingEditorDuringVoiceRequiresReview |
+| S2 · Resolved | P1 | Move a lab chat into Voice tests, cold launch and reopen the folder. The chat is filed once. | folder-flow.mp4, native-reloaded.png, folder-release.mp4 |
+| S3 · Resolved | P1 | Open a chat, start a new one, disable emulator connectivity and reopen the first. A saved copy appears. Restore connectivity and tap Retry to return online. | native-offline.png, native-retried.png |
+| S4 · Open | P1 | Open the composer and dismiss the keyboard. Inspect the remaining rebound and slow frames. | after.mp4, after.txt |
+| S5 · Open | P2 | Leave history open across local midnight and check date boundaries. Recompute on a day or timezone change while visible. | HistoryPanel source review, pending clock test |
+
+These follow-ups contain one resolved P0, two resolved P1s, one open P1 and one open P2. The broader I1–I8 gates remain separately tracked. The offline fallback is memory-only, limited to six conversations, a 750,000 character content budget and 15 minutes from insertion. It does not survive process death. The saved-state test covers search and expansion through Compose restoration, not full process recreation.
+
+The release comparison was followed by light and dark sidebar checks, 2.0 font scale, a wide landscape configuration and a return to the original density. Inspect native-lightfolder.png, native-lightsort.png, native-scaled.png and native-widepanel.png. The supplied SVG artwork was checked in native-launcherdrawer.png and native-icon-{light,dark}.png. Legacy and themed launcher variants still need visual checks.
+
+JVM reports show 44 passes. The Android runner reported OK for 11 cases including one assumption-gated live Whisper test, giving 10 executed passes, zero failures, zero blocked automated tests and one unexecuted upload. This includes a 10,000-chat rapid search, a 1,000-model selection and folder/search restoration. The initial search assertion matched both the query and the result. The revised test uses a numeric substring to distinguish the two.
