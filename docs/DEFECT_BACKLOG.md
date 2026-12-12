@@ -9,7 +9,7 @@ Track each unresolved gate separately from the historical review in [UI audit](U
 | I3 | P1 | Partial | Delete the active chat with a pending upload, return to a separate draft, rotate and switch accounts. Verify no file or text crosses accounts. Only the single-chat draft path has device evidence. |
 | I4 | P2 | Partial | Compare model, attachment, audio and settings overlays in light and dark. Verify alignment, motion and accessibility against reference screenshots. |
 | I5 / S4 | P1 | Open | Repeat composer focus, Back, sidebar and search. Branch-plain trace missed 39 of 51 frames. Retest against the performance budgets with release builds. |
-| I6 | P1 | Open | Delay a voice turn save, speak again, then disconnect. Verify both turns persist exactly once and save failures provide recovery. |
+| I6 | P1 | Partial | Voice queue test verified three ordered turns with lost acknowledgment. Process death and live realtime disconnect remain open.  Delay a voice turn save, speak again, then disconnect. Verify both turns persist exactly once and save failures provide recovery. |
 | I7 | P1 | Open | Exercise every missing or partial ledger row with admin and restricted accounts. Preserve the full denominator. |
 | I8 | P1 | Open | Run TalkBack, large text, reduced motion and keyboard traversal across phone and tablet. Check compact target bounds and all dialogs. |
 | S5 | P2 | Partial | Keep the sidebar open past midnight and change time zone. DST tests pass. Live transition remains unverified. |

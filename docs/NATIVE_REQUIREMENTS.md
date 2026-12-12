@@ -6,11 +6,11 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 
 | ID | Check | Function | UI | Motion | Test | Shared | Evidence or gap |
 |---|---|---|---|---|---|---|---|
-| CONNECT-01.01 | Save server profile | I | I | - | - | - | See family |
+| CONNECT-01.01 | Save server profile | V | V | - | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
 | CONNECT-01.02 | Switch server | I | I | - | - | - | See family |
 | CONNECT-01.03 | Remove server | I | I | - | - | - | See family |
-| CONNECT-01.04 | Probe version | I | I | - | - | - | See family |
-| CONNECT-01.05 | Explicit HTTP consent | I | I | - | API | - | See family |
+| CONNECT-01.04 | Probe version | V | V | - | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
+| CONNECT-01.05 | Explicit HTTP consent | V | V | V | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
 | CONNECT-01.06 | Keep proxy prefix | I | - | - | Security | - | See family |
 | CONNECT-01.07 | Bind encrypted tokens to server identity | I | - | - | Security | - | See family |
 | CONNECT-01.08 | Prevent cross-account draft reuse | P | - | - | - | - | Profile reset present. Cross-account matrix pending |
@@ -22,9 +22,9 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 
 | ID | Check | Function | UI | Motion | Test | Shared | Evidence or gap |
 |---|---|---|---|---|---|---|---|
-| AUTH-01.01 | Password sign-in | V | V | - | API | - | Lab password login, AUTH-01 |
-| AUTH-01.02 | Restore session | I | I | - | - | - | See family |
-| AUTH-01.03 | Handle expired token | I | I | - | - | - | See family |
+| AUTH-01.01 | Password sign-in | V | V | V | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
+| AUTH-01.02 | Restore session | V | V | - | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
+| AUTH-01.03 | Handle expired token | V | V | - | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
 | AUTH-01.04 | Manual bearer token sign-in | M | M | - | - | - | API authorization differs from interactive login. Verify allowed routes |
 | AUTH-01.05 | Authenticate using API key | M | M | - | - | - | API authorization differs from interactive login. Verify allowed routes |
 | AUTH-02.01 | Register | M | M | - | - | - | No native flow |
@@ -67,7 +67,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-02.05 | Cross-device invalidation | M | M | - | - | - | No native flow |
 | CHAT-02.06 | Reconcile concurrent edits | M | M | - | - | - | No native flow |
 | CHAT-02.07 | Recover after process death | M | M | - | - | - | No native flow |
-| CHAT-03.01 | Stream incremental text | V | V | - | API | - | Lab text turn and reload, CHAT-01/03 |
+| CHAT-03.01 | Stream incremental text | V | V | - | ChatBeta | - | ChatBetaLabTest stream and reload, beta1-recovery-chat.txt, CHAT-01/03 |
 | CHAT-03.02 | Handle nonstreamed reply | I | I | - | API | - | See family |
 | CHAT-03.03 | Detect truncated stream | I | - | - | API | - | See family |
 | CHAT-03.04 | Reconnect incomplete reply | M | M | - | - | - | No native flow |
@@ -115,8 +115,8 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-15.03 | Archive chat | I | I | - | History | - | See family |
 | CHAT-15.04 | Restore archived chat | I | I | - | History | - | See family |
 | CHAT-15.05 | Search loaded archive | I | I | - | - | - | See family |
-| CHAT-15.06 | Mark read | M | M | - | - | - | No native flow |
-| CHAT-15.07 | Mark unread | M | M | - | - | - | No native flow |
+| CHAT-15.06 | Mark read | V | V | P | Read | K | read-confirm.mp4 and expedition-read.json, v0.14 server confirmation after open |
+| CHAT-15.07 | Mark unread | V | V | P | Unread | K | read-actions.mp4, v0.14 restart and read-confirm.mp4 |
 | CHAT-15.08 | Archive all | M | M | - | - | - | No native flow |
 | CHAT-15.09 | Unarchive all | M | M | - | - | - | No native flow |
 | CHAT-16.01 | Duplicate conversation | V | V | P | API | - | clone-native.mp4 and copy-api-labs.json |
@@ -223,13 +223,13 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | WORK-03.02 | Export knowledge | M | M | - | - | - | No native flow |
 | WORK-03.03 | Reindex knowledge | M | M | - | - | - | No native flow |
 | WORK-03.04 | External store lookup | M | M | - | - | - | No native flow |
-| WORK-04.01 | List prompts | M | M | - | - | - | No native flow |
-| WORK-04.02 | Create prompt | M | M | - | - | - | No native flow |
-| WORK-04.03 | Edit prompt | M | M | - | - | - | No native flow |
-| WORK-04.04 | Delete prompt | M | M | - | - | - | No native flow |
+| WORK-04.01 | List prompts | V | V | P | Prompts | K | workspace-first.mp4, signed-in list and literal template on v0.14 |
+| WORK-04.02 | Create prompt | V | V | P | Prompts | K | create-prompt.mp4 and prompt-created.json from second session |
+| WORK-04.03 | Edit prompt | V | V | P | Prompts | K | edit-delete-prompt.mp4, new version in prompt-edited.json |
+| WORK-04.04 | Delete prompt | V | V | P | Prompts | - | edit-delete-prompt.mp4, second session prompt-deleted.json |
 | WORK-04.05 | Fill prompt variables | M | M | - | - | - | No native flow |
-| WORK-04.06 | Search prompts | M | M | - | - | - | No native flow |
-| WORK-04.07 | Tag prompt | M | M | - | - | - | No native flow |
+| WORK-04.06 | Search prompts | V | V | P | Prompts | - | workspace-first.mp4, query hike and verified Writing tag exclusion |
+| WORK-04.07 | Tag prompt | V | V | P | Prompts | K | create-prompt.mp4 and prompt-created.json, Writing tag survived edit |
 | WORK-04.08 | Share prompt | M | M | - | - | - | No native flow |
 | WORK-04.09 | Restore prompt version | M | M | - | - | - | No native flow |
 | WORK-04.10 | Import prompt | M | M | - | - | - | No native flow |
@@ -384,7 +384,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | MEDIA-08.23 | Handle audio interruptions | P | - | - | - | - | Physical audio path unverified |
 | MEDIA-08.24 | Share camera | M | M | - | - | - | No native flow |
 | MEDIA-08.25 | Share screen | M | M | - | - | - | No native flow |
-| MEDIA-08.26 | Save voice turn | I | I | - | VoiceLab | - | Audit I2 controller test. Live UI retest pending |
+| MEDIA-08.26 | Save voice turn | I | I | - | VoiceLab | K | queue-tests.txt, three confirmed turns with one lost acknowledgement. Realtime call UI unavailable on this lab |
 | MEDIA-08.27 | Audio preferences | I | I | - | - | - | See family |
 | MEDIA-08.28 | Silence threshold | I | I | - | - | - | See family |
 | MEDIA-08.29 | Recover realtime session | M | M | - | - | - | No native flow |

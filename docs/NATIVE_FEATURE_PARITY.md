@@ -9,14 +9,14 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 <!-- coverage:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 145/629 | 23.05% |
-| Verified feature parity | 52/629 | 8.27% |
-| UI completion | 52/629 | 8.27% |
-| UX and animation verification | 5/629 | 0.79% |
-| Automated test coverage | 59/629 | 9.38% |
-| Multiplatform portability | 21/629 | 3.34% |
+| Functional implementation | 153/629 | 24.32% |
+| Verified feature parity | 65/629 | 10.33% |
+| UI completion | 65/629 | 10.33% |
+| UX and animation verification | 7/629 | 1.11% |
+| Automated test coverage | 71/629 | 11.29% |
+| Multiplatform portability | 28/629 | 4.45% |
 
-52 VERIFIED · 93 IMPLEMENTED · 13 PARTIAL · 469 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 88 IMPLEMENTED · 13 PARTIAL · 461 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->
 
 This is coverage of the scoped client requirements, including requested native additions. It is not a census of every upstream behavior. Every check counts once in the common denominator, including blocked, configuration-dependent and backend-only checks. Only explicit NOT APPLICABLE findings with a reason are excluded. Rows are deliberately narrow. Successful creation of one conversation cannot verify title generation or synchronization.
@@ -107,7 +107,7 @@ Primary sources are the chat component, the chat API client, the server's normal
 | CHAT-12 | Server chat search and matching snippets · Search and Sidebar | GET `/api/v1/chats/search`, `/{id}/search/snippet`, `/api/v1/search` | Search results filtered by access · 13, 14 | Verified · Partially supported | Android v0.14 title, body, snippet, open and reconnect tested. Synthetic API paging and account isolation on both versions. Cross-resource search tracked in ORG-15.03. |
 | CHAT-13 | Generated title and tags · Chat background tasks | POST `/api/chat/completions` with `background_tasks`; POST `/title/completions`, `/tags/completions` under the versioned system-model prefix; `events → chat:title`, `chat:tags` | Task model enabled, chat write access · 13, 14 | Partially supported · Not started | Client uses first prompt line as title. Server task model output is open. |
 | CHAT-14 | Rename and delete conversation · history context menu | POST/DELETE `/api/v1/chats/{id}` | Owner or server-granted access · 13, 14 | Implemented | Wired in baseline. Record end-to-end rename and delete separately. |
-| CHAT-15 | Pin, archive, restore, read state and bulk data controls · Sidebar and archived chats | GET `/api/v1/chats/pinned`, `/archived`; POST `/{id}/pin`, `/{id}/archive`, `/{id}/unread`, `/read`, `/archive/all`, `/unarchive/all` | Owner or action-specific permission · 13, 14 | Partially supported | Native pin, archive, restore, archive filtering and history indicators. HistoryUiTest exercises the menu and MockWebServer covers the route contract. Bulk and read controls remain open. |
+| CHAT-15 | Pin, archive, restore, read state and bulk data controls · Sidebar and archived chats | GET `/api/v1/chats/pinned`, `/archived`; POST `/{id}/pin`, `/{id}/archive`, `/{id}/unread`, `/read`, `/archive/all`, `/unarchive/all` | Owner or action-specific permission · 13, 14 | Partially supported | Native pin, archive, restore, archive filtering and history indicators. HistoryUiTest exercises the menu and MockWebServer covers the route contract. Mark unread and reopen verified with server confirmation. Mark all read tested via API. Archive-all controls remain open. |
 | CHAT-16 | Clone, share snapshots, unshare and manage shared access · Sidebar sharing and public share route | POST `/api/v1/chats/{id}/clone`, `/{id}/share`, `/shared/{id}/access/update`; GET `/share/{share_id}`, `/shared`; DELETE `/{id}/share` | Sharing permission, chat ACL and share visibility · 13, 14 | Partially supported | Native duplication uses the server clone route with chat import permission. Public sharing and shared access controls remain open. |
 | CHAT-17 | Chat comments, replies, reactions, mentions · resource comments UI | `/api/v1/comments`, `/{id}/replies`, `/{id}/reactions`; chat/channel event refresh where used | Resource visibility and write/reply access · 13, 14 | Not started | Source only. Resource comments and model-feedback notes are separate. |
 | CHAT-18 | Import and export chat history, Markdown/text export · sidebar and Chat | POST `/api/v1/chats/import`; GET `/api/v1/chats/all`, `/{id}`; client file generation | Owner and relevant data-controls permissions · 13, 14 | Not started | Source only. Preserve server tree, graph IDs, files and metadata through authorized import/export. |
@@ -133,7 +133,7 @@ Model selection, permissions and feature controls depend on actual catalog recor
 | WORK-01 | Workspace landing, adaptive resource lists, search, filters and access picker · Workspace layout and resources | `/api/config`, `/api/v1/users/permissions`, and per-resource list/access endpoints | Workspace access and resource ACLs · 13, 14 | Not started | Source only. |
 | WORK-02 | Knowledge base CRUD, files, directories, indexing, moving, validation and access · Knowledge pages | `/api/v1/knowledge`, `/search`, `/create`, `/{id}/update`, `/{id}/files`, `/{id}/file/*`, `/{id}/dirs/*`, `/{id}/access/update` | Workspace knowledge and resource read/write grants · 13, 14 | Not started | Source only. Export/reset/reindex have separate authority checks. |
 | WORK-03 | Knowledge import, export, reindex and external knowledge · workspace and admin forms | `/api/v1/knowledge/{id}/export`, `/{id}/files/batch/add`, `/reindex`, `/external/*` | Resource grants plus admin for external connections, exports or global reindex where required · 13, 14 | Not started | Source only. No generic advertised import endpoint for all knowledge data. |
-| WORK-04 | Prompt CRUD, variables, search/tagging, share, versions and import/export actions · Workspace prompts | `/api/v1/prompts`, `/list`, `/create`, `/id/{id}/update`, `/access/update`, `/history`; format conversion in frontend as applicable | Workspace prompt permissions and resource grants · 13, 14 | Not started | Source only. |
+| WORK-04 | Prompt CRUD, variables, search/tagging, share, versions and import/export actions · Workspace prompts | `/api/v1/prompts`, `/list`, `/create`, `/id/{id}/update`, `/access/update`, `/history`; format conversion in frontend as applicable | Workspace prompt permissions and resource grants · 13, 14 | Partially supported | Native list, filters, details, create, edit, tags and delete on v0.14. Recheck version and grant before mutations. No conditional server write. Sharing, version restoration, import and export remain open. |
 | WORK-05 | Skill CRUD, files, clone, import preview, export, diff, restore and access · Workspace skills | `/api/v1/skills/list`, `/create`, `/id/{id}/files*`, `/id/{id}/history*`, `/id/{id}/access/update`, `/import/preview`, `/import`, `/export` | Skill permissions, resource ACLs, admin for remote load route · 13, 14 | Not started | Source only. |
 | WORK-06 | Tool CRUD, version history, valves, access and import/export · Workspace tools | `/api/v1/tools/list`, `/create`, `/export`, `/id/{id}/update`, `/access/update`, `/valves/*`, `/history*` | Tool workspace and trusted code permissions · 13, 14 | Not started | Source only. Server implements plugin execution; Android can represent source as inert text. |
 | WORK-07 | Functions list, create/edit, enable, global, import/export and valves · admin functions and authorized user settings | `/api/v1/functions/list`, `/create`, `/export`, `/sync`, `/id/{id}/*` | Admin or user-scoped valves where supported · 13, 14 | Not started | Source only. Pipes, filters, and actions are separate user experiences backed by functions. |

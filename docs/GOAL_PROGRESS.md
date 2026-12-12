@@ -1,34 +1,40 @@
 # Native client goal
 
-Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Local v2.0 only, Matic authorship, no publication. The objective remains active until the independent final audit proves every gate.
+Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
 ## Current ledger
 
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 145/629 | 23.05% |
-| Verified feature parity | 52/629 | 8.27% |
-| UI completion | 52/629 | 8.27% |
-| UX and animation verification | 5/629 | 0.79% |
-| Automated test coverage | 59/629 | 9.38% |
-| Multiplatform portability | 21/629 | 3.34% |
+| Functional implementation | 153/629 | 24.32% |
+| Verified feature parity | 65/629 | 10.33% |
+| UI completion | 65/629 | 10.33% |
+| UX and animation verification | 7/629 | 1.11% |
+| Automated test coverage | 71/629 | 11.29% |
+| Multiplatform portability | 28/629 | 4.45% |
 
-52 VERIFIED · 93 IMPLEMENTED · 13 PARTIAL · 469 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 88 IMPLEMENTED · 13 PARTIAL · 461 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
 
-- Verified CHAT-12.03 and CHAT-12.04 on the v0.14 Pixel 10 lab. Continue bulk read, unread state, Workspace prompt browsing and realtime turn recovery. Streaming recovery, queued text, generation parameters and every unfinished row in NATIVE_REQUIREMENTS.md remain in scope.
+- Verified CHAT-12.03 and CHAT-12.04 on the v0.14 Pixel 10 lab. CHAT-15 read and unread and WORK-04 owner list, CRUD, search and tags passed device checks. Continue clone verification, startup, conflict recovery, prompt variables and remaining Workspace controls. Streaming recovery, queued text, generation parameters and every unfinished row in NATIVE_REQUIREMENTS.md remain in scope.
 - Pixel 10 passes one matched Perfetto run per build. Repeat after further changes and resolve the Pixel 7 renderer issue. Trace scripts and analysis in 698bbc8, e2adda8 and 2ac19fa.
 - Branch selection runs through common Compose (7d79e97 and 35f55db). An isolated ARM64 device framework compiled with xcross. iOS app and runtime checks remain outstanding.
 
 ## Verification checkpoint
 
-At d6c5c23 the native server search and voice isolation builds passed debug, release, 70 JVM cases and 20 Android checks (opt-in Whisper excluded), lint 23 warnings, no errors. The search exit refinement 9ec09d6 passed debug and device replay. See UI_UX_AUDIT.md and D:/Tools/Android-Codex/evidence/upstream-reference/search-refined.mp4, search-api-labs.json and search-retry.mp4. Network changes 66e64c2, session guard 45f6ff7. The 83a780c voice queue now has six passing common tests. Full device integration and failure recovery under test.
+The prompts-final run before the last startup adjustment passed debug, release, 96 JVM tests, 24 Android tests including voiceLab, lint 23 warnings and zero errors. See prompts-final-tests.txt, prompt-created.json, prompt-edited.json, prompt-deleted.json, read-confirm.mp4 and expedition-read.json. Commits include eb05eaf for queued voice recovery, ac6b091 for read status, 97388bc and 21e762c for Workspace. Read and prompt device tests use the disposable v0.14 lab.
+
+At d6c5c23 the native server search and voice isolation builds passed debug, release, 70 JVM cases and 20 Android checks (opt-in Whisper excluded), lint 23 warnings, no errors. The search exit refinement 9ec09d6 passed debug and device replay. See UI_UX_AUDIT.md and D:/Tools/Android-Codex/evidence/upstream-reference/search-refined.mp4, search-api-labs.json and search-retry.mp4. Network changes 66e64c2, session guard 45f6ff7. The 83a780c voice queue now has six passing common tests. The opt-in controller run passed live Whisper and lost-acknowledgment testing. Process death and actual realtime disconnect remain open.
 
 ## Known blockers and recovery
 
 The v0.14 lab has realtime disabled. Interactive MCP apps need safe native alternatives. Real Bluetooth, camera, physical frame pacing and iOS need separate validation. The cursor API lacks conditional writes. None prevents work on other requirements. Recheck Git status, Android tooling, running serial, lab health and measured results before resuming. Keep synthetic evidence and credentials outside Git. Never clear a profile to make tests pass.
+
+## Beta 1 checkpoint
+
+Android source 4f73837 passed the release build and the lost-acknowledgement regression. A signed V2 update retained the session and reopened the saved Qwen3 conversation. Next, reproduce community reports against native Android, expand device and accessibility coverage, and verify voice interruptions. Keep historical audit findings separate from current results.

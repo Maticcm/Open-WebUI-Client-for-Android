@@ -9,12 +9,16 @@ matrix = base / "NATIVE_FEATURE_PARITY.md"
 ledger = base / "NATIVE_REQUIREMENTS.md"
 source = matrix.read_text(encoding="utf-8")
 families = set(re.findall(r"^\| ([A-Z]+-\d+) \|", source, re.M))
+labels = {}
 tests = {
+    "Onboard": "OnboardingLabTest", "ChatBeta": "ChatBetaLabTest",
     "API": "OpenWebUiApiTest", "Voice": "VoiceTest", "Security": "ClientSecurityTest",
     "History": "HistoryUiTest", "Type": "TypographyUiTest", "Sidebar": "SidebarUiTest",
     "Index": "HistoryIndexTest", "VoiceLab": "VoiceLabTest", "Branch": "ConversationBranchTest",
     "SearchApi": "ChatSearchApiTest", "SearchUi": "HistorySearchUiTest",
     "Matches": "ConversationMatchesTest", "SearchPage": "ChatSearchPageTest",
+    "Read": "ChatReadSocketTest", "Unread": "ChatReadApiTest",
+    "Prompts": "ServerPromptLibraryTest", "PromptUi": "PromptUiTest", "PromptDraft": "PromptLibraryTest",
     "Chat": "NativeChatUiTest", "Markdown": "MarkdownBlocksTest",
 }
 rows = {}
@@ -29,6 +33,7 @@ for line in ledger.read_text(encoding="utf-8").splitlines():
         raise ValueError(f"Bad row or duplicate ID {key}")
     if (status in {"V", "B", "N"} or motion == "V") and proof in {"See family", "No native flow"}:
         raise ValueError(f"Evidence or explicit reason required for {key}")
+    labels[key] = label
     rows[key] = (status, ui, motion, test, shared)
 if {key.split(".")[0] for key in rows} != families:
     raise ValueError("Missing or orphan contract reference")
@@ -66,11 +71,36 @@ if write:
 elif result != current.strip():
     raise SystemExit("Stale coverage table. Review changes and run with --write.")
 
-progress = base / "GOAL_PROGRESS.md"
-checkpoint = progress.read_text(encoding="utf-8")
-head, rest = checkpoint.split("<!-- metrics:start -->")
-previous, tail = rest.split("<!-- metrics:end -->")
-if write:
-    progress.write_text(head + "<!-- metrics:start -->\n" + result + "\n<!-- metrics:end -->" + tail, encoding="utf-8")
-elif result != previous.strip():
-    raise SystemExit("Stale goal progress. Review changes and run with --write.")
+def sync(path, marker, value):
+    start, stop = f"<!-- {marker}:start -->", f"<!-- {marker}:end -->"
+    head, rest = path.read_text(encoding="utf-8").split(start)
+    previous, tail = rest.split(stop)
+    if write:
+        path.write_text(head + start + "\n" + value + "\n" + stop + tail, encoding="utf-8")
+    elif value != previous.strip():
+        raise SystemExit(f"Stale {marker} in {path.name}. Review and run with --write.")
+
+
+for path in (base / "GOAL_PROGRESS.md", base.parent / "README.md", base.parent / "ROADMAP.md"):
+    sync(path, "metrics", result)
+
+groups = {
+    "CONNECT": "Server connections", "AUTH": "Authentication",
+    "CHAT": "Core chat and conversation management", "MODEL": "Models and inference controls",
+    "WORK": "Workspace, knowledge management, tools and functions",
+    "RENDER": "Message rendering and citations", "MEDIA": "Attachments, multimodal input, voice and audio",
+    "EXT": "Web search, RAG, MCP and tool execution", "ORG": "Productivity and collaboration",
+    "ACCT": "Accounts, memory and personalization", "NATIVE": "Native integrations", "ADMIN": "Administration",
+}
+states = dict(zip("VIPMBN", ["verified", "implemented", "partial", "missing", "blocked", "excluded"]))
+checklist = []
+for prefix, title in groups.items():
+    keys = [k for k in rows if k.startswith(prefix + "-") and rows[k][0] != "N"]
+    verified = sum(rows[k][0] == "V" for k in keys)
+    checklist.extend([f"<details><summary>{title} ({verified}/{len(keys)} verified)</summary>", ""])
+    for k in keys:
+        state = rows[k][0]
+        mark = "x" if state == "V" else " "
+        checklist.append(f"- [{mark}] {labels[k]} · {k} · {states[state]}")
+    checklist.extend(["", "</details>", ""])
+sync(base.parent / "ROADMAP.md", "checks", "\n".join(checklist).strip())
