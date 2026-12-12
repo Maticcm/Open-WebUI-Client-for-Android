@@ -90,6 +90,7 @@ data class ClientState(
     val activeProfile: ServerProfile? = null,
     val accountName: String? = null,
     val sessionGeneration: Long = 0,
+    val unsavedVoice: UnsavedVoice? = null,
     val models: List<ChatModel> = emptyList(),
     val selectedModel: ChatModel? = null,
     val history: List<ConversationSummary> = emptyList(),
@@ -119,7 +120,11 @@ data class ClientState(
         draftAttachments.isEmpty() || (canAttachFiles && (canAttachImages || draftAttachments.none { it.isImage }))
 }
 
+class UnsavedVoice(val transcript: String, val retry: Boolean, val uncertain: Boolean)
+
 sealed interface ClientAction {
+    data object RetryVoiceSave : ClientAction
+    data class DiscardVoiceSave(val snapshot: UnsavedVoice) : ClientAction
     data object NewChat : ClientAction
     data object Send : ClientAction
     data object Stop : ClientAction

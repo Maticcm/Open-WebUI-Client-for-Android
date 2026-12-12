@@ -166,6 +166,51 @@ class VoiceLabTest {
         }
     }
 
+    @Test fun queuedTurnsSurviveLostAcknowledgement() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("voiceLab") == "true")
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        runBlocking(Dispatchers.Main) {
+            val snapshot = store.load()
+            val profile = snapshot.profiles.first { it.id == snapshot.activeId }
+            check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val account = checkNotNull(store.loadSession(profile))
+            val api = OpenWebUiApi()
+            val release = CompletableDeferred<Unit>()
+            var writes = 0
+            var created: String? = null
+            val delayed = object : OpenWebUiGateway by api {
+                override suspend fun saveConversation(
+                    server: ServerEndpoint, token: String, conversation: Conversation,
+                ): Conversation {
+                    release.await()
+                    val saved = api.saveConversation(server, token, conversation)
+                    if (conversation.id.isBlank()) created = saved.id
+                    if (++writes == 2) throw ApiException(null, "Lost acknowledgement")
+                    return saved
+                }
+            }
+            val model = ClientViewModel(delayed, store)
+            try {
+                withTimeout(45000) {
+                    model.state.first { !it.isBusy && it.models.isNotEmpty() }
+                    for (n in 1..3) model.saveVoiceTurn("Voice queue check $n", "Answer $n", "fixture-model")
+                    release.complete(Unit)
+                    val failed = model.state.first { !it.isBusy && it.unsavedVoice != null }
+                    check(failed.unsavedVoice?.retry == true && writes == 2)
+                    model.dispatch(ClientAction.RetryVoiceSave)
+                    val restored = model.state.first { !it.isBusy && it.unsavedVoice == null }
+                    check(writes == 3)
+                    val reader = OpenWebUiApi()
+                    val chat = reader.loadConversation(profile.endpoint, account.token, checkNotNull(created))
+                    check(chat.messages.map { it.text } == (1..3).flatMap { listOf("Voice queue check $it", "Answer $it") })
+                    check(chat.messages.map { it.id } == restored.conversation?.messages?.map { it.id })
+                }
+            } finally {
+                created?.let { api.deleteConversation(profile.endpoint, account.token, it) }
+            }
+        }
+    }
+
     @Test fun whisperTurnPlaybackAndHistory() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("voiceLab") == "true")
         val inst = InstrumentationRegistry.getInstrumentation()

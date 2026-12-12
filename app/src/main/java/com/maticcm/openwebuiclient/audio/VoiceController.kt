@@ -111,6 +111,10 @@ internal class VoiceController(
         if (!scope.isActive || recording || transcribing || current().isBusy || !current().inSession()) return
         val allowed = config ?: return
         if (handsFree && (!allowed.call || (!realtime && !(allowed.dictate && allowed.read)))) return
+        if (handsFree && realtime && current().unsavedVoice != null) {
+            error = "Review your unsaved voice messages before starting another call."
+            return
+        }
         if (!handsFree && !allowed.dictate) return
         if (handsFree && (current().draft.isNotBlank() || current().draftAttachments.isNotEmpty())) return
         stopPlayback()

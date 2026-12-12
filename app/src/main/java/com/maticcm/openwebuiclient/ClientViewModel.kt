@@ -21,6 +21,8 @@ import com.maticcm.openwebuiclient.core.OpenWebUiGateway
 import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.ServerProfile
+import com.maticcm.openwebuiclient.core.UnsavedVoice
+import com.maticcm.openwebuiclient.core.VoiceTurnQueue
 import com.maticcm.openwebuiclient.core.isRasterAttachmentType
 import com.maticcm.openwebuiclient.core.replyBranch
 import com.maticcm.openwebuiclient.core.reviseTurn
@@ -51,6 +53,9 @@ internal class ClientViewModel(
     private val cache = com.maticcm.openwebuiclient.core.ConversationCache()
     private var reloadChatId: String? = null
     private val drafts = linkedMapOf<String?, EditorDraft>()
+
+    private val voiceTurns = VoiceTurnQueue(::identifier)
+    private var waitingForSave: Job? = null
 
     init {
         operate {
@@ -97,25 +102,48 @@ internal class ClientViewModel(
     }
 
     fun saveVoiceTurn(prompt: String, response: String, model: String) {
+        if (account == null) return
+        if (!voiceTurns.enqueue(current, prompt, response, model)) {
+            update { it.copy(notice = "This voice reply could not be added to the current chat.") }
+            return
+        }
+        if (voiceTurns.failed) publishUnsentVoice() else drainVoice()
+    }
+
+    private fun publishUnsentVoice() {
+        val unsaved = if (voiceTurns.pending == 0) null else UnsavedVoice(
+            voiceTurns.transcript(), voiceTurns.matches(current) && (!voiceTurns.failed || voiceTurns.canRetry),
+            voiceTurns.failed && !voiceTurns.canRetry,
+        )
+        update { it.copy(unsavedVoice = unsaved) }
+    }
+
+    private fun drainVoice(retry: Boolean = false) {
         val owner = account ?: return
-        val initialChat = current.conversation?.id
-        viewModelScope.launch {
-            // Serialize closely spaced transcripts behind the preceding chat save.
-            while (work?.isCompleted == false) work?.join()
-            if (account !== owner || current.destination != Destination.CHAT ||
-                (initialChat != null && initialChat != current.conversation?.id)) {
-                if (account === owner) update { it.copy(notice = "Voice transcript could not be saved after leaving the chat.") }
+        if (waitingForSave?.isActive == true) return
+        waitingForSave = viewModelScope.launch {
+            while (account === owner && work?.isCompleted == false) work?.join()
+            if (account !== owner || voiceTurns.pending == 0) return@launch
+            if (!voiceTurns.matches(current) || (voiceTurns.failed && !retry)) {
+                publishUnsentVoice()
                 return@launch
             }
-            val chat = current.conversation
-            val messages = chat?.messages.orEmpty() + listOf(
-                ChatMessage(identifier(), Role.USER, prompt),
-                ChatMessage(identifier(), Role.ASSISTANT, response, modelId = model),
-            )
             authenticated { profile, session ->
-                val updated = chat?.copy(messages = messages, modelId = model)
-                    ?: Conversation("", prompt.take(64), messages, model)
-                remember(gateway.saveConversation(profile.endpoint, session.token, updated))
+                try {
+                    while (account === owner && voiceTurns.pending > 0) {
+                        val saved = voiceTurns.saveNext(current,
+                            load = { gateway.loadConversation(profile.endpoint, session.token, it) },
+                            save = { gateway.saveConversation(profile.endpoint, session.token, it) },
+                            retry = retry,
+                        ) ?: break
+                        if (account === owner) remember(saved)
+                    }
+                } catch (error: Exception) {
+                    if (error is CancellationException || error is ApiException && error.status == 401) throw error
+                    // Recovery is presented once, with access to the transcript.
+                } finally {
+                    if (account === owner) publishUnsentVoice()
+                }
             }
         }
     }
@@ -136,6 +164,14 @@ internal class ClientViewModel(
                         attachmentError = null, notice = null,
                         selectedModel = it.models.find { model -> model.id == (editor.modelId ?: it.activeProfile?.defaultModelId) } ?: it.selectedModel)
                 }
+                if (current.unsavedVoice != null) publishUnsentVoice()
+            }
+            ClientAction.RetryVoiceSave -> if (!current.isBusy && current.unsavedVoice?.retry == true) {
+                drainVoice(retry = true)
+            }
+            is ClientAction.DiscardVoiceSave -> if (!current.isBusy && current.unsavedVoice === action.snapshot) {
+                voiceTurns.discard()
+                publishUnsentVoice()
             }
             ClientAction.Send -> send()
             ClientAction.Stop -> if (current.isStreaming) work?.cancel()
@@ -233,10 +269,11 @@ internal class ClientViewModel(
         reloadChatId = null
         drafts.clear()
         account = null
+        voiceTurns.discard()
         generation++
         update {
             it.copy(
-                activeProfile = profile, accountName = null, sessionGeneration = generation, models = emptyList(),
+                activeProfile = profile, accountName = null, sessionGeneration = generation, unsavedVoice = null, models = emptyList(),
                 selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false,
                 draft = if (switchingServers) "" else it.draft,
                 chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
@@ -685,6 +722,7 @@ internal class ClientViewModel(
 
     private fun clearAccount(destination: Destination) {
         account = null
+        voiceTurns.discard()
         generation++
         cache.clear()
         reloadChatId = null
@@ -696,7 +734,7 @@ internal class ClientViewModel(
             persistPreference { store.saveReading(settings) }
         }
         update {
-            it.copy(accountName = null, sessionGeneration = generation, models = emptyList(), selectedModel = null,
+            it.copy(accountName = null, sessionGeneration = generation, unsavedVoice = null, models = emptyList(), selectedModel = null,
                 history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, draft = "",
                 chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)
@@ -738,6 +776,11 @@ internal class ClientViewModel(
                 }
             } finally {
                 update { it.copy(isBusy = false, isStreaming = false) }
+                if (current.unsavedVoice != null) {
+                    val recovered = voiceTurns.recover(current)
+                    publishUnsentVoice()
+                    if (recovered && voiceTurns.pending > 0) drainVoice()
+                }
             }
         }
     }
