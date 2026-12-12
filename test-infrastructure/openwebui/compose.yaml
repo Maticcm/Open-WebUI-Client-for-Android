@@ -1,0 +1,48 @@
+name: openwebui-android-lab
+
+x-webui: &webui
+  depends_on:
+    mock:
+      condition: service_healthy
+  environment:
+    ENABLE_OLLAMA_API: "False"
+    ENABLE_OPENAI_API: "True"
+    OPENAI_API_BASE_URL: http://mock:8080/v1
+    OPENAI_API_KEY: local-fixture
+    OFFLINE_MODE: "True"
+    ENABLE_PERSISTENT_CONFIG: "False"
+    ENABLE_SIGNUP: "True"
+    WEBUI_SECRET_KEY_FILE: /app/backend/data/.webui_secret_key
+
+services:
+  mock:
+    image: python:3.12-alpine
+    command: ["python", "/fixture/mock.py", "--host", "0.0.0.0", "--port", "8080"]
+    volumes:
+      - ./mock.py:/fixture/mock.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/v1/models', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+  current:
+    <<: *webui
+    image: ghcr.io/open-webui/open-webui:v0.14.0
+    ports:
+      - "127.0.0.1:18080:8080"
+    volumes:
+      - current_data:/app/backend/data
+
+  compatibility:
+    <<: *webui
+    profiles: [compatibility]
+    image: ghcr.io/open-webui/open-webui:v0.13.5
+    ports:
+      - "127.0.0.1:18081:8080"
+    volumes:
+      - compatibility_data:/app/backend/data
+
+volumes:
+  current_data:
+  compatibility_data:

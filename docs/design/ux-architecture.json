@@ -1,0 +1,992 @@
+{
+  "schemaVersion": "0.1.0",
+  "meta": {
+    "productName": "Open WebUI Client",
+    "platform": "android",
+    "mode": "refine",
+    "generatedAt": "2026-12-12"
+  },
+  "sourceBrief": {
+    "path": "../architecture/NATIVE_SPEC.md",
+    "schemaVersion": "native milestone"
+  },
+  "requirements": [
+    {
+      "id": "R1",
+      "statement": "Preserve valid legacy server addresses and require explicit HTTP consent.",
+      "priority": "must",
+      "sourcePath": "../architecture/NATIVE_SPEC.md",
+      "kind": "functional"
+    },
+    {
+      "id": "R2",
+      "statement": "Keep each session bound to its server profile.",
+      "priority": "must",
+      "sourcePath": "../architecture/NATIVE_SPEC.md",
+      "kind": "trust"
+    },
+    {
+      "id": "R3",
+      "statement": "Use native Compose for the server-backed conversation.",
+      "priority": "must",
+      "sourcePath": "../architecture/NATIVE_SPEC.md",
+      "kind": "functional"
+    },
+    {
+      "id": "R4",
+      "statement": "Keep history discoverable, and keep destructive actions explicit.",
+      "priority": "must",
+      "sourcePath": "../architecture/NATIVE_SPEC.md",
+      "kind": "functional"
+    },
+    {
+      "id": "R5",
+      "statement": "Show only models returned by the current account's server catalog.",
+      "priority": "must",
+      "sourcePath": "../architecture/NATIVE_SPEC.md",
+      "kind": "functional"
+    },
+    {
+      "id": "R6",
+      "statement": "Let people personalize reading and writing without changing server data.",
+      "priority": "must",
+      "sourcePath": "../architecture/NATIVE_SPEC.md",
+      "kind": "accessibility"
+    }
+  ],
+  "assumptions": [
+    "The approved palette remains in use. The emulator verifies the Android implementation."
+  ],
+  "actors": [
+    {
+      "id": "A1",
+      "name": "Self-hosted Open WebUI user",
+      "authority": "Manages local profiles and preferences, and uses the permissions of their own server account.",
+      "goal": "Read and write conversations on their own server"
+    }
+  ],
+  "objects": [
+    {
+      "id": "O1",
+      "name": "Server profile",
+      "owner": "A1",
+      "lifecycleStates": [
+        "initial",
+        "available"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "available",
+          "trigger": "Enter a URL and verify the server"
+        }
+      ]
+    },
+    {
+      "id": "O2",
+      "name": "Encrypted local session",
+      "owner": "A1",
+      "lifecycleStates": [
+        "initial",
+        "available"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "available",
+          "trigger": "Submit credentials to the selected server"
+        }
+      ]
+    },
+    {
+      "id": "O3",
+      "name": "Conversation",
+      "owner": "A1",
+      "lifecycleStates": [
+        "initial",
+        "available"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "available",
+          "trigger": "Send a draft with the selected model"
+        }
+      ]
+    },
+    {
+      "id": "O4",
+      "name": "Conversation summary",
+      "owner": "A1",
+      "lifecycleStates": [
+        "initial",
+        "available"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "available",
+          "trigger": "Filter history and open a chat"
+        }
+      ]
+    },
+    {
+      "id": "O5",
+      "name": "Model selection",
+      "owner": "A1",
+      "lifecycleStates": [
+        "initial",
+        "available"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "available",
+          "trigger": "Search and choose from the active server catalog"
+        }
+      ]
+    },
+    {
+      "id": "O6",
+      "name": "Reading preferences",
+      "owner": "A1",
+      "lifecycleStates": [
+        "initial",
+        "available"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "available",
+          "trigger": "Choose text size, theme, spacing or composer behavior"
+        }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC1",
+      "name": "Connect to a server",
+      "actorIds": [
+        "A1"
+      ],
+      "trigger": "Enter a URL and verify the server",
+      "outcome": "Show safe connection result and preserve input",
+      "priority": "critical",
+      "requirementIds": [
+        "R1"
+      ]
+    },
+    {
+      "id": "SC2",
+      "name": "Sign in",
+      "actorIds": [
+        "A1"
+      ],
+      "trigger": "Submit credentials to the selected server",
+      "outcome": "Open chat with the account model catalog",
+      "priority": "critical",
+      "requirementIds": [
+        "R2"
+      ]
+    },
+    {
+      "id": "SC3",
+      "name": "Write and read a reply",
+      "actorIds": [
+        "A1"
+      ],
+      "trigger": "Send a draft with the selected model",
+      "outcome": "Stream the reply and save the exchange",
+      "priority": "critical",
+      "requirementIds": [
+        "R3"
+      ]
+    },
+    {
+      "id": "SC4",
+      "name": "Find or manage a chat",
+      "actorIds": [
+        "A1"
+      ],
+      "trigger": "Filter history and open a chat",
+      "outcome": "Restore the chosen conversation and model",
+      "priority": "important",
+      "requirementIds": [
+        "R4"
+      ]
+    },
+    {
+      "id": "SC5",
+      "name": "Pick a model",
+      "actorIds": [
+        "A1"
+      ],
+      "trigger": "Search and choose from the active server catalog",
+      "outcome": "Show the chosen server model in the chat header",
+      "priority": "important",
+      "requirementIds": [
+        "R5"
+      ]
+    },
+    {
+      "id": "SC6",
+      "name": "Personalize the experience",
+      "actorIds": [
+        "A1"
+      ],
+      "trigger": "Choose text size, theme, spacing or composer behavior",
+      "outcome": "Apply changes immediately and persist them on this device",
+      "priority": "important",
+      "requirementIds": [
+        "R6"
+      ]
+    }
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "scenarioId": "SC1",
+      "stages": [
+        "Enter a URL and verify the server",
+        "Show safe connection result and preserve input",
+        "Keep the address and allow another attempt"
+      ]
+    },
+    {
+      "id": "J2",
+      "scenarioId": "SC2",
+      "stages": [
+        "Submit credentials to the selected server",
+        "Open chat with the account model catalog",
+        "Return to the sign-in form and preserve the selected profile"
+      ]
+    },
+    {
+      "id": "J3",
+      "scenarioId": "SC3",
+      "stages": [
+        "Send a draft with the selected model",
+        "Stream the reply and save the exchange",
+        "Leave the prompt saved and offer retry"
+      ]
+    },
+    {
+      "id": "J4",
+      "scenarioId": "SC4",
+      "stages": [
+        "Filter history and open a chat",
+        "Restore the chosen conversation and model",
+        "Edit or clear the search"
+      ]
+    },
+    {
+      "id": "J5",
+      "scenarioId": "SC5",
+      "stages": [
+        "Search and choose from the active server catalog",
+        "Show the chosen server model in the chat header",
+        "Return to chat or refresh the server catalog"
+      ]
+    },
+    {
+      "id": "J6",
+      "scenarioId": "SC6",
+      "stages": [
+        "Choose text size, theme, spacing or composer behavior",
+        "Apply changes immediately and persist them on this device",
+        "Show feedback and let the user retry the preference"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "F1",
+      "scenarioId": "SC1",
+      "name": "Connect to a server",
+      "entryConditions": [
+        "Servers is open"
+      ],
+      "nodes": [
+        {
+          "id": "F1-N1",
+          "type": "action",
+          "description": "Enter a URL and verify the server",
+          "screenId": "S1",
+          "next": [
+            "F1-N2",
+            "F1-N3"
+          ]
+        },
+        {
+          "id": "F1-N2",
+          "type": "completion",
+          "description": "Show safe connection result and preserve input",
+          "screenId": "S1",
+          "next": []
+        },
+        {
+          "id": "F1-N3",
+          "type": "recovery",
+          "description": "Keep the address and allow another attempt",
+          "screenId": "S1",
+          "next": [
+            "F1-N1"
+          ]
+        }
+      ],
+      "completion": "Show safe connection result and preserve input",
+      "interruption": "Keep the address and allow another attempt",
+      "requirementIds": [
+        "R1"
+      ]
+    },
+    {
+      "id": "F2",
+      "scenarioId": "SC2",
+      "name": "Sign in",
+      "entryConditions": [
+        "Sign in is open"
+      ],
+      "nodes": [
+        {
+          "id": "F2-N1",
+          "type": "action",
+          "description": "Submit credentials to the selected server",
+          "screenId": "S2",
+          "next": [
+            "F2-N2",
+            "F2-N3"
+          ]
+        },
+        {
+          "id": "F2-N2",
+          "type": "completion",
+          "description": "Open chat with the account model catalog",
+          "screenId": "S2",
+          "next": []
+        },
+        {
+          "id": "F2-N3",
+          "type": "recovery",
+          "description": "Return to the sign-in form and preserve the selected profile",
+          "screenId": "S2",
+          "next": [
+            "F2-N1"
+          ]
+        }
+      ],
+      "completion": "Open chat with the account model catalog",
+      "interruption": "Return to the sign-in form and preserve the selected profile",
+      "requirementIds": [
+        "R2"
+      ]
+    },
+    {
+      "id": "F3",
+      "scenarioId": "SC3",
+      "name": "Write and read a reply",
+      "entryConditions": [
+        "Chat is open"
+      ],
+      "nodes": [
+        {
+          "id": "F3-N1",
+          "type": "action",
+          "description": "Send a draft with the selected model",
+          "screenId": "S3",
+          "next": [
+            "F3-N2",
+            "F3-N3"
+          ]
+        },
+        {
+          "id": "F3-N2",
+          "type": "completion",
+          "description": "Stream the reply and save the exchange",
+          "screenId": "S3",
+          "next": []
+        },
+        {
+          "id": "F3-N3",
+          "type": "recovery",
+          "description": "Leave the prompt saved and offer retry",
+          "screenId": "S3",
+          "next": [
+            "F3-N1"
+          ]
+        }
+      ],
+      "completion": "Stream the reply and save the exchange",
+      "interruption": "Leave the prompt saved and offer retry",
+      "requirementIds": [
+        "R3"
+      ]
+    },
+    {
+      "id": "F4",
+      "scenarioId": "SC4",
+      "name": "Find or manage a chat",
+      "entryConditions": [
+        "History is open"
+      ],
+      "nodes": [
+        {
+          "id": "F4-N1",
+          "type": "action",
+          "description": "Filter history and open a chat",
+          "screenId": "S4",
+          "next": [
+            "F4-N2",
+            "F4-N3"
+          ]
+        },
+        {
+          "id": "F4-N2",
+          "type": "completion",
+          "description": "Restore the chosen conversation and model",
+          "screenId": "S4",
+          "next": []
+        },
+        {
+          "id": "F4-N3",
+          "type": "recovery",
+          "description": "Edit or clear the search",
+          "screenId": "S4",
+          "next": [
+            "F4-N1"
+          ]
+        }
+      ],
+      "completion": "Restore the chosen conversation and model",
+      "interruption": "Edit or clear the search",
+      "requirementIds": [
+        "R4"
+      ]
+    },
+    {
+      "id": "F5",
+      "scenarioId": "SC5",
+      "name": "Pick a model",
+      "entryConditions": [
+        "Model picker is open"
+      ],
+      "nodes": [
+        {
+          "id": "F5-N1",
+          "type": "action",
+          "description": "Search and choose from the active server catalog",
+          "screenId": "S5",
+          "next": [
+            "F5-N2",
+            "F5-N3"
+          ]
+        },
+        {
+          "id": "F5-N2",
+          "type": "completion",
+          "description": "Show the chosen server model in the chat header",
+          "screenId": "S5",
+          "next": []
+        },
+        {
+          "id": "F5-N3",
+          "type": "recovery",
+          "description": "Return to chat or refresh the server catalog",
+          "screenId": "S5",
+          "next": [
+            "F5-N1"
+          ]
+        }
+      ],
+      "completion": "Show the chosen server model in the chat header",
+      "interruption": "Return to chat or refresh the server catalog",
+      "requirementIds": [
+        "R5"
+      ]
+    },
+    {
+      "id": "F6",
+      "scenarioId": "SC6",
+      "name": "Personalize the experience",
+      "entryConditions": [
+        "Settings is open"
+      ],
+      "nodes": [
+        {
+          "id": "F6-N1",
+          "type": "action",
+          "description": "Choose text size, theme, spacing or composer behavior",
+          "screenId": "S6",
+          "next": [
+            "F6-N2",
+            "F6-N3"
+          ]
+        },
+        {
+          "id": "F6-N2",
+          "type": "completion",
+          "description": "Apply changes immediately and persist them on this device",
+          "screenId": "S6",
+          "next": []
+        },
+        {
+          "id": "F6-N3",
+          "type": "recovery",
+          "description": "Show feedback and let the user retry the preference",
+          "screenId": "S6",
+          "next": [
+            "F6-N1"
+          ]
+        }
+      ],
+      "completion": "Apply changes immediately and persist them on this device",
+      "interruption": "Show feedback and let the user retry the preference",
+      "requirementIds": [
+        "R6"
+      ]
+    }
+  ],
+  "informationArchitecture": {
+    "model": "Chat with a responsive history pane, modal picker, and hierarchical Settings.",
+    "destinations": [
+      "Servers",
+      "Sign in",
+      "Chat",
+      "Settings"
+    ],
+    "focusedTasks": [
+      "History",
+      "Model picker"
+    ],
+    "overlays": [
+      "Confirmation dialogs",
+      "Reasoning and source disclosures"
+    ],
+    "systemHandoffs": [
+      "Android text share"
+    ],
+    "deepLinks": [],
+    "statePreservation": [
+      "Server profile, local session, and settings persist. In-progress draft survives configuration changes."
+    ]
+  },
+  "screens": [
+    {
+      "id": "S1",
+      "name": "Servers",
+      "responsibility": "Connect to a server",
+      "requirementIds": [
+        "R1"
+      ],
+      "flowIds": [
+        "F1"
+      ],
+      "entryPoints": [
+        "App startup or server selection"
+      ],
+      "primaryAction": "Enter a URL and verify the server",
+      "secondaryActions": [
+        "Choose existing server",
+        "Remove profile after confirmation"
+      ],
+      "objectIds": [
+        "O1"
+      ],
+      "stateIds": [
+        "ST1"
+      ],
+      "exits": [
+        "Chat",
+        "Back"
+      ],
+      "platformNotes": "Compose using Android system insets and semantic controls"
+    },
+    {
+      "id": "S2",
+      "name": "Sign in",
+      "responsibility": "Sign in",
+      "requirementIds": [
+        "R2"
+      ],
+      "flowIds": [
+        "F2"
+      ],
+      "entryPoints": [
+        "App startup or server selection"
+      ],
+      "primaryAction": "Submit credentials to the selected server",
+      "secondaryActions": [
+        "Choose another server"
+      ],
+      "objectIds": [
+        "O2"
+      ],
+      "stateIds": [
+        "ST2"
+      ],
+      "exits": [
+        "Chat",
+        "Back"
+      ],
+      "platformNotes": "Compose using Android system insets and semantic controls"
+    },
+    {
+      "id": "S3",
+      "name": "Chat",
+      "responsibility": "Write and read a reply",
+      "requirementIds": [
+        "R3"
+      ],
+      "flowIds": [
+        "F3"
+      ],
+      "entryPoints": [
+        "Conversation workspace"
+      ],
+      "primaryAction": "Send a draft with the selected model",
+      "secondaryActions": [
+        "New chat",
+        "Copy reply",
+        "Share reply",
+        "Expand sources"
+      ],
+      "objectIds": [
+        "O3"
+      ],
+      "stateIds": [
+        "ST3"
+      ],
+      "exits": [
+        "Chat",
+        "Back"
+      ],
+      "platformNotes": "Compose using Android system insets and semantic controls"
+    },
+    {
+      "id": "S4",
+      "name": "History",
+      "responsibility": "Find or manage a chat",
+      "requirementIds": [
+        "R4"
+      ],
+      "flowIds": [
+        "F4"
+      ],
+      "entryPoints": [
+        "Conversation workspace"
+      ],
+      "primaryAction": "Filter history and open a chat",
+      "secondaryActions": [
+        "Rename",
+        "Delete after confirmation",
+        "Switch server"
+      ],
+      "objectIds": [
+        "O4"
+      ],
+      "stateIds": [
+        "ST4"
+      ],
+      "exits": [
+        "Chat",
+        "Back"
+      ],
+      "platformNotes": "Compose using Android system insets and semantic controls"
+    },
+    {
+      "id": "S5",
+      "name": "Model picker",
+      "responsibility": "Pick a model",
+      "requirementIds": [
+        "R5"
+      ],
+      "flowIds": [
+        "F5"
+      ],
+      "entryPoints": [
+        "Conversation workspace"
+      ],
+      "primaryAction": "Search and choose from the active server catalog",
+      "secondaryActions": [
+        "Close picker"
+      ],
+      "objectIds": [
+        "O5"
+      ],
+      "stateIds": [
+        "ST5"
+      ],
+      "exits": [
+        "Chat",
+        "Back"
+      ],
+      "platformNotes": "Compose using Android system insets and semantic controls"
+    },
+    {
+      "id": "S6",
+      "name": "Settings",
+      "responsibility": "Personalize the experience",
+      "requirementIds": [
+        "R6"
+      ],
+      "flowIds": [
+        "F6"
+      ],
+      "entryPoints": [
+        "Conversation workspace"
+      ],
+      "primaryAction": "Choose text size, theme, spacing or composer behavior",
+      "secondaryActions": [
+        "Reset reading options",
+        "Change default model"
+      ],
+      "objectIds": [
+        "O6"
+      ],
+      "stateIds": [
+        "ST6"
+      ],
+      "exits": [
+        "Chat",
+        "Back"
+      ],
+      "platformNotes": "Compose using Android system insets and semantic controls"
+    }
+  ],
+  "stateMatrix": [
+    {
+      "id": "ST1",
+      "name": "Connection unavailable",
+      "scope": "screen",
+      "trigger": "Connection unavailable",
+      "meaning": "Connection unavailable",
+      "availableActions": [
+        "Keep the address and allow another attempt"
+      ],
+      "recovery": "Keep the address and allow another attempt",
+      "ownerIds": [
+        "S1"
+      ],
+      "requirementIds": [
+        "R1"
+      ]
+    },
+    {
+      "id": "ST2",
+      "name": "Sign-in rejected or expired",
+      "scope": "screen",
+      "trigger": "Sign-in rejected or expired",
+      "meaning": "Sign-in rejected or expired",
+      "availableActions": [
+        "Return to the sign-in form and preserve the selected profile"
+      ],
+      "recovery": "Return to the sign-in form and preserve the selected profile",
+      "ownerIds": [
+        "S2"
+      ],
+      "requirementIds": [
+        "R2"
+      ]
+    },
+    {
+      "id": "ST3",
+      "name": "Generation interrupted",
+      "scope": "screen",
+      "trigger": "Generation interrupted",
+      "meaning": "Generation interrupted",
+      "availableActions": [
+        "Leave the prompt saved and offer retry"
+      ],
+      "recovery": "Leave the prompt saved and offer retry",
+      "ownerIds": [
+        "S3"
+      ],
+      "requirementIds": [
+        "R3"
+      ]
+    },
+    {
+      "id": "ST4",
+      "name": "No matching chats",
+      "scope": "screen",
+      "trigger": "No matching chats",
+      "meaning": "No matching chats",
+      "availableActions": [
+        "Edit or clear the search"
+      ],
+      "recovery": "Edit or clear the search",
+      "ownerIds": [
+        "S4"
+      ],
+      "requirementIds": [
+        "R4"
+      ]
+    },
+    {
+      "id": "ST5",
+      "name": "No available models",
+      "scope": "screen",
+      "trigger": "No available models",
+      "meaning": "No available models",
+      "availableActions": [
+        "Return to chat or refresh the server catalog"
+      ],
+      "recovery": "Return to chat or refresh the server catalog",
+      "ownerIds": [
+        "S5"
+      ],
+      "requirementIds": [
+        "R5"
+      ]
+    },
+    {
+      "id": "ST6",
+      "name": "Settings save error",
+      "scope": "screen",
+      "trigger": "Settings save error",
+      "meaning": "Settings save error",
+      "availableActions": [
+        "Show feedback and let the user retry the preference"
+      ],
+      "recovery": "Show feedback and let the user retry the preference",
+      "ownerIds": [
+        "S6"
+      ],
+      "requirementIds": [
+        "R6"
+      ]
+    }
+  ],
+  "permissions": [],
+  "deviceSurfaces": [],
+  "platformDifferences": [
+    {
+      "requirementIds": [
+        "R3",
+        "R4"
+      ],
+      "difference": "Compact toolbar and modal history on phones. Persistent history when the app window has expanded width."
+    }
+  ],
+  "traceability": [
+    {
+      "requirementId": "R1",
+      "scenarioIds": [
+        "SC1"
+      ],
+      "flowIds": [
+        "F1"
+      ],
+      "screenIds": [
+        "S1"
+      ],
+      "stateIds": [
+        "ST1"
+      ],
+      "acceptanceSignals": [
+        "Show safe connection result and preserve input",
+        "Keep the address and allow another attempt"
+      ]
+    },
+    {
+      "requirementId": "R2",
+      "scenarioIds": [
+        "SC2"
+      ],
+      "flowIds": [
+        "F2"
+      ],
+      "screenIds": [
+        "S2"
+      ],
+      "stateIds": [
+        "ST2"
+      ],
+      "acceptanceSignals": [
+        "Open chat with the account model catalog",
+        "Return to the sign-in form and preserve the selected profile"
+      ]
+    },
+    {
+      "requirementId": "R3",
+      "scenarioIds": [
+        "SC3"
+      ],
+      "flowIds": [
+        "F3"
+      ],
+      "screenIds": [
+        "S3"
+      ],
+      "stateIds": [
+        "ST3"
+      ],
+      "acceptanceSignals": [
+        "Stream the reply and save the exchange",
+        "Leave the prompt saved and offer retry"
+      ]
+    },
+    {
+      "requirementId": "R4",
+      "scenarioIds": [
+        "SC4"
+      ],
+      "flowIds": [
+        "F4"
+      ],
+      "screenIds": [
+        "S4"
+      ],
+      "stateIds": [
+        "ST4"
+      ],
+      "acceptanceSignals": [
+        "Restore the chosen conversation and model",
+        "Edit or clear the search"
+      ]
+    },
+    {
+      "requirementId": "R5",
+      "scenarioIds": [
+        "SC5"
+      ],
+      "flowIds": [
+        "F5"
+      ],
+      "screenIds": [
+        "S5"
+      ],
+      "stateIds": [
+        "ST5"
+      ],
+      "acceptanceSignals": [
+        "Show the chosen server model in the chat header",
+        "Return to chat or refresh the server catalog"
+      ]
+    },
+    {
+      "requirementId": "R6",
+      "scenarioIds": [
+        "SC6"
+      ],
+      "flowIds": [
+        "F6"
+      ],
+      "screenIds": [
+        "S6"
+      ],
+      "stateIds": [
+        "ST6"
+      ],
+      "acceptanceSignals": [
+        "Apply changes immediately and persist them on this device",
+        "Show feedback and let the user retry the preference"
+      ]
+    }
+  ],
+  "openQuestions": [
+    "Validate on the tablet emulator and with large system font sizes."
+  ],
+  "confidence": "medium"
+}

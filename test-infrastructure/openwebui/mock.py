@@ -1,0 +1,102 @@
+"""Small deterministic OpenAI-compatible provider for disposable UI tests."""
+
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import time
+
+
+MODEL = "fixture-model"
+MODELS = (MODEL, "fixture-notes")
+ANSWER = "This is the deterministic Android test response."
+READING_DEMO = (
+    "## A readable reply\n\n"
+    "This local fixture checks **native Markdown**, spacious reading, and code.\n\n"
+    "- First, choose a model.\n- Then, try a prompt.\n\n"
+    "```kotlin\nval verified = true\n```\n\n"
+    "| Surface | Result |\n| --- | --- |\n| Composer | Ready |\n| Sources | Available |"
+)
+SOURCES = [{"source": {"name": "Local reading fixture"}, "document": ["Synthetic reference excerpt."]}]
+
+
+class FixtureHandler(BaseHTTPRequestHandler):
+    def reply(self, body, status=200, content_type="application/json"):
+        if isinstance(body, dict):
+            body = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path.rstrip("/") == "/v1/models":
+            self.reply({"object": "list", "data": [
+                {"id": model, "object": "model", "created": 0, "owned_by": "local"} for model in MODELS
+            ]})
+        else:
+            self.reply({"error": "Unsupported fixture route"}, 404)
+
+    def do_POST(self):
+        if self.path.rstrip("/") != "/v1/chat/completions":
+            self.reply({"error": "Unsupported fixture route"}, 404)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 2 * 1024 * 1024:
+                self.reply({"error": "Invalid fixture request size"}, 400)
+                return
+            request = json.loads(self.rfile.read(length))
+            if not isinstance(request, dict):
+                raise ValueError("Expected a JSON object")
+        except ValueError:
+            self.reply({"error": "Invalid JSON request"}, 400)
+            return
+        metadata = {"id": "chatcmpl-fixture", "created": 0, "model": MODEL}
+        messages = request.get("messages", [])
+        last_user = next((message.get("content") for message in reversed(messages)
+                          if isinstance(message, dict) and message.get("role") == "user"), None)
+        reading_demo = last_user == "Show the reading demo"
+        answer = READING_DEMO if reading_demo else ANSWER
+        if request.get("stream"):
+            events = []
+            if reading_demo:
+                events.append(f"data: {json.dumps({'sources': SOURCES})}\n\n")
+            chunks = []
+            if reading_demo:
+                chunks.append(({"reasoning_content": "Check the screen hierarchy before finalizing the layout."}, None))
+            chunks.extend(({"content": answer[index:index + 36]}, None) for index in range(0, len(answer), 36))
+            chunks.append(({}, "stop"))
+            for delta, reason in chunks:
+                event = dict(metadata, object="chat.completion.chunk", choices=[
+                    {"index": 0, "delta": delta, "finish_reason": reason}
+                ])
+                events.append(f"data: {json.dumps(event)}\n\n")
+            events.append("data: [DONE]\n\n")
+            parts = [event.encode() for event in events]
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(sum(len(part) for part in parts)))
+            self.end_headers()
+            try:
+                for part in parts:
+                    self.wfile.write(part)
+                    self.wfile.flush()
+                    if reading_demo:
+                        time.sleep(.25)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+        else:
+            self.reply(dict(metadata, object="chat.completion", choices=[
+                {"index": 0, "message": {"role": "assistant", "content": answer},
+                 "finish_reason": "stop"}
+            ], usage={"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=19000)
+    options = parser.parse_args()
+    with ThreadingHTTPServer((options.host, options.port), FixtureHandler) as server:
+        server.serve_forever()

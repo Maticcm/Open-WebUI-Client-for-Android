@@ -1,0 +1,294 @@
+{
+  "schemaVersion": "0.1.0",
+  "meta": {
+    "productName": "Open WebUI Client",
+    "platform": "android",
+    "researchMode": "compare",
+    "question": "How can a self-hosted Android client make model selection, responsive writing, long replies, and history easy to use?",
+    "accessedAt": "2026-12-12"
+  },
+  "sources": [
+    {
+      "id": "RF1",
+      "name": "ChatGPT",
+      "kind": "native-mobile",
+      "source": "https://play.google.com/store/apps/details?id=com.openai.chatgpt",
+      "platform": "android",
+      "evidenceStatus": "published Android screenshots",
+      "accessedAt": "2026-12-12",
+      "limitations": "Public screenshot samples establish visible states only."
+    },
+    {
+      "id": "RF2",
+      "name": "Claude",
+      "kind": "native-mobile",
+      "source": "https://techdevnotes.com/apps/android/claude/com.anthropic.claude/screenshots",
+      "platform": "android",
+      "evidenceStatus": "published Android screenshots",
+      "accessedAt": "2026-12-12",
+      "limitations": "Public screenshot samples establish visible states only."
+    },
+    {
+      "id": "RF3",
+      "name": "Gemini",
+      "kind": "native-mobile",
+      "source": "https://play.google.com/store/apps/details?id=com.google.android.apps.bard",
+      "platform": "android",
+      "evidenceStatus": "published Android screenshots",
+      "accessedAt": "2026-12-12",
+      "limitations": "Public screenshot samples establish visible states only."
+    },
+    {
+      "id": "RF4",
+      "name": "DeepSeek",
+      "kind": "native-mobile",
+      "source": "https://techdevnotes.com/apps/android/deepseek/com.deepseek.chat/screenshots",
+      "platform": "android",
+      "evidenceStatus": "published Android screenshots",
+      "accessedAt": "2026-12-12",
+      "limitations": "Public screenshot samples establish visible states only."
+    },
+    {
+      "id": "RF5",
+      "name": "Kimi",
+      "kind": "native-mobile",
+      "source": "https://techdevnotes.com/apps/android/kimi/com.moonshot.kimichat/screenshots",
+      "platform": "android",
+      "evidenceStatus": "published Android screenshots",
+      "accessedAt": "2026-12-12",
+      "limitations": "Public screenshot samples establish visible states only."
+    },
+    {
+      "id": "RF6",
+      "name": "Lumo",
+      "kind": "native-mobile",
+      "source": "https://github.com/ProtonLumo/android-lumo/tree/main/metadata/en-US/images/phoneScreenshots",
+      "platform": "android",
+      "evidenceStatus": "published Android screenshots",
+      "accessedAt": "2026-12-12",
+      "limitations": "Public screenshot samples establish visible states only."
+    },
+    {
+      "id": "RF7",
+      "name": "Perplexity",
+      "kind": "native-mobile",
+      "source": "https://play.google.com/store/apps/details?id=ai.perplexity.app.android",
+      "platform": "android",
+      "evidenceStatus": "published Android screenshots",
+      "accessedAt": "2026-12-12",
+      "limitations": "Public screenshot samples establish visible states only."
+    }
+  ],
+  "comparisons": [
+    {
+      "id": "C1",
+      "sourceIds": [
+        "RF1"
+      ],
+      "productMechanic": "Reachable text composer",
+      "taskPattern": "Send a prompt and return to history",
+      "nativeBehavior": "Android mobile presentation. Runtime behavior remains unverified.",
+      "visualGrammar": "Input, reading hierarchy, and contextual controls",
+      "borrow": "Keep fast paths in the conversation",
+      "avoid": "Use original icon shapes and copy",
+      "targetDecision": "Keep fast paths in the conversation",
+      "confidence": "medium"
+    },
+    {
+      "id": "C2",
+      "sourceIds": [
+        "RF2"
+      ],
+      "productMechanic": "Readable answer hierarchy and model comparison",
+      "taskPattern": "Read a reply or select a model",
+      "nativeBehavior": "Android mobile presentation. Runtime behavior remains unverified.",
+      "visualGrammar": "Input, reading hierarchy, and contextual controls",
+      "borrow": "Use a bounded reading width and model identifiers",
+      "avoid": "Use the app’s current sans default and optional serif",
+      "targetDecision": "Use a bounded reading width and model identifiers",
+      "confidence": "medium"
+    },
+    {
+      "id": "C3",
+      "sourceIds": [
+        "RF3"
+      ],
+      "productMechanic": "Contextual tools and mode selection",
+      "taskPattern": "Choose a context-specific action",
+      "nativeBehavior": "Android mobile presentation. Runtime behavior remains unverified.",
+      "visualGrammar": "Input, reading hierarchy, and contextual controls",
+      "borrow": "Show labelled product controls only when available",
+      "avoid": "Keep provider-specific tasks out of the default composer",
+      "targetDecision": "Show labelled product controls only when available",
+      "confidence": "medium"
+    },
+    {
+      "id": "C4",
+      "sourceIds": [
+        "RF4"
+      ],
+      "productMechanic": "Purposeful disclosure for response phases",
+      "taskPattern": "Read an answer or inspect supporting detail",
+      "nativeBehavior": "Android mobile presentation. Runtime behavior remains unverified.",
+      "visualGrammar": "Input, reading hierarchy, and contextual controls",
+      "borrow": "Collapse optional reasoning behind a labelled row",
+      "avoid": "Keep reasoning metadata distinct from final answer text",
+      "targetDecision": "Collapse optional reasoning behind a labelled row",
+      "confidence": "medium"
+    },
+    {
+      "id": "C5",
+      "sourceIds": [
+        "RF5"
+      ],
+      "productMechanic": "Direct chat entry beside advanced modes",
+      "taskPattern": "Start a chat from the main surface",
+      "nativeBehavior": "Android mobile presentation. Runtime behavior remains unverified.",
+      "visualGrammar": "Input, reading hierarchy, and contextual controls",
+      "borrow": "Keep chat primary and advanced preferences in Settings",
+      "avoid": "Avoid product-specific modes or branding",
+      "targetDecision": "Keep chat primary and advanced preferences in Settings",
+      "confidence": "medium"
+    },
+    {
+      "id": "C6",
+      "sourceIds": [
+        "RF6"
+      ],
+      "productMechanic": "Searchable history and local row actions",
+      "taskPattern": "Find a previous conversation and manage it",
+      "nativeBehavior": "Android mobile presentation. Runtime behavior remains unverified.",
+      "visualGrammar": "Input, reading hierarchy, and contextual controls",
+      "borrow": "Keep history actions in an overflow menu and the active server at the footer",
+      "avoid": "Keep the existing original layout and palette",
+      "targetDecision": "Keep history actions in an overflow menu and the active server at the footer",
+      "confidence": "medium"
+    },
+    {
+      "id": "C7",
+      "sourceIds": [
+        "RF7"
+      ],
+      "productMechanic": "Sources near answer content",
+      "taskPattern": "Check a source without losing reading position",
+      "nativeBehavior": "Android mobile presentation. Runtime behavior remains unverified.",
+      "visualGrammar": "Input, reading hierarchy, and contextual controls",
+      "borrow": "Use a collapsible sources panel below the reply",
+      "avoid": "Open only server-provided web links after user action",
+      "targetDecision": "Use a collapsible sources panel below the reply",
+      "confidence": "medium"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "sourceIds": [
+        "RF1"
+      ],
+      "decision": "Keep fast paths in the conversation",
+      "type": "transform",
+      "targetApplication": "Open WebUI Client",
+      "rationale": "Use original icon shapes and copy",
+      "confidence": "medium"
+    },
+    {
+      "id": "D2",
+      "sourceIds": [
+        "RF2"
+      ],
+      "decision": "Use a bounded reading width and model identifiers",
+      "type": "transform",
+      "targetApplication": "Open WebUI Client",
+      "rationale": "Use the app’s current sans default and optional serif",
+      "confidence": "medium"
+    },
+    {
+      "id": "D3",
+      "sourceIds": [
+        "RF3"
+      ],
+      "decision": "Show labelled product controls only when available",
+      "type": "transform",
+      "targetApplication": "Open WebUI Client",
+      "rationale": "Keep provider-specific tasks out of the default composer",
+      "confidence": "medium"
+    },
+    {
+      "id": "D4",
+      "sourceIds": [
+        "RF4"
+      ],
+      "decision": "Collapse optional reasoning behind a labelled row",
+      "type": "transform",
+      "targetApplication": "Open WebUI Client",
+      "rationale": "Keep reasoning metadata distinct from final answer text",
+      "confidence": "medium"
+    },
+    {
+      "id": "D5",
+      "sourceIds": [
+        "RF5"
+      ],
+      "decision": "Keep chat primary and advanced preferences in Settings",
+      "type": "transform",
+      "targetApplication": "Open WebUI Client",
+      "rationale": "Avoid product-specific modes or branding",
+      "confidence": "medium"
+    },
+    {
+      "id": "D6",
+      "sourceIds": [
+        "RF6"
+      ],
+      "decision": "Keep history actions in an overflow menu and the active server at the footer",
+      "type": "transform",
+      "targetApplication": "Open WebUI Client",
+      "rationale": "Keep the existing original layout and palette",
+      "confidence": "medium"
+    },
+    {
+      "id": "D7",
+      "sourceIds": [
+        "RF7"
+      ],
+      "decision": "Use a collapsible sources panel below the reply",
+      "type": "transform",
+      "targetApplication": "Open WebUI Client",
+      "rationale": "Open only server-provided web links after user action",
+      "confidence": "medium"
+    }
+  ],
+  "coverage": {
+    "nativeMobileShare": 1,
+    "hasNativeMobile": true,
+    "hasPlatformSurface": false,
+    "gaps": [
+      "Reference apps were reviewed through public screenshots and documentation."
+    ]
+  },
+  "shortlist": {
+    "uxSourceIds": [
+      "RF1",
+      "RF2",
+      "RF3",
+      "RF4",
+      "RF5",
+      "RF6",
+      "RF7"
+    ],
+    "platformSourceIds": [],
+    "visualSourceIds": [
+      "RF1",
+      "RF2",
+      "RF3"
+    ],
+    "rejectedPatterns": [
+      "Distinctive branding and proprietary assets",
+      "Unsupported modes in the primary composer"
+    ]
+  },
+  "openQuestions": [
+    "How well does the Android width transition hold on a physical foldable?"
+  ],
+  "confidence": "medium"
+}
