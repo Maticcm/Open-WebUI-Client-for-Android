@@ -1,0 +1,220 @@
+package com.maticcm.openwebuiclient.ui
+
+import android.content.ClipData
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.maticcm.openwebuiclient.core.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+internal val LocalPromptLibrary = staticCompositionLocalOf<PromptLibrary?> { null }
+
+private fun ApiException.promptError() = when {
+    offline -> "Offline. Reconnect to load prompts."
+    status == 403 -> "You don’t have access to these prompts."
+    status == 404 -> "This resource is unavailable."
+    else -> "Couldn’t load prompts."
+}
+
+@Composable
+internal fun PromptScreen(back: () -> Unit) {
+    val library = LocalPromptLibrary.current
+    var query by rememberSaveable { mutableStateOf("") }
+    var view by rememberSaveable { mutableStateOf(PromptView.ALL) }
+    var order by rememberSaveable { mutableStateOf(PromptOrder.UPDATED) }
+    var tag by rememberSaveable { mutableStateOf("") }
+    var ascending by rememberSaveable { mutableStateOf(false) }
+    var options by remember { mutableStateOf(false) }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val focus = LocalFocusManager.current
+    val filter = PromptFilter(query.trim(), tag, view, order, ascending)
+    val color = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Column(Modifier.fillMaxSize()) {
+        ScreenBar("Workspace prompts", back)
+        if (library == null) {
+            Text("Prompt access is unavailable.", Modifier.padding(20.dp))
+            return@Column
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            InkField(query, { query = it }, "Search prompts", Modifier.weight(1f), search = true)
+            IconAction(Glyph.Sort, "Filter and sort prompts", { focus.clearFocus(); options = true })
+        }
+        if (view != PromptView.ALL || tag.isNotBlank()) {
+            Row(Modifier.padding(start = 20.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(listOf(view.label(), tag).filter(String::isNotBlank).joinToString(" · "),
+                    Modifier.weight(1f), style = type.bodySmall, color = color.onSurfaceVariant)
+                IconAction(Glyph.Close, "Clear filters", { tag = ""; view = PromptView.ALL })
+            }
+        }
+        key(library, filter) {
+            var page by remember { mutableStateOf(PromptPage()) }
+            var number by remember { mutableIntStateOf(1) }
+            var retry by remember { mutableIntStateOf(0) }
+            var loading by remember { mutableStateOf(true) }
+            var error by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(number, retry) {
+                loading = true
+                error = null
+                try {
+                    if (number == 1 && filter.query.isNotEmpty()) delay(200)
+                    page = page.append(library.page(filter, number))
+                } catch (failure: ApiException) {
+                    error = failure.promptError()
+                } finally {
+                    loading = false
+                }
+            }
+            LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 10.dp)) {
+                items(page.items, key = { it.id }) { prompt ->
+                    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open prompt") {
+                        focus.clearFocus()
+                        selected = prompt.id
+                    }.padding(horizontal = 20.dp, vertical = 11.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(prompt.name, style = type.bodyMedium, fontWeight = FontWeight.Medium,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(prompt.command, "Read only".takeUnless { prompt.writable },
+                            "Disabled".takeUnless { prompt.active }).joinToString(" · "),
+                            style = type.bodySmall, color = color.onSurfaceVariant)
+                        if (prompt.preview.isNotBlank()) Text(prompt.preview, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis, style = type.bodySmall, color = color.onSurfaceVariant)
+                    }
+                }
+                item {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
+                        when {
+                            loading -> InkProgress()
+                            error != null -> PromptError(error.orEmpty()) { retry++ }
+                            page.items.isEmpty() -> Text(if (query.isBlank() && view == PromptView.ALL &&
+                                tag.isEmpty()) "No prompts yet." else "No matching prompts.",
+                                style = type.bodyMedium, color = color.onSurfaceVariant)
+                            else -> page.nextPage?.let { next ->
+                                InkButton("Load more", { number = next }, filled = false)
+                            }
+                        }
+                    }
+                }
+            }
+            selected?.let { id ->
+                PromptDetail(library, id, page.items.find { it.id == id }?.author) { selected = null }
+            }
+        }
+        if (options) PromptOptions(library, filter, { options = false }) {
+            view = it.view
+            order = it.order
+            ascending = it.ascending
+            tag = it.tag
+            options = false
+        }
+    }
+}
+
+@Composable
+private fun PromptError(message: String, retry: () -> Unit) {
+    Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+    InkButton("Retry", retry, filled = false)
+}
+
+private fun PromptView.label() = when (this) {
+    PromptView.ALL -> "All prompts"
+    PromptView.CREATED -> "Created by me"
+    PromptView.SHARED -> "Shared with me"
+}
+
+@Composable
+private fun PromptOptions(library: PromptLibrary, filter: PromptFilter, close: () -> Unit, apply: (PromptFilter) -> Unit) {
+    var tags by remember { mutableStateOf<List<String>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var retry by remember { mutableIntStateOf(0) }
+    var search by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(retry) {
+        error = null
+        try { tags = library.tags() } catch (failure: ApiException) { error = failure.promptError() }
+    }
+    InkSheet(close) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            SheetHeading("Filter and sort", close)
+            LazyColumn {
+                items(PromptView.entries) { choice ->
+                    MenuAction(choice.label(), { apply(filter.copy(view = choice)) }, selected = filter.view == choice)
+                }
+                item { Hairline() }
+                items(PromptOrder.entries) { choice ->
+                    val title = when (choice) {
+                        PromptOrder.UPDATED -> "Last updated"
+                        PromptOrder.CREATED -> "Date created"
+                        PromptOrder.NAME -> "Name"
+                    }
+                    MenuAction(title, { apply(filter.copy(order = choice, ascending = choice == PromptOrder.NAME)) },
+                        selected = filter.order == choice)
+                }
+                item {
+                    MenuAction(if (filter.ascending) "Ascending" else "Descending",
+                        { apply(filter.copy(ascending = !filter.ascending)) }, Glyph.Sort)
+                    Hairline()
+                    if (error != null) PromptError(error.orEmpty()) { retry++ }
+                    else if (tags == null) InkProgress()
+                    else if (tags.orEmpty().isNotEmpty()) {
+                        MenuAction("All tags", { apply(filter.copy(tag = "")) }, selected = filter.tag.isEmpty())
+                        if (tags.orEmpty().size > 6) InkField(search, { search = it }, "Search tags", search = true)
+                    }
+                }
+                items(tags.orEmpty().filter { it.contains(search.trim(), true) }) { tag ->
+                    MenuAction(tag, { apply(filter.copy(tag = tag)) }, selected = tag == filter.tag)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PromptDetail(library: PromptLibrary, id: String, author: String?, close: () -> Unit) {
+    var detail by remember(id) { mutableStateOf<WorkspacePrompt?>(null) }
+    var retry by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(id, retry) {
+        error = null
+        try { detail = library.detail(id) } catch (failure: ApiException) { error = failure.promptError() }
+    }
+    InkSheet(close) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SheetHeading(detail?.summary?.name ?: "Prompt", close)
+            val item = detail
+            when {
+                error != null -> PromptError(error.orEmpty()) { retry++ }
+                item == null -> InkProgress()
+                else -> {
+                    Text((listOfNotNull(item.summary.command, item.summary.author ?: author) + item.summary.tags)
+                        .joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SelectionContainer { Text(item.content, style = MaterialTheme.typography.bodyLarge) }
+                    InkButton("Copy prompt", {
+                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Prompt", item.content))) }
+                    }, leading = Glyph.Copy, filled = false)
+                }
+            }
+        }
+    }
+}

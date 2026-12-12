@@ -69,7 +69,7 @@ data class ChatFolder(
     val isExpanded: Boolean = false,
 )
 
-enum class Destination { CHAT, SERVERS, SIGN_IN, SETTINGS, TYPOGRAPHY, FONT_LICENSES }
+enum class Destination { CHAT, PROMPTS, SERVERS, SIGN_IN, SETTINGS, TYPOGRAPHY, FONT_LICENSES }
 enum class Appearance { SYSTEM, LIGHT, DARK }
 enum class ReadingSize(val multiplier: Float) { COMPACT(.90f), STANDARD(1f), LARGE(1.15f), EXTRA_LARGE(1.30f) }
 enum class ReadingTypeface { SYSTEM, SERIF }
@@ -91,6 +91,7 @@ data class ClientState(
     val activeProfile: ServerProfile? = null,
     val accountName: String? = null,
     val sessionGeneration: Long = 0,
+    val workspacePrompts: Boolean = false,
     val unsavedVoice: UnsavedVoice? = null,
     val models: List<ChatModel> = emptyList(),
     val selectedModel: ChatModel? = null,
@@ -156,6 +157,7 @@ sealed interface ClientAction {
     data class CreateFolder(val name: String, val parentId: String? = null) : ClientAction
     data class MoveToFolder(val id: String, val folderId: String?) : ClientAction
     data class MarkUnread(val id: String) : ClientAction
+    data object OpenPrompts : ClientAction
     data object MarkAllRead : ClientAction
     data class SetConversationPinned(val id: String, val pinned: Boolean) : ClientAction
     data class SetConversationArchived(val id: String, val archived: Boolean) : ClientAction
@@ -169,7 +171,7 @@ sealed interface ClientAction {
 
 class ApiException(val status: Int?, message: String, val offline: Boolean = false) : Exception(message)
 
-data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false)
+data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false, val workspacePrompts: Boolean = false)
 
 interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
     suspend fun probe(server: ServerEndpoint): String

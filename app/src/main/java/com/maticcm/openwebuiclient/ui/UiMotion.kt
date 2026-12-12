@@ -38,7 +38,7 @@ internal data class AppPage(val destination: Destination, val call: Boolean) {
     val key = if (call) "call" else destination.name
     val depth = when (destination) {
         Destination.CHAT -> 0
-        Destination.SETTINGS, Destination.SERVERS -> 1
+        Destination.SETTINGS, Destination.PROMPTS, Destination.SERVERS -> 1
         Destination.TYPOGRAPHY, Destination.SIGN_IN -> 2
         Destination.FONT_LICENSES -> 3
     }

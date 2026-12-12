@@ -221,6 +221,7 @@ internal fun HistoryPanel(
             if (!showArchive) HistoryOptions(
                 byName, { byName = it }, state.isBusy, openArchive,
                 { onAction(ClientAction.MarkAllRead) },
+                if (state.workspacePrompts) ({ onAction(ClientAction.OpenPrompts) }) else null,
                 if (state.foldersEnabled) ({ parent = null; creating = true }) else null,
             )
         }
@@ -533,6 +534,7 @@ private fun HistoryOptions(
     busy: Boolean,
     archive: () -> Unit,
     readAll: () -> Unit,
+    prompts: (() -> Unit)?,
     create: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -540,6 +542,7 @@ private fun HistoryOptions(
         IconAction(Glyph.Sort, "History options", { open = true }, tint = MaterialTheme.colorScheme.onSurfaceVariant, iconSize = 19.dp)
         InkMenu(open, { open = false }) {
             if (create != null) MenuAction("New folder", { open = false; create() }, Glyph.Folder, enabled = !busy)
+            if (prompts != null) MenuAction("Workspace prompts", { open = false; prompts() }, Glyph.File, enabled = !busy)
             MenuAction("Mark all as read", { open = false; readAll() }, Glyph.Check, enabled = !busy)
             MenuAction("Archived chats", { open = false; archive() }, Glyph.Archive, enabled = !busy)
             Hairline()

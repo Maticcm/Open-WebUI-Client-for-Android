@@ -48,7 +48,11 @@ class MainActivity : ComponentActivity() {
             }
             com.maticcm.openwebuiclient.ui.VoiceHost(state, model) {
                 val search = remember(state.activeProfile?.id, state.accountName, state.sessionGeneration) { model.conversationSearch() }
-                CompositionLocalProvider(LocalConversationSearch provides search) {
+                val prompts = remember(state.sessionGeneration, state.workspacePrompts) { model.promptLibrary() }
+                CompositionLocalProvider(
+                    LocalConversationSearch provides search,
+                    com.maticcm.openwebuiclient.ui.LocalPromptLibrary provides prompts,
+                ) {
                     OpenWebUiApp(state, model::dispatch)
                 }
             }

@@ -223,7 +223,7 @@ internal fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Uni
                         HistoryPanel(state, { action ->
                             val leaving = action is ClientAction.OpenConversation || action is ClientAction.CloneConversation ||
                                 action is ClientAction.SelectServer ||
-                                action == ClientAction.NewChat || action == ClientAction.OpenServers ||
+                                action == ClientAction.OpenPrompts || action == ClientAction.NewChat || action == ClientAction.OpenServers ||
                                 action == ClientAction.OpenSettings
                             if (leaving) {
                                 if (persistent) dismissInput() else toggle(false)

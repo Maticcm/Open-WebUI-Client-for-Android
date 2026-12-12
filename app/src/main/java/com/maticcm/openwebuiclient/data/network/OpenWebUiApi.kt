@@ -128,10 +128,11 @@ class OpenWebUiApi : OpenWebUiGateway {
     override suspend fun getChatPermissions(server: ServerEndpoint, token: String): ChatPermissions {
         val session = request(server, listOf("api", "v1", "auths", ""), token).objectValue()
         val role = session.string("role")
-        if (role == "admin") return ChatPermissions(uploadFiles = true, importChats = true, editChats = true)
+        if (role == "admin") return ChatPermissions(uploadFiles = true, importChats = true, editChats = true, workspacePrompts = true)
         if (role != "user") return ChatPermissions()
         val chat = session.nested("permissions")?.nested("chat")
         return ChatPermissions(
+            workspacePrompts = session.canViewWorkspacePrompts(),
             uploadFiles = chat?.boolean("file_upload") == true,
             // Older sessions omit chat.import. Upstream allows it by default and checks it on each write.
             editChats = chat?.containsKey("edit") != true || chat.boolean("edit") == true,

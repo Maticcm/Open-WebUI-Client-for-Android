@@ -18,6 +18,8 @@ import com.maticcm.openwebuiclient.core.ConversationSearch
 import com.maticcm.openwebuiclient.core.Destination
 import com.maticcm.openwebuiclient.core.MaxDraftAttachments
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
+import com.maticcm.openwebuiclient.core.PromptFilter
+import com.maticcm.openwebuiclient.core.PromptLibrary
 import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.ServerProfile
@@ -69,30 +71,45 @@ internal class ClientViewModel(
         }
     }
 
+    private suspend fun <T> sessionRequest(owner: Account, block: suspend () -> T): T {
+        if (account !== owner) throw CancellationException()
+        return try {
+            block().also { if (account !== owner) throw CancellationException() }
+        } catch (error: ApiException) {
+            if (error.status == 401 && account === owner) {
+                viewModelScope.launch {
+                    while (account === owner && work?.isCompleted == false) work?.join()
+                    if (account === owner) authenticated { _, _ -> throw error }
+                }
+            }
+            throw error
+        }
+    }
+
+    fun promptLibrary(): PromptLibrary? {
+        val owner = account ?: return null
+        if (!current.workspacePrompts) return null
+        val api = gateway as? com.maticcm.openwebuiclient.data.network.OpenWebUiApi ?: return null
+        val service = com.maticcm.openwebuiclient.data.network.ServerPromptLibrary(
+            api, current.activeProfile?.endpoint ?: return null, owner.token,
+        )
+        return object : PromptLibrary {
+            override suspend fun page(filter: PromptFilter, number: Int) =
+                sessionRequest(owner) { service.page(filter, number) }
+            override suspend fun detail(id: String) = sessionRequest(owner) { service.detail(id) }
+            override suspend fun tags() = sessionRequest(owner) { service.tags() }
+        }
+    }
+
     fun conversationSearch(): ConversationSearch? {
         val owner = account ?: return null
         val endpoint = current.activeProfile?.endpoint ?: return null
         return object : ConversationSearch {
-            private suspend fun <T> request(block: suspend () -> T): T {
-                if (account !== owner) throw CancellationException()
-                return try {
-                    block().also { if (account !== owner) throw CancellationException() }
-                } catch (error: ApiException) {
-                    if (error.status == 401 && account === owner) {
-                        viewModelScope.launch {
-                            while (account === owner && work?.isCompleted == false) work?.join()
-                            if (account === owner) authenticated { _, _ -> throw error }
-                        }
-                    }
-                    throw error
-                }
-            }
-
-            override suspend fun page(query: String, number: Int) = request {
+            override suspend fun page(query: String, number: Int) = sessionRequest(owner) {
                 gateway.searchChats(endpoint, owner.token, query, number)
             }
 
-            override suspend fun snippet(query: String, id: String) = request {
+            override suspend fun snippet(query: String, id: String) = sessionRequest(owner) {
                 gateway.searchSnippet(endpoint, owner.token, id, query)
             }
         }
@@ -179,6 +196,7 @@ internal class ClientViewModel(
             ClientAction.Send -> send()
             ClientAction.Stop -> if (current.isStreaming) work?.cancel()
             ClientAction.Regenerate -> regenerate()
+            ClientAction.OpenPrompts -> if (current.workspacePrompts) show(Destination.PROMPTS)
             ClientAction.OpenServers -> show(Destination.SERVERS)
             ClientAction.OpenSettings -> show(Destination.SETTINGS)
             ClientAction.OpenTypography -> show(Destination.TYPOGRAPHY)
@@ -294,7 +312,7 @@ internal class ClientViewModel(
                 activeProfile = profile, accountName = null, sessionGeneration = generation, unsavedVoice = null, models = emptyList(),
                 selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false,
                 draft = if (switchingServers) "" else it.draft,
-                chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
+                workspacePrompts = false, chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
                 draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
                 attachmentError = null,
                 destination = Destination.SIGN_IN,
@@ -355,7 +373,7 @@ internal class ClientViewModel(
             ChatPermissions()
         }
         update { it.copy(fileUploadAllowed = permissions.uploadFiles, chatEditAllowed = permissions.editChats,
-            chatImportAllowed = permissions.importChats) }
+            workspacePrompts = permissions.workspacePrompts, chatImportAllowed = permissions.importChats) }
     }
 
     private fun refresh() = authenticated { profile, session -> loadCatalog(profile, session) }
@@ -778,7 +796,7 @@ internal class ClientViewModel(
         update {
             it.copy(accountName = null, sessionGeneration = generation, unsavedVoice = null, models = emptyList(), selectedModel = null,
                 history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, draft = "",
-                chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
+                workspacePrompts = false, chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)
         }
     }

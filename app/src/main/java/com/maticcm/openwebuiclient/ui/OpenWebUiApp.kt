@@ -58,6 +58,7 @@ fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
                                     Destination.CHAT -> if (page.call && voice != null) {
                                         CallScreen(voice, state, dispatch)
                                     } else ChatDestination(state, dispatch)
+                                    Destination.PROMPTS -> PromptScreen { dispatch(ClientAction.OpenChat) }
                                     Destination.SERVERS -> ServerScreen(state, dispatch)
                                     Destination.SIGN_IN -> SignInScreen(state, dispatch)
                                     Destination.SETTINGS -> SettingsScreen(state, dispatch)
@@ -76,7 +77,7 @@ fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
 private fun backAction(destination: Destination, signedIn: Boolean): ClientAction? = when (destination) {
     Destination.FONT_LICENSES -> ClientAction.OpenTypography
     Destination.TYPOGRAPHY -> ClientAction.OpenSettings
-    Destination.SETTINGS -> ClientAction.OpenChat
+    Destination.PROMPTS, Destination.SETTINGS -> ClientAction.OpenChat
     Destination.SIGN_IN -> ClientAction.OpenServers
     Destination.SERVERS -> ClientAction.OpenChat.takeIf { signedIn }
     Destination.CHAT -> null
