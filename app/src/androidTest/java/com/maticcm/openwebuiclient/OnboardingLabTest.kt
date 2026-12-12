@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.Appearance
 import com.maticcm.openwebuiclient.core.ServerProfile
 import com.maticcm.openwebuiclient.data.local.ClientStore
 import com.maticcm.openwebuiclient.data.network.OpenWebUiApi
@@ -69,12 +70,16 @@ class OnboardingLabTest {
         check(runBlocking { store.load().profiles.isEmpty() })
         lateinit var profile: ServerProfile
         openActivity {
+            button("System").assertIsSelected()
+            button("Dark").tap()
+            button("Dark").assertIsSelected()
+            button("Light").tap()
+            button("Light").assertIsSelected()
             button("Get started").tap()
             val address = field("Server address")
             button("Connect").assertIsNotEnabled()
             address.performTextReplacement("https://10.0.2.2:70000")
-            val connect = button("Connect")
-            if (isEnabled().matches(connect.fetchSemanticsNode())) connect.tap()
+            button("Connect").tap()
             await(hasText("port between 1 and 65535", substring = true))
             address.performTextReplacement("$server/missing-lab-prefix")
             button("Connect").assertIsNotEnabled()
@@ -84,15 +89,18 @@ class OnboardingLabTest {
             check(runBlocking { store.load().profiles.isEmpty() })
 
             address.performTextReplacement(server)
-            val consent = button("Allow HTTP")
-            if (isOff().matches(consent.fetchSemanticsNode())) consent.tap()
+            button("Allow HTTP").assertIsOff().tap()
+            button("Add a name").tap()
+            field("Name (optional)").performTextReplacement("Onboarding lab")
             button("Connect").tap()
             field("Email")
             profile = runBlocking { store.load().profiles.single() }
             check(profile.endpoint.baseUrl.trimEnd('/') == server && profile.endpoint.allowInsecure)
+            check(profile.name == "Onboarding lab" && runBlocking { store.load().appearance } == Appearance.LIGHT)
             signIn(email, password + "x")
             await(hasText("Check your email and password and try again."))
             check(runBlocking { store.loadSession(profile) == null })
+            button("Sign in").assertIsNotEnabled()
             signIn(email, password)
             expectChat()
         }
