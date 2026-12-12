@@ -114,6 +114,7 @@ internal fun InkField(
     search: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    lines: Int = 1,
 ) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
@@ -147,7 +148,8 @@ internal fun InkField(
                 value = value,
                 onValueChange = onChange,
                 modifier = Modifier.weight(1f).semantics { contentDescription = label },
-                singleLine = true,
+                singleLine = lines == 1,
+                maxLines = lines,
                 interactionSource = interaction,
                 keyboardOptions = keyboardOptions,
                 visualTransformation = visualTransformation,

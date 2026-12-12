@@ -50,6 +50,7 @@ data class Conversation(
     val archived: Boolean = false,
     val folderId: String? = null,
     val updatedAt: Long? = null,
+    val supportsBranchEdits: Boolean = false,
 )
 data class ConversationSummary(
     val id: String,
@@ -97,6 +98,7 @@ data class ClientState(
     val conversation: Conversation? = null,
     val staleConversation: Boolean = false,
     val draft: String = "",
+    val chatEditAllowed: Boolean = false,
     val chatImportAllowed: Boolean = false,
     val fileUploadAllowed: Boolean = false,
     val draftAttachments: List<ChatAttachment> = emptyList(),
@@ -138,6 +140,7 @@ sealed interface ClientAction {
     data class SelectModel(val id: String) : ClientAction
     data class SetDefaultModel(val id: String?) : ClientAction
     data class OpenConversation(val id: String) : ClientAction
+    data class EditTurn(val id: String, val messageId: String, val text: String) : ClientAction
     data class SelectBranch(val id: String, val fromMessageId: String, val toMessageId: String) : ClientAction
     data class CloneConversation(val id: String) : ClientAction
     data class ForkConversation(val id: String, val messageId: String) : ClientAction
@@ -157,7 +160,7 @@ sealed interface ClientAction {
 
 class ApiException(val status: Int?, message: String, val offline: Boolean = false) : Exception(message)
 
-data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false)
+data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false)
 
 interface OpenWebUiGateway {
     suspend fun probe(server: ServerEndpoint): String
@@ -179,6 +182,9 @@ interface OpenWebUiGateway {
     suspend fun setConversationPinned(server: ServerEndpoint, token: String, id: String, pinned: Boolean): ConversationSummary
     suspend fun setConversationArchived(server: ServerEndpoint, token: String, id: String, archived: Boolean): ConversationSummary
     suspend fun loadConversation(server: ServerEndpoint, token: String, id: String): Conversation
+    suspend fun saveEditedTurn(
+        server: ServerEndpoint, token: String, source: Conversation, messageId: String, replacement: ChatMessage,
+    ): Conversation
     suspend fun selectBranch(
         server: ServerEndpoint, token: String, id: String, fromMessageId: String, toMessageId: String,
     ): Conversation

@@ -6,6 +6,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -162,18 +166,26 @@ internal fun Markdown(
                         )
                     }
                     is Block.Item -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val marker = when (block.checked) {
-                            true -> "☑"
-                            false -> "☐"
-                            null -> block.marker
-                        }
                         val checked = block.checked
-                        val description = if (checked == true) "Completed task" else "Open task"
-                        Text(marker, color = colors.primary, style = typography.bodyLarge.forReading(reading),
-                            modifier = if (checked == null) Modifier else Modifier.clearAndSetSemantics {
-                                contentDescription = description
-                            })
-
+                        val style = typography.bodyLarge.forReading(reading)
+                        if (checked == null) {
+                            Text(block.marker, color = colors.primary, style = style)
+                        } else {
+                            val size = with(LocalDensity.current) { style.fontSize.toDp() * .88f }
+                            val inset = with(LocalDensity.current) { (style.lineHeight.toDp() - size) / 2 }
+                            val outline = RoundedCornerShape(size * .24f)
+                            Box(
+                                Modifier.padding(top = inset.coerceAtLeast(0.dp)).size(size)
+                                    .then(if (checked) Modifier.background(colors.onSurface, outline)
+                                        else Modifier.border(1.dp, colors.onSurfaceVariant, outline))
+                                    .clearAndSetSemantics {
+                                        contentDescription = if (checked) "Completed task" else "Open task"
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (checked) AppIcon(Glyph.Check, color = colors.surface, size = size * .9f)
+                            }
+                        }
                         Text(inlineMarkdown(block.body, colors.primary, colors.surfaceContainerHigh, codeFont),
                             style = typography.bodyLarge.forReading(reading))
                     }

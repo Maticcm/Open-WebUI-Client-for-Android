@@ -122,12 +122,13 @@ class OpenWebUiApi : OpenWebUiGateway {
     override suspend fun getChatPermissions(server: ServerEndpoint, token: String): ChatPermissions {
         val session = request(server, listOf("api", "v1", "auths", ""), token).objectValue()
         val role = session.string("role")
-        if (role == "admin") return ChatPermissions(uploadFiles = true, importChats = true)
+        if (role == "admin") return ChatPermissions(uploadFiles = true, importChats = true, editChats = true)
         if (role != "user") return ChatPermissions()
         val chat = session.nested("permissions")?.nested("chat")
         return ChatPermissions(
             uploadFiles = chat?.boolean("file_upload") == true,
             // Older sessions omit chat.import. Upstream allows it by default and checks it on each write.
+            editChats = chat?.containsKey("edit") != true || chat.boolean("edit") == true,
             importChats = chat?.containsKey("import") != true || chat.boolean("import") == true,
         )
     }
@@ -288,6 +289,24 @@ class OpenWebUiApi : OpenWebUiGateway {
 
     override suspend fun loadConversation(server: ServerEndpoint, token: String, id: String): Conversation =
         readConversation(server, token, id).toConversation()
+
+    override suspend fun saveEditedTurn(
+        server: ServerEndpoint, token: String, source: Conversation, messageId: String, replacement: ChatMessage,
+    ): Conversation = withChatAccess(server, token) {
+        val existing = readConversation(server, token, source.id)
+        val current = existing.toConversation()
+        val index = current.messages.indexOfFirst { it.id == messageId }
+        if (!current.supportsBranchEdits || index < 0 || current.messages != source.messages ||
+            current.messages[index].role != replacement.role || replacement.text.isBlank()) throw branchConflict()
+        val revised = current.copy(messages = current.messages.take(index) + replacement, modelId = replacement.modelId)
+        // Keep the existing chat settings, model list and title. Only append a single new history node.
+        val history = revised.toChatPayload(existing).nested("chat")?.nested("history") ?: throw branchConflict()
+        if (history.nested("messages")?.keys != setOf(replacement.id)) throw branchConflict()
+        val payload = buildJsonObject { put("chat", buildJsonObject { put("history", history) }) }
+        val saved = request(server, CHAT_PATH + source.id, token, body = payload).objectValue().toConversation()
+        if (saved.id != source.id || saved.messages.lastOrNull()?.id != replacement.id) throw branchConflict()
+        saved
+    }
 
     override suspend fun selectBranch(
         server: ServerEndpoint, token: String, id: String, fromMessageId: String, toMessageId: String,

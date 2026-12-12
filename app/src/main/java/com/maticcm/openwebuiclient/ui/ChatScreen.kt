@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -112,6 +113,23 @@ internal fun ChatScreen(
     val haptics = LocalHapticFeedback.current
     val voice = LocalVoice.current
     val scrollStates = rememberSaveableStateHolder()
+    val chat = state.conversation
+    var revisionId by rememberSaveable(chat?.id) { mutableStateOf<String?>(null) }
+    val canEdit = state.chatEditAllowed && chat?.supportsBranchEdits == true && !state.staleConversation &&
+        voice?.recording != true && voice?.transcribing != true && state.selectedModel != null
+    if (chat != null && revisionId != null) {
+        val original = chat.messages.find { it.id == revisionId }
+        if (original == null) {
+            LaunchedEffect(revisionId) { revisionId = null }
+        } else {
+            TurnEditor(original, state.isBusy, canEdit, state.notice,
+                onClose = { revisionId = null },
+                onSave = { text ->
+                    voice?.stopPlayback()
+                    onAction(ClientAction.EditTurn(chat.id, original.id, text))
+                })
+        }
+    }
     val messages = state.conversation?.messages.orEmpty()
     val welcome = messages.isEmpty() && state.selectedModel != null && !state.isBusy
     var editorFocused by remember { mutableStateOf(false) }
@@ -178,6 +196,7 @@ internal fun ChatScreen(
                     ConversationContent(
                         state.conversation?.id, messages, state.isStreaming,
                         reading = state.reading, busy = state.isBusy,
+                        onEdit = if (canEdit) ({ revisionId = it }) else null,
                         onSelectBranch = if (state.staleConversation || state.isBusy ||
                             voice?.recording == true || voice?.transcribing == true) null else { from, to ->
                             state.conversation?.let { chat ->
@@ -345,6 +364,7 @@ private fun ConversationContent(
     reading: ReadingPreferences,
     busy: Boolean,
     onRegenerate: (() -> Unit)?,
+    onEdit: ((String) -> Unit)?,
     onFork: ((String) -> Unit)?,
     onSelectBranch: ((String, String) -> Unit)?,
 ) {
@@ -388,9 +408,11 @@ private fun ConversationContent(
                     isTraversalGroup = true
                     traversalIndex = (messages.lastIndex - index).toFloat()
                 }) {
+                    val edit = onEdit?.takeIf { message.attachments.isEmpty() && message.text.length <= 12_000 }
+                        ?.let { start -> { start(message.id) } }
                     when (message.role) {
                         Role.USER -> Column {
-                            UserReply(message.text, reading, message.attachments, showActions = true, busy = busy,
+                            UserReply(message.text, reading, message.attachments, showActions = true, busy = busy, onEdit = edit,
                                 onFork = onFork?.let { fork -> { fork(message.id) } })
                             BranchSelector(message, onSelectBranch, Modifier.align(Alignment.End))
                             if (index == 0 && onRegenerate != null) {
@@ -399,7 +421,7 @@ private fun ConversationContent(
                             }
                         }
                         Role.ASSISTANT -> AssistantReply(
-                            message, streaming && index == 0, reading, busy,
+                            message, streaming && index == 0, reading, busy, edit,
                             onRegenerate.takeIf { index == 0 },
                             onFork?.let { fork -> { fork(message.id) } }, onSelectBranch,
                         )
@@ -424,6 +446,7 @@ internal fun UserReply(
     files: List<ChatAttachment> = emptyList(),
     showActions: Boolean = false,
     busy: Boolean = false,
+    onEdit: (() -> Unit)? = null,
     onFork: (() -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -439,6 +462,7 @@ internal fun UserReply(
                         open = false
                         scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Message", text))) }
                     }, Glyph.Copy)
+                    if (onEdit != null) MenuAction("Edit message", { open = false; onEdit() }, Glyph.Write, enabled = !busy)
                     if (onFork != null) MenuAction("Fork from here", { open = false; onFork() }, Glyph.Fork, enabled = !busy)
                 }
             }
@@ -462,6 +486,31 @@ internal fun UserReply(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TurnEditor(
+    original: ChatMessage, busy: Boolean, canEdit: Boolean, notice: String?,
+    onClose: () -> Unit, onSave: (String) -> Unit,
+) {
+    var text by rememberSaveable(original.id) { mutableStateOf(original.text) }
+    var attempted by rememberSaveable(original.id) { mutableStateOf(false) }
+    val prompt = original.role == Role.USER
+    InkDialog(
+        title = if (prompt) "Edit message" else "Edit response",
+        onClose = onClose,
+        confirmLabel = if (busy) "Saving…" else if (prompt) "Send" else "Save copy",
+        onConfirm = { attempted = true; onSave(text) },
+        enabled = canEdit && !busy && text.isNotBlank() && text != original.text,
+    ) {
+        InkField(text, { if (!busy && it.length <= 12_000) text = it },
+            if (prompt) "Message" else "Response", Modifier.fillMaxWidth(), lines = 7)
+        val problem = notice.takeIf { attempted && !busy }
+        Text(problem ?: if (prompt) "Send as a new branch. You can return to the original message."
+            else "The original response will stay available.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -501,6 +550,7 @@ private fun AssistantReply(
     streaming: Boolean,
     reading: ReadingPreferences,
     busy: Boolean,
+    onEdit: (() -> Unit)?,
     onRegenerate: (() -> Unit)?,
     onFork: (() -> Unit)?,
     onSelectBranch: ((String, String) -> Unit)?,
@@ -560,6 +610,10 @@ private fun AssistantReply(
                                 },
                             )
                         }
+                        if (onEdit != null) MenuAction("Edit response", {
+                            menuOpen = false
+                            onEdit()
+                        }, Glyph.Write, enabled = !busy)
                         if (onFork != null) MenuAction("Fork from here", {
                             menuOpen = false
                             onFork()

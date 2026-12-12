@@ -104,6 +104,7 @@ internal fun JsonObject.toConversation(): Conversation {
     }
     return Conversation(
         id = summary.id,
+        supportsBranchEdits = choices != null && boolean("write_access") == true,
         title = string("title") ?: chat.string("title").orEmpty(),
         messages = messages,
         modelId = (chat["models"] as? JsonArray)?.firstNotNullOfOrNull { it.stringValue() },

@@ -6,6 +6,24 @@ import kotlin.test.assertNull
 
 class ConversationBranchTest {
     @Test
+    fun revisionCreatesANewSiblingWithoutCopyingGeneratedMetadata() {
+        val user = ChatMessage("q", Role.USER, "Question")
+        val response = ChatMessage("a", Role.ASSISTANT, "Answer", reasoning = "Original reasoning",
+            citations = listOf(Citation("Source")), modelId = "source")
+        val chat = Conversation("saved", "Topic", listOf(user, response), supportsBranchEdits = true)
+        assertEquals(ChatMessage("new", Role.ASSISTANT, "Edited", modelId = "source"),
+            chat.reviseTurn("a", "Edited", "new", "other"))
+        assertEquals(ChatMessage("new", Role.USER, "Ask", modelId = "other"),
+            chat.reviseTurn("q", "Ask", "new", "other"))
+        assertNull(chat.reviseTurn("q", "Question", "new", "model"))
+        assertNull(chat.reviseTurn("a", "  ", "new", "model"))
+        assertNull(chat.reviseTurn("a", "Edit", "q", "model"))
+        assertNull(chat.reviseTurn("q", "Edit", "new", null))
+        assertNull(chat.copy(supportsBranchEdits = false).reviseTurn("a", "Edit", "new", "model"))
+        assertEquals(listOf(user, response), chat.messages)
+    }
+
+    @Test
     fun regenerationUsesExistingPromptWithoutRepeatingIt() {
         val messages = listOf(
             ChatMessage("initial", Role.USER, "First"),

@@ -103,10 +103,10 @@ class OpenWebUiApiTest {
         backend.enqueue(json("""{"role":"admin","permissions":{"chat":{"import":false}}}"""))
         backend.enqueue(json("""{"role":"pending"}"""))
         backend.enqueue(json("""{"role":"user","permissions":{"chat":{"import":"true"}}}"""))
-        assertEquals(ChatPermissions(true, true), api.getChatPermissions(lab(), "test-session"))
-        assertEquals(ChatPermissions(false, true), api.getChatPermissions(lab(), "test-session"))
+        assertEquals(ChatPermissions(true, true, true), api.getChatPermissions(lab(), "test-session"))
+        assertEquals(ChatPermissions(false, true, true), api.getChatPermissions(lab(), "test-session"))
         assertFalse(api.getChatPermissions(lab(), "test-session").importChats)
-        assertEquals(ChatPermissions(true, true), api.getChatPermissions(lab(), "test-session"))
+        assertEquals(ChatPermissions(true, true, true), api.getChatPermissions(lab(), "test-session"))
         assertEquals(ChatPermissions(), api.getChatPermissions(lab(), "test-session"))
         assertFalse(api.getChatPermissions(lab(), "test-session").importChats)
         assertEquals("/webui/api/v1/auths/", backend.takeRequest().path)
@@ -293,6 +293,40 @@ class OpenWebUiApiTest {
             "x":{"id":"x","parentId":null,"childrenIds":[],"role":"user","content":"Alternative root"}
          }}}}
     """.trimIndent()
+
+    @Test
+    fun revisionPostsOnlyOneSiblingAndNeverReplaysTheOriginal() = runBlocking {
+        backend.enqueue(json(branchFixture()))
+        backend.enqueue(json(branchFixture()))
+        backend.enqueue(json(branchFixture("fresh").replace(
+            """"messages":{""", """"messages":{"fresh":{"id":"fresh","role":"assistant","parentId":"q","content":"Revision"},"""
+        )))
+        val source = api.loadConversation(lab(), "session", "chat")
+        val saved = api.saveEditedTurn(lab(), "session", source, "a", ChatMessage("fresh", Role.ASSISTANT, "Revision"))
+        assertEquals("Revision", saved.messages.last().text)
+        repeat(2) { assertEquals("GET", backend.takeRequest().method) }
+        val update = Json.parseToJsonElement(backend.takeRequest().body.readUtf8()).objectValue().nested("chat")!!
+        assertEquals(setOf("history"), update.keys)
+        val nodes = update.nested("history")!!.nested("messages")!!
+        assertEquals(setOf("fresh"), nodes.keys)
+        assertEquals("q", nodes.nested("fresh")!!.string("parentId"))
+    }
+
+    @Test
+    fun editDenialAndStaleHistoryPreventRevision() {
+        backend.enqueue(json("""{"role":"user","permissions":{"chat":{"edit":false}}}"""))
+        backend.enqueue(json(branchFixture()))
+        backend.enqueue(json(branchFixture("e")))
+        runBlocking {
+            assertFalse(api.getChatPermissions(lab(), "session").editChats)
+            val source = api.loadConversation(lab(), "session", "chat")
+            val error = runCatching {
+                api.saveEditedTurn(lab(), "session", source, "a", ChatMessage("new", Role.ASSISTANT, "Revision"))
+            }.exceptionOrNull()
+            assertEquals(409, (error as ApiException).status)
+            assertEquals(3, backend.requestCount)
+        }
+    }
 
     @Test
     fun siblingNavigationUsesDeclaredOrderAndPersistsOnlyTheLastDescendant() = runBlocking {

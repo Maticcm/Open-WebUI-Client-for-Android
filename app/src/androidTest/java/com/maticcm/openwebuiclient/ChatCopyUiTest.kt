@@ -27,6 +27,26 @@ class ChatCopyUiTest {
         chatImportAllowed = true,
     )
 
+    @Test fun responseRevisionRejectsBlankOrUnchangedTextAndPreservesDraft() {
+        val actions = mutableListOf<ClientAction>()
+        val current = state.copy(
+            conversation = chat.copy(supportsBranchEdits = true), draft = "Unsent",
+            chatEditAllowed = true, selectedModel = ChatModel("fixture", "Fixture"),
+        )
+        compose.setContent { OpenWebUiApp(current) { actions += it } }
+        compose.onNodeWithContentDescription("Response actions").performClick()
+        compose.onNodeWithText("Edit response").performClick()
+        compose.onNodeWithText("Save copy").assertIsNotEnabled()
+        val field = compose.onNodeWithContentDescription("Response")
+        field.performTextReplacement("  ")
+        compose.onNodeWithText("Save copy").assertIsNotEnabled()
+        field.performTextReplacement("Extra water.")
+        compose.onNodeWithText("Save copy").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(ClientAction.EditTurn("source", "answer", "Extra water.")), actions)
+        }
+    }
+
     @Test fun onlyAvailableSiblingsCanBeSelectedAndBusyStatePreventsRepeats() {
         val message = chat.messages.last().copy(alternatives = listOf("answer", "other"))
         var current by mutableStateOf(state.copy(conversation = chat.copy(messages = listOf(message))))

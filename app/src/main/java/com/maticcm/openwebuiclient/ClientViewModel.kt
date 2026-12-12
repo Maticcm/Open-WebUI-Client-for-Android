@@ -22,6 +22,7 @@ import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.ServerProfile
 import com.maticcm.openwebuiclient.core.isRasterAttachmentType
 import com.maticcm.openwebuiclient.core.replyBranch
+import com.maticcm.openwebuiclient.core.reviseTurn
 import com.maticcm.openwebuiclient.data.local.ClientStore
 import com.maticcm.openwebuiclient.data.local.ServerAddress
 import java.net.ConnectException
@@ -134,6 +135,7 @@ internal class ClientViewModel(
             }
             is ClientAction.SetDefaultModel -> setDefaultModel(action.id)
             is ClientAction.OpenConversation -> open(action.id)
+            is ClientAction.EditTurn -> editTurn(action)
             is ClientAction.SelectBranch -> selectBranch(action)
             is ClientAction.CloneConversation -> copyChat(action.id)
             is ClientAction.ForkConversation -> copyChat(action.id, action.messageId)
@@ -205,7 +207,7 @@ internal class ClientViewModel(
                 activeProfile = profile, accountName = null, models = emptyList(),
                 selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false,
                 draft = if (switchingServers) "" else it.draft,
-                chatImportAllowed = false, fileUploadAllowed = false,
+                chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
                 draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
                 attachmentError = null,
                 destination = Destination.SIGN_IN,
@@ -263,7 +265,8 @@ internal class ClientViewModel(
             if (failure.status == 401) throw failure
             ChatPermissions()
         }
-        update { it.copy(fileUploadAllowed = permissions.uploadFiles, chatImportAllowed = permissions.importChats) }
+        update { it.copy(fileUploadAllowed = permissions.uploadFiles, chatEditAllowed = permissions.editChats,
+            chatImportAllowed = permissions.importChats) }
     }
 
     private fun refresh() = authenticated { profile, session -> loadCatalog(profile, session) }
@@ -356,6 +359,26 @@ internal class ClientViewModel(
                     draftAttachments = editor.files,
                     attachmentError = null,
                 )
+            }
+        }
+    }
+
+    private fun editTurn(action: ClientAction.EditTurn) {
+        val state = current
+        val source = state.conversation ?: return
+        if (!state.chatEditAllowed || state.staleConversation || state.isBusy || source.id != action.id) return
+        val revision = source.reviseTurn(action.messageId, action.text, identifier(), state.selectedModel?.id) ?: return
+        authenticated { profile, session ->
+            val saved = try {
+                gateway.saveEditedTurn(profile.endpoint, session.token, source, action.messageId, revision)
+            } catch (failure: ApiException) {
+                reloadChatId = source.id
+                cache.remove(source.id)
+                throw failure
+            }
+            remember(saved)
+            if (revision.role == Role.USER) {
+                generate(profile, session, saved.copy(modelId = revision.modelId), saved)
             }
         }
     }
@@ -640,7 +663,7 @@ internal class ClientViewModel(
         update {
             it.copy(accountName = null, models = emptyList(), selectedModel = null,
                 history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, draft = "",
-                chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
+                chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)
         }
     }
