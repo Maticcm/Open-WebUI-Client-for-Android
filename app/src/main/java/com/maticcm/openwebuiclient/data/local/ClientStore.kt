@@ -1,0 +1,206 @@
+package com.maticcm.openwebuiclient.data.local
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.datastore.core.DataMigration
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.maticcm.openwebuiclient.core.Account
+import com.maticcm.openwebuiclient.core.Appearance
+import com.maticcm.openwebuiclient.core.ReadingPreferences
+import com.maticcm.openwebuiclient.core.ServerProfile
+import java.io.File
+import java.io.IOException
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import java.security.ProviderException
+import java.util.UUID
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
+
+data class StoredProfiles(
+    val profiles: List<ServerProfile>,
+    val activeId: String?,
+    val appearance: Appearance,
+    val reading: ReadingPreferences,
+)
+
+class ClientStore(context: Context) {
+    private val store = ClientPreferences.get(context.applicationContext)
+
+    suspend fun load(): StoredProfiles {
+        val snapshot = store.data.first()
+        val profiles = snapshot.profiles()
+        return StoredProfiles(
+            profiles = profiles,
+            activeId = snapshot[ACTIVE]?.takeIf { id -> profiles.any { it.id == id } },
+            appearance = Appearance.entries.firstOrNull { it.name == snapshot[APPEARANCE] } ?: Appearance.SYSTEM,
+            reading = snapshot[READING]?.let { json.decodeFromString<ReadingPreferences>(it) } ?: ReadingPreferences(),
+        )
+    }
+
+    suspend fun saveProfiles(profiles: List<ServerProfile>, activeId: String?) {
+        val profilesById = profiles.associateBy(ServerProfile::id)
+        require(profilesById.size == profiles.size && profiles.none { it.id.isBlank() })
+        require(activeId == null || activeId in profilesById)
+        profiles.forEach { profile ->
+            val parsed = ServerAddress.parse(profile.endpoint.baseUrl, allowHttp = true)
+            require(parsed.baseUrl == profile.endpoint.baseUrl && (!profile.endpoint.allowInsecure || parsed.allowInsecure))
+        }
+
+        store.edit { preferences ->
+            preferences.profiles().forEach { old ->
+                if (profilesById[old.id]?.endpoint != old.endpoint) preferences.remove(sessionKey(old.id))
+            }
+            preferences[PROFILES] = json.encodeToString(profileList, profiles)
+            if (activeId == null) preferences.remove(ACTIVE) else preferences[ACTIVE] = activeId
+        }
+    }
+
+    suspend fun saveAppearance(appearance: Appearance) {
+        store.edit { it[APPEARANCE] = appearance.name }
+    }
+
+    suspend fun saveReading(reading: ReadingPreferences) {
+        store.edit { it[READING] = json.encodeToString(reading) }
+    }
+
+    suspend fun loadSession(profile: ServerProfile): Account? {
+        if (!profile.canUseSession()) return null
+        val snapshot = store.data.first()
+        if (!snapshot.containsProfile(profile)) return null
+        val encoded = snapshot[sessionKey(profile.id)] ?: return null
+        return withContext(Dispatchers.IO) {
+            try {
+                val key = SessionKeys.get(create = false) ?: return@withContext null
+                SessionCipher.decrypt(Base64.decode(encoded, Base64.NO_WRAP), profile, key)
+            } catch (_: GeneralSecurityException) {
+                null
+            } catch (_: ProviderException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            } catch (_: IOException) {
+                null
+            }
+        }
+    }
+
+    suspend fun saveSession(profile: ServerProfile, account: Account?) {
+        val encrypted = if (account == null) null else withContext(Dispatchers.IO) {
+            require(profile.canUseSession() && account.token.isNotBlank())
+            val key = checkNotNull(SessionKeys.get(create = true))
+            Base64.encodeToString(SessionCipher.encrypt(account, profile, key), Base64.NO_WRAP)
+        }
+        store.edit { preferences ->
+            if (!preferences.containsProfile(profile)) {
+                check(account == null) { "This server profile changed while saving your sign-in." }
+                return@edit
+            }
+            val key = sessionKey(profile.id)
+            if (encrypted == null) preferences.remove(key) else preferences[key] = encrypted
+        }
+    }
+}
+
+private val PROFILES = stringPreferencesKey("profiles")
+private val ACTIVE = stringPreferencesKey("active_profile")
+private val APPEARANCE = stringPreferencesKey("appearance")
+private val READING = stringPreferencesKey("reading")
+private val LEGACY_MIGRATED = booleanPreferencesKey("legacy_profile_migrated")
+private val json = Json { ignoreUnknownKeys = true }
+private val profileList = ListSerializer(ServerProfile.serializer())
+
+private fun sessionKey(id: String) = stringPreferencesKey("session:$id")
+
+private fun Preferences.profiles(): List<ServerProfile> =
+    this[PROFILES]?.let { json.decodeFromString(profileList, it) }.orEmpty()
+
+private fun Preferences.containsProfile(profile: ServerProfile): Boolean =
+    profiles().any { it.id == profile.id && it.endpoint == profile.endpoint }
+
+private fun ServerProfile.canUseSession(): Boolean =
+    endpoint.baseUrl.startsWith("https://") || endpoint.allowInsecure
+
+private object ClientPreferences {
+    @Volatile
+    private var instance: DataStore<Preferences>? = null
+
+    fun get(appContext: Context): DataStore<Preferences> = instance ?: synchronized(this) {
+        instance ?: PreferenceDataStoreFactory.create(
+            migrations = listOf(LegacyProfileMigration(appContext)),
+            // Network destinations and account ciphertext are local to this device.
+            produceFile = { File(appContext.noBackupFilesDir, "openwebui.preferences_pb") },
+        ).also { instance = it }
+    }
+}
+
+private class LegacyProfileMigration(private val context: Context) : DataMigration<Preferences> {
+    override suspend fun shouldMigrate(currentData: Preferences): Boolean =
+        currentData[LEGACY_MIGRATED] != true
+
+    override suspend fun migrate(currentData: Preferences): Preferences {
+        val result = currentData.toMutablePreferences()
+        if (result.profiles().isEmpty()) {
+            val legacy = context.getSharedPreferences("AppPrefs", Context.MODE_PRIVATE).all["SAVED_URL"] as? String
+            legacyProfile(legacy)?.let { profile ->
+                result[PROFILES] = json.encodeToString(profileList, listOf(profile))
+                result[ACTIVE] = profile.id
+            }
+        }
+        result[LEGACY_MIGRATED] = true
+        return result
+    }
+
+    override suspend fun cleanUp() = Unit
+}
+
+internal fun legacyProfile(address: String?): ServerProfile? {
+    if (address == null) return null
+    val endpoint = try {
+        ServerAddress.parse(address, allowHttp = true).copy(allowInsecure = false)
+    } catch (_: IllegalArgumentException) {
+        return null
+    }
+    return ServerProfile(
+        id = UUID.randomUUID().toString(),
+        name = endpoint.baseUrl.toHttpUrl().host,
+        endpoint = endpoint,
+    )
+}
+
+private object SessionKeys {
+    private const val STORE = "AndroidKeyStore"
+    private const val ALIAS = "openwebui.session.v1"
+
+    @Synchronized
+    fun get(create: Boolean): SecretKey? {
+        val store = KeyStore.getInstance(STORE).apply { load(null) }
+        val existing = store.getKey(ALIAS, null) as? SecretKey
+        if (existing != null || !create) return existing
+        val parameters = KeyGenParameterSpec.Builder(
+            ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        )
+            .setKeySize(256)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build()
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE).apply {
+            init(parameters)
+        }.generateKey()
+    }
+}

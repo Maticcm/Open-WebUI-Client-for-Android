@@ -1,0 +1,192 @@
+package com.maticcm.openwebuiclient.data.network
+
+import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.Conversation
+import com.maticcm.openwebuiclient.core.Role
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import okhttp3.Response
+import okio.BufferedSource
+
+private const val MAX_JSON_BYTES = 16L * 1024 * 1024
+private const val MAX_EVENT_CHARS = 2 * 1024 * 1024
+
+internal val Role.wireName: String
+    get() = when (this) {
+        Role.USER -> "user"
+        Role.ASSISTANT -> "assistant"
+    }
+
+internal fun invalidResponse() = ApiException(null, "The server returned an unexpected response.")
+
+internal fun JsonElement.objectValue(): JsonObject = this as? JsonObject ?: throw invalidResponse()
+internal fun JsonObject.string(key: String): String? = get(key).stringValue()
+internal fun JsonObject.requiredString(key: String): String = string(key)?.takeIf(String::isNotBlank)
+    ?: throw invalidResponse()
+internal fun JsonObject.array(key: String): JsonArray = get(key) as? JsonArray ?: throw invalidResponse()
+private fun JsonElement?.stringValue(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+private fun JsonObject.nested(key: String): JsonObject? = get(key) as? JsonObject
+
+internal fun Response.readJson(): JsonElement {
+    val source = body?.source() ?: throw invalidResponse()
+    if (source.request(MAX_JSON_BYTES + 1)) {
+        throw ApiException(null, "The server response exceeded the size supported by this client.")
+    }
+    return Json.parseToJsonElement(source.readUtf8())
+}
+
+internal fun JsonObject.toConversation(): Conversation {
+    val id = requiredString("id")
+    val chat = nested("chat") ?: throw invalidResponse()
+    val history = chat.nested("history")
+    val messageIndex = history?.nested("messages")
+    val branch = if (messageIndex != null) {
+        messageIndex.branchEndingAt(history.string("currentId"))
+    } else {
+        (chat["messages"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+    }
+    val messages = branch.mapNotNull { raw ->
+        val role = when (raw.string("role")) {
+            "user" -> Role.USER
+            "assistant" -> Role.ASSISTANT
+            else -> return@mapNotNull null
+        }
+        val messageId = raw.string("id")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+        val text = raw.string("content") ?: (raw["content"] as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonObject)?.string("text") }.joinToString("\n")
+        ChatMessage(id = messageId, role = role, text = text)
+    }
+    return Conversation(
+        id = id,
+        title = string("title") ?: chat.string("title").orEmpty(),
+        messages = messages,
+        modelId = (chat["models"] as? JsonArray)?.firstNotNullOfOrNull { it.stringValue() },
+    )
+}
+
+private fun JsonObject.branchEndingAt(lastId: String?): List<JsonObject> {
+    if (lastId == null) return emptyList()
+    val visited = mutableSetOf<String>()
+    val branch = mutableListOf<JsonObject>()
+    var cursor: String? = lastId
+    while (cursor != null) {
+        val id = cursor
+        if (!visited.add(id)) throw invalidResponse()
+        val message = nested(id) ?: break
+        branch.add(message)
+        cursor = message.string("parentId")
+    }
+    return branch.asReversed()
+}
+
+internal fun Conversation.toChatPayload(existing: JsonObject?, timestampMillis: Long = System.currentTimeMillis()): JsonObject {
+    val existingChat = existing?.nested("chat")
+    val existingHistory = existingChat?.nested("history")
+    val existingMessages = existingHistory?.nested("messages")
+    val storedIds = existingMessages?.keys ?: (existingChat?.get("messages") as? JsonArray).orEmpty()
+        .mapNotNull { (it as? JsonObject)?.string("id") }.toSet()
+    val seen = mutableSetOf<String>()
+    val newMessages = buildJsonObject {
+        for ((index, message) in messages.withIndex()) {
+            if (message.id.isBlank() || !seen.add(message.id)) {
+                throw ApiException(null, "The conversation contains an invalid message identifier.")
+            }
+            if (message.id in storedIds) continue
+            put(message.id, buildJsonObject {
+                put("id", message.id)
+                put("role", message.role.wireName)
+                put("content", message.text)
+                put("parentId", messages.getOrNull(index - 1)?.let { JsonPrimitive(it.id) } ?: JsonNull)
+                put("childrenIds", JsonArray(listOfNotNull(messages.getOrNull(index + 1)?.let { JsonPrimitive(it.id) })))
+                put("timestamp", timestampMillis / 1000)
+                if (message.role == Role.ASSISTANT) {
+                    put("done", true)
+                    modelId?.let { put("model", it) }
+                } else {
+                    modelId?.let { put("models", JsonArray(listOf(JsonPrimitive(it)))) }
+                }
+            })
+        }
+    }
+
+    return buildJsonObject {
+        put("chat", buildJsonObject {
+            if (existing == null || existing.string("title") != title) put("title", title)
+            if (existing == null) put("timestamp", timestampMillis)
+            if (modelId != null && (existingChat?.get("models") as? JsonArray)?.firstOrNull().stringValue() != modelId) {
+                put("models", JsonArray(listOf(JsonPrimitive(modelId))))
+            }
+            if (existing == null || newMessages.isNotEmpty()) {
+                put("history", buildJsonObject {
+                    put("currentId", messages.lastOrNull()?.let { JsonPrimitive(it.id) } ?: JsonNull)
+                    // The server merges submitted nodes and reconstructs children from parentId.
+                    put("messages", newMessages)
+                })
+            }
+        })
+    }
+}
+
+private fun JsonObject.primaryChoice(): JsonObject? = (get("choices") as? JsonArray).orEmpty()
+    .mapNotNull { it as? JsonObject }
+    .firstOrNull { ((it["index"] as? JsonPrimitive)?.intOrNull ?: 0) == 0 }
+
+internal fun JsonObject.completionText(container: String): String? {
+    if (get("error")?.let { it != JsonNull } == true) {
+        throw ApiException(null, "The model provider could not complete this response.")
+    }
+    val choice = primaryChoice()
+    if (choice?.string("finish_reason") in setOf("tool_calls", "function_call")) {
+        throw ApiException(null, "This response requires a tool the client cannot run.")
+    }
+    return choice?.nested(container)?.string("content")
+}
+
+internal suspend fun Response.readChatEvents(emit: suspend (String) -> Unit) =
+    readChatEvents(body?.source() ?: throw invalidResponse(), emit)
+
+internal suspend fun readChatEvents(source: BufferedSource, emit: suspend (String) -> Unit) {
+    val event = StringBuilder()
+    var sawFinish = false
+    var firstLine = true
+    while (!source.exhausted()) {
+        var line = source.readUtf8LineStrict(MAX_EVENT_CHARS.toLong())
+        if (firstLine) {
+            line = line.removePrefix("\ufeff")
+            firstLine = false
+        }
+        if (line.isEmpty()) {
+            if (event.isEmpty()) continue
+            val payload = event.toString()
+            event.clear()
+            if (payload == "[DONE]") return
+            val parsed = try {
+                Json.parseToJsonElement(payload).objectValue()
+            } catch (_: SerializationException) {
+                throw ApiException(null, "The server returned an invalid streaming event.")
+            }
+            parsed.completionText("delta")?.takeIf(String::isNotEmpty)?.let { emit(it) }
+            val finish = parsed.primaryChoice()?.string("finish_reason")
+            if (finish != null) sawFinish = true
+            continue
+        }
+        if (line == "data" || line.startsWith("data:")) {
+            val newData = line.substringAfter(':', "").removePrefix(" ")
+            if (event.length + newData.length >= MAX_EVENT_CHARS) {
+                throw ApiException(null, "A streaming response exceeded the size supported by this client.")
+            }
+            if (event.isNotEmpty()) event.append('\n')
+            event.append(newData)
+        }
+    }
+    if (!sawFinish) throw ApiException(null, "The streaming response ended before it finished.")
+}

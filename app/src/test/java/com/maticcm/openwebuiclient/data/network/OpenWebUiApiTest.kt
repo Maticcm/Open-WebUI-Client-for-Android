@@ -1,0 +1,203 @@
+package com.maticcm.openwebuiclient.data.network
+
+import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.Role
+import com.maticcm.openwebuiclient.core.ServerEndpoint
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class OpenWebUiApiTest {
+    private val backend = MockWebServer()
+    private val api = OpenWebUiApi()
+    private val message = ChatMessage("m-1", Role.USER, "How are you?")
+
+    @Before
+    fun start() = backend.start()
+
+    @After
+    fun stop() = backend.shutdown()
+
+    @Test
+    fun signInKeepsPrefixAndSendsNoPriorAuthorization() = runBlocking {
+        backend.enqueue(json("""{"token":"test-session","name":"Tester"}"""))
+        val account = api.signIn(lab(), "fixture@example.test", "synthetic-password")
+
+        assertEquals("test-session", account.token)
+        assertEquals("Tester", account.displayName)
+        val request = backend.takeRequest()
+        assertEquals("/webui/api/v1/auths/signin", request.path)
+        assertNull(request.getHeader("Authorization"))
+        val entity = Json.parseToJsonElement(request.body.readUtf8()).objectValue()
+        assertEquals("fixture@example.test", entity.string("email"))
+        assertEquals("synthetic-password", entity.string("password"))
+    }
+
+    @Test
+    fun redirectDoesNotReplayBearerToken() {
+        MockWebServer().use { other ->
+            other.start()
+            backend.enqueue(MockResponse().setResponseCode(307).addHeader("Location", other.url("/capture")))
+            val failure = assertThrows(ApiException::class.java) {
+                runBlocking { api.getModels(lab(), "test-session") }
+            }
+            assertEquals(307, failure.status)
+            assertEquals("Bearer test-session", backend.takeRequest().getHeader("Authorization"))
+            assertNull(other.takeRequest(200, TimeUnit.MILLISECONDS))
+        }
+    }
+
+    @Test
+    fun cleartextRequiresExplicitConsent() {
+        val failure = assertThrows(ApiException::class.java) {
+            runBlocking { api.signIn(lab().copy(allowInsecure = false), "fixture@example.test", "unused") }
+        }
+        assertTrue(failure.message.orEmpty().contains("HTTPS"))
+        assertNull(backend.takeRequest(200, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun streamingHandlesCommentsMetadataMultilineEventsAndChunkedUtf8() = runBlocking {
+        val stream = """
+            : keepalive
+
+            data: {"sources":[{"name":"fixture"}]}
+
+            data: {"choices":[{"index":0,"delta":{"role":"assistant","content":"Żółć "}}]}
+
+            data: {"choices":[
+            data: {"index":0,"delta":{"content":"is Polish."}}]}
+
+            data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+            data: [DONE]
+
+        """.trimIndent() + "\n"
+        backend.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream; charset=utf-8").setChunkedBody(stream, 7))
+        assertEquals(listOf("Żółć ", "is Polish."), api.streamReply(lab(), "test-session", "fixture", listOf(message)).toList())
+        val request = backend.takeRequest()
+        assertEquals("/webui/api/chat/completions", request.path)
+        val entity = Json.parseToJsonElement(request.body.readUtf8()).objectValue()
+        assertEquals("fixture", entity.string("model"))
+        assertFalse(entity.containsKey("session_id"))
+        assertFalse(entity.containsKey("chat_id"))
+    }
+
+    @Test
+    fun truncatedStreamPreservesDeliveredPartsAndSurfacesInterruption() {
+        val deltas = mutableListOf<String>()
+        val failure = assertThrows(ApiException::class.java) {
+            runBlocking {
+                readChatEvents(Buffer().writeUtf8("data: {\"choices\":[{\"delta\":{\"content\":\"Partial\"}}]}\n\n")) {
+                    deltas.add(it)
+                }
+            }
+        }
+        assertEquals(listOf("Partial"), deltas)
+        assertTrue(failure.message.orEmpty().contains("ended before"))
+    }
+
+    @Test
+    fun streamEndsPromptlyOnCollectorCancellation() = runBlocking {
+        backend.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val job = launch { api.streamReply(lab(), "test-session", "fixture", listOf(message)).collect() }
+        withContext(Dispatchers.IO) { requireNotNull(backend.takeRequest(5, TimeUnit.SECONDS)) }
+        withTimeout(3_000) { job.cancelAndJoin() }
+        assertTrue(job.isCancelled)
+    }
+
+    @Test
+    fun streamOverrideIsAcceptedAndProviderErrorsDoNotExposeBodies() = runBlocking {
+        backend.enqueue(json("""{"choices":[{"message":{"content":"Synchronous reply"}}]}"""))
+        assertEquals(listOf("Synchronous reply"), api.streamReply(lab(), "test-session", "fixture", listOf(message)).toList())
+        backend.enqueue(json("""{"error":{"provider_key":"private"}}""").setResponseCode(502))
+        val failure = assertThrows(ApiException::class.java) { runBlocking { api.probe(lab()) } }
+        assertEquals(502, failure.status)
+        assertFalse(failure.message.orEmpty().contains("private"))
+    }
+
+    @Test
+    fun historyOpensActiveBranchAndSavesOnlyNewNodes() = runBlocking {
+        val existing = """
+            {
+                "id":"chat", "title":"Saved conversation",
+                "chat":{
+                    "models":["fixture"],
+                    "history":{
+                        "currentId":"branch-b",
+                        "messages":{
+                            "root":{"id":"root","role":"user","content":"Question","parentId":null},
+                            "branch-a":{"id":"branch-a","role":"assistant","content":"Other answer","parentId":"root"},
+                            "branch-b":{"id":"branch-b","role":"assistant","content":"Current answer","parentId":"root","sources":[{}]}
+                        }
+                    }
+                }
+            }
+        """.trimIndent()
+        backend.enqueue(json(existing))
+        val chat = api.loadConversation(lab(), "test-session", "chat")
+        val followUp = ChatMessage("next", Role.USER, "Follow-up")
+        backend.enqueue(json(existing))
+        backend.enqueue(json(existing))
+
+        api.saveConversation(lab(), "test-session", chat.copy(messages = chat.messages + followUp))
+
+        assertEquals(listOf("root", "branch-b"), chat.messages.map { it.id })
+        assertEquals("fixture", chat.modelId)
+        repeat(2) { assertEquals("GET", backend.takeRequest().method) }
+        val update = backend.takeRequest()
+        assertEquals("POST", update.method)
+        val entity = Json.parseToJsonElement(update.body.readUtf8()).objectValue()
+        val history = entity.getValue("chat").objectValue().getValue("history").objectValue()
+        assertEquals("next", history.string("currentId"))
+        val messages = history.getValue("messages").objectValue()
+        assertEquals(setOf("next"), messages.keys)
+        assertEquals("branch-b", messages.getValue("next").objectValue().string("parentId"))
+    }
+
+    @Test
+    fun historyListIncludesPinnedAndFolderChats() = runBlocking {
+        backend.enqueue(json("""[{"id":"chat","title":"A chat"}]"""))
+        assertEquals("A chat", api.getHistory(lab(), "test-session").single().title)
+        val request = backend.takeRequest()
+        assertEquals("/webui/api/v1/chats/", request.requestUrl!!.encodedPath)
+        assertEquals("true", request.requestUrl!!.queryParameter("include_pinned"))
+        assertEquals("true", request.requestUrl!!.queryParameter("include_folders"))
+    }
+
+    @Test
+    fun resourceIdsStayUnderConfiguredPathAndCredentialsAreRejected() {
+        val settings = ServerEndpoint("https://example.test/team/")
+        assertEquals("https://example.test/team/api/id%2Fchild", endpointUrl(settings, listOf("api", "id/child")).toString())
+        assertThrows(ApiException::class.java) { endpointUrl(settings, listOf("..")) }
+        assertThrows(ApiException::class.java) {
+            endpointUrl(settings.copy(baseUrl = "https://user:password@example.test/team"), listOf("api"))
+        }
+    }
+
+    private fun lab() = ServerEndpoint(backend.url("/webui/").toString(), allowInsecure = true)
+
+    private fun json(body: String) = MockResponse()
+        .setHeader("Content-Type", "application/json")
+        .setBody(body)
+}

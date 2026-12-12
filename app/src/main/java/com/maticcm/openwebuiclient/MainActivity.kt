@@ -1,0 +1,55 @@
+package com.maticcm.openwebuiclient
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.maticcm.openwebuiclient.core.Appearance
+import com.maticcm.openwebuiclient.data.local.ClientStore
+import com.maticcm.openwebuiclient.data.network.OpenWebUiApi
+import com.maticcm.openwebuiclient.ui.OpenWebUiApp
+
+class MainActivity : ComponentActivity() {
+    private val model by viewModels<ClientViewModel> {
+        viewModelFactory { initializer { ClientViewModel(OpenWebUiApi(), ClientStore(applicationContext)) } }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) receiveSharedText(intent)
+        setContent {
+            val state by model.state.collectAsStateWithLifecycle()
+            val dark = when (state.appearance) {
+                Appearance.SYSTEM -> isSystemInDarkTheme()
+                Appearance.LIGHT -> false
+                Appearance.DARK -> true
+            }
+            LaunchedEffect(dark) {
+                val bars = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            OpenWebUiApp(state, model::dispatch)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receiveSharedText(intent)
+    }
+
+    private fun receiveSharedText(intent: Intent) {
+        if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let(model::acceptSharedText)
+        }
+    }
+}

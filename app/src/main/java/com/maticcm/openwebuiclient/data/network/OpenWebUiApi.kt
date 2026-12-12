@@ -1,0 +1,302 @@
+package com.maticcm.openwebuiclient.data.network
+
+import com.maticcm.openwebuiclient.core.Account
+import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.ChatModel
+import com.maticcm.openwebuiclient.core.Conversation
+import com.maticcm.openwebuiclient.core.ConversationSummary
+import com.maticcm.openwebuiclient.core.OpenWebUiGateway
+import com.maticcm.openwebuiclient.core.ServerEndpoint
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.ConnectionPool
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+
+class OpenWebUiApi : OpenWebUiGateway {
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(50, TimeUnit.SECONDS)
+        .connectionPool(ConnectionPool(5, 4, TimeUnit.SECONDS))
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .build()
+
+    private val readHttp = http.newBuilder().retryOnConnectionFailure(true).build()
+
+    private val streamingHttp = http.newBuilder()
+        .readTimeout(90, TimeUnit.SECONDS)
+        .callTimeout(10, TimeUnit.MINUTES)
+        .build()
+
+    override suspend fun probe(server: ServerEndpoint): String =
+        request(server, listOf("api", "version"))
+            .objectValue().requiredString("version")
+
+    override suspend fun signIn(server: ServerEndpoint, email: String, password: String): Account {
+        val result = try {
+            request(
+                server,
+                listOf("api", "v1", "auths", "signin"),
+                body = buildJsonObject {
+                    put("email", email.trim())
+                    put("password", password)
+                },
+            ).objectValue()
+        } catch (failure: ApiException) {
+            if (failure.status == 400) {
+                throw ApiException(400, "The server did not accept the sign-in details.")
+            }
+            throw failure
+        }
+        val token = result.string("token")?.takeIf(String::isNotBlank)
+        if (token == null) {
+            if (result.containsKey("challenge_token")) {
+                throw ApiException(403, "This account requires a second sign-in factor.")
+            }
+            if (result.string("next_step") == "pending") {
+                throw ApiException(403, "Your account is awaiting approval from the server administrator.")
+            }
+            throw invalidResponse()
+        }
+        return Account(token = token, displayName = result.string("name").orEmpty())
+    }
+
+    override suspend fun getModels(server: ServerEndpoint, token: String): List<ChatModel> =
+        request(server, listOf("api", "models"), token)
+            .objectValue().array("data").mapNotNull { item ->
+                val value = item as? JsonObject ?: return@mapNotNull null
+                val id = value.string("id")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                ChatModel(id, value.string("name")?.takeIf(String::isNotBlank) ?: id)
+            }.distinctBy { it.id }
+
+    override suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary> {
+        val chats = linkedMapOf<String, ConversationSummary>()
+        // Pinned chats and chats placed in folders otherwise disappear from this endpoint.
+        for (page in 1..MAX_HISTORY_PAGES) {
+            val response = request(
+                server,
+                CHAT_PATH + "",
+                token,
+                query = mapOf("page" to page.toString(), "include_pinned" to "true", "include_folders" to "true"),
+            ) as? JsonArray ?: throw invalidResponse()
+            val previousCount = chats.size
+            response.forEach { item ->
+                val value = item as? JsonObject ?: return@forEach
+                val id = value.string("id")?.takeIf(String::isNotBlank) ?: return@forEach
+                chats.putIfAbsent(id, ConversationSummary(id, value.string("title").orEmpty()))
+            }
+            if (response.size < PAGE_SIZE || chats.size == previousCount) break
+        }
+        return chats.values.toList()
+    }
+
+    override suspend fun loadConversation(server: ServerEndpoint, token: String, id: String): Conversation =
+        readConversation(server, token, id).toConversation()
+
+    override suspend fun saveConversation(
+        server: ServerEndpoint,
+        token: String,
+        conversation: Conversation,
+    ): Conversation {
+        val existing = conversation.id.takeIf(String::isNotEmpty)?.let { readConversation(server, token, it) }
+        val payload = conversation.toChatPayload(existing)
+        val path = CHAT_PATH + (existing?.requiredString("id") ?: "new")
+        val result = request(server, path, token, body = payload).objectValue()
+        if (existing != null && result.requiredString("id") != conversation.id) throw invalidResponse()
+        return result.toConversation()
+    }
+
+    override suspend fun deleteConversation(server: ServerEndpoint, token: String, id: String) {
+        request(server, CHAT_PATH + id, token, delete = true)
+    }
+
+    override fun streamReply(
+        server: ServerEndpoint,
+        token: String,
+        modelId: String,
+        messages: List<ChatMessage>,
+    ): Flow<String> = callbackFlow {
+        val body = buildJsonObject {
+            put("model", modelId)
+            put("stream", true)
+            put("messages", JsonArray(messages.map { message ->
+                buildJsonObject {
+                    put("role", message.role.wireName)
+                    put("content", message.text)
+                }
+            }))
+        }
+        val request = buildRequest(server, listOf("api", "chat", "completions"), token, body)
+            .newBuilder().header("Accept", "text/event-stream, application/json").build()
+        val call = streamingHttp.newCall(request)
+        launch(Dispatchers.IO) {
+            try {
+                call.execute().use { response ->
+                    response.requireSuccess()
+                    val contentType = response.body?.contentType()
+                    if (contentType?.type == "text" && contentType.subtype == "event-stream") {
+                        response.readChatEvents { send(it) }
+                    } else {
+                        val payload = response.readJson().objectValue()
+                        val text = payload.completionText("message")
+                            ?: throw invalidResponse()
+                        if (text.isNotEmpty()) send(text)
+                    }
+                }
+                close()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                close(failure.toApiException())
+            }
+        }
+        awaitClose { call.cancel() }
+    }
+
+    private suspend fun readConversation(server: ServerEndpoint, token: String, id: String): JsonObject =
+        request(server, CHAT_PATH + id, token).objectValue().also {
+            if (it.requiredString("id") != id) throw invalidResponse()
+        }
+
+    private suspend fun request(
+        server: ServerEndpoint,
+        path: List<String>,
+        token: String? = null,
+        query: Map<String, String> = emptyMap(),
+        body: JsonElement? = null,
+        delete: Boolean = false,
+    ): JsonElement = suspendCancellableCoroutine { continuation ->
+        val request = buildRequest(server, path, token, body, query, delete)
+        val client = if (request.method == "GET") readHttp else http
+        val call = client.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWithException(e.toApiException())
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    val payload = response.use {
+                        it.requireSuccess()
+                        if (delete && it.code == 204) JsonObject(emptyMap()) else it.readJson()
+                    }
+                    continuation.resume(payload)
+                } catch (failure: Exception) {
+                    continuation.resumeWithException(failure.toApiException())
+                }
+            }
+        })
+    }
+
+    private fun buildRequest(
+        server: ServerEndpoint,
+        path: List<String>,
+        token: String?,
+        body: JsonElement? = null,
+        query: Map<String, String> = emptyMap(),
+        delete: Boolean = false,
+    ): Request {
+        val request = Request.Builder()
+            .url(endpointUrl(server, path, query))
+            .header("Accept", "application/json")
+        if (token != null) {
+            if (token.isEmpty() || token.any { it !in '!'..'~' }) {
+                throw ApiException(401, "Please sign in again.")
+            }
+            request.header("Authorization", "Bearer $token")
+        }
+        return when {
+            body != null -> request.post(body.toString().toRequestBody(JSON)).build()
+            delete -> request.delete().build()
+            else -> request.get().build()
+        }
+    }
+
+    private companion object {
+        val JSON = "application/json".toMediaType()
+        val CHAT_PATH = listOf("api", "v1", "chats")
+        const val PAGE_SIZE = 60
+        const val MAX_HISTORY_PAGES = 20
+    }
+}
+
+internal fun endpointUrl(
+    server: ServerEndpoint,
+    path: List<String>,
+    query: Map<String, String> = emptyMap(),
+): HttpUrl {
+    val raw = server.baseUrl
+    if (raw.any { it <= ' ' || it.isISOControl() || it == '\\' }) {
+        throw ApiException(null, "Enter a valid server address.")
+    }
+    val base = raw.toHttpUrlOrNull() ?: throw ApiException(null, "Enter a valid server address.")
+    if (base.username.isNotEmpty() || base.password.isNotEmpty() ||
+        raw.substringAfter("://").substringBefore('/').contains('@') ||
+        base.query != null || base.fragment != null
+    ) {
+        throw ApiException(null, "Enter a server address without credentials, a query, or a fragment.")
+    }
+    if (!base.isHttps && !server.allowInsecure) {
+        throw ApiException(null, "Use HTTPS or explicitly allow HTTP for this server.")
+    }
+    if (path.any { it == "." || it == ".." }) throw ApiException(null, "Invalid resource identifier.")
+    return base.newBuilder().apply {
+        if (base.pathSize > 1 && base.pathSegments.last().isEmpty()) removePathSegment(base.pathSize - 1)
+        path.forEach { addPathSegment(it) }
+        query.forEach { (key, value) -> addQueryParameter(key, value) }
+    }.build()
+}
+
+private fun Response.requireSuccess() {
+    if (isSuccessful) return
+    val explanation = when (code) {
+        in 300..399 -> "The server redirected this request. Check the full server address or sign-in setup."
+        401 -> "The server did not accept the credentials or the session expired."
+        403 -> "Your account cannot perform this action on this server."
+        404 -> "This server did not provide the requested Open WebUI feature."
+        429 -> "The server is receiving too many requests. Try again shortly."
+        in 500..599 -> "The server could not complete this request."
+        else -> "The server rejected this request (HTTP $code)."
+    }
+    // Error bodies can include private prompts, credentials, or provider configuration.
+    throw ApiException(code, explanation)
+}
+
+private fun Exception.toApiException() = when (this) {
+    is ApiException -> this
+    is SSLException -> ApiException(null, "Could not verify the server’s secure connection.")
+    is SocketTimeoutException -> ApiException(null, "The server took too long to respond.")
+    is SerializationException -> invalidResponse()
+    is IOException -> ApiException(null, "Could not reach the server. Check your connection and server address.")
+    else -> invalidResponse()
+}
