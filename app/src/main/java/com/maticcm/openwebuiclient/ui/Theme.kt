@@ -12,7 +12,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.colorResource
 import com.maticcm.openwebuiclient.R
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -45,6 +44,10 @@ private fun Context.lightChatColors() = lightColorScheme(
     onSecondary = Color(getColor(R.color.chat_light_on_secondary)),
     secondaryContainer = Color(getColor(R.color.chat_light_secondary_container)),
     onSecondaryContainer = Color(getColor(R.color.chat_light_on_secondary_container)),
+    tertiary = Color(getColor(R.color.chat_light_secondary)),
+    onTertiary = Color(getColor(R.color.chat_light_on_secondary)),
+    tertiaryContainer = Color(getColor(R.color.chat_light_secondary_container)),
+    onTertiaryContainer = Color(getColor(R.color.chat_light_on_secondary_container)),
     background = Color(getColor(R.color.chat_light_background)),
     onBackground = Color(getColor(R.color.chat_light_on_background)),
     surface = Color(getColor(R.color.chat_light_surface)),
@@ -55,6 +58,13 @@ private fun Context.lightChatColors() = lightColorScheme(
     surfaceContainerLow = Color(getColor(R.color.chat_light_surface_container_low)),
     surfaceContainer = Color(getColor(R.color.chat_light_surface_container)),
     surfaceContainerHigh = Color(getColor(R.color.chat_light_surface_container_high)),
+    surfaceContainerHighest = Color(getColor(R.color.chat_light_surface_container_highest)),
+    surfaceBright = Color(getColor(R.color.chat_light_surface)),
+    surfaceDim = Color(getColor(R.color.chat_light_surface_container_high)),
+    surfaceTint = Color(getColor(R.color.chat_light_primary)),
+    inverseSurface = Color(getColor(R.color.chat_dark_surface)),
+    inverseOnSurface = Color(getColor(R.color.chat_dark_on_surface)),
+    inversePrimary = Color(getColor(R.color.chat_dark_primary)),
     outline = Color(getColor(R.color.chat_light_outline)),
     outlineVariant = Color(getColor(R.color.chat_light_outline_variant)),
     error = Color(getColor(R.color.chat_light_error)),
@@ -72,6 +82,10 @@ private fun Context.darkChatColors() = darkColorScheme(
     onSecondary = Color(getColor(R.color.chat_dark_on_secondary)),
     secondaryContainer = Color(getColor(R.color.chat_dark_secondary_container)),
     onSecondaryContainer = Color(getColor(R.color.chat_dark_on_secondary_container)),
+    tertiary = Color(getColor(R.color.chat_dark_secondary)),
+    onTertiary = Color(getColor(R.color.chat_dark_on_secondary)),
+    tertiaryContainer = Color(getColor(R.color.chat_dark_secondary_container)),
+    onTertiaryContainer = Color(getColor(R.color.chat_dark_on_secondary_container)),
     background = Color(getColor(R.color.chat_dark_background)),
     onBackground = Color(getColor(R.color.chat_dark_on_background)),
     surface = Color(getColor(R.color.chat_dark_surface)),
@@ -82,6 +96,13 @@ private fun Context.darkChatColors() = darkColorScheme(
     surfaceContainerLow = Color(getColor(R.color.chat_dark_surface_container_low)),
     surfaceContainer = Color(getColor(R.color.chat_dark_surface_container)),
     surfaceContainerHigh = Color(getColor(R.color.chat_dark_surface_container_high)),
+    surfaceContainerHighest = Color(getColor(R.color.chat_dark_surface_container_highest)),
+    surfaceBright = Color(getColor(R.color.chat_dark_surface_container_high)),
+    surfaceDim = Color(getColor(R.color.chat_dark_background)),
+    surfaceTint = Color(getColor(R.color.chat_dark_primary)),
+    inverseSurface = Color(getColor(R.color.chat_light_surface)),
+    inverseOnSurface = Color(getColor(R.color.chat_light_on_surface)),
+    inversePrimary = Color(getColor(R.color.chat_light_primary)),
     outline = Color(getColor(R.color.chat_dark_outline)),
     outlineVariant = Color(getColor(R.color.chat_dark_outline_variant)),
     error = Color(getColor(R.color.chat_dark_error)),
@@ -94,9 +115,9 @@ private val AppTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 38.sp,
-        lineHeight = 43.sp,
-        letterSpacing = (-1.85).sp,
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
+        letterSpacing = (-1.5).sp,
     ),
     headlineSmall = TextStyle(
         fontWeight = FontWeight.SemiBold,
@@ -133,10 +154,7 @@ internal data class LayoutTokens(
 internal val Layout = LayoutTokens()
 
 @Composable
-internal fun InkAccent(): Color = colorResource(
-    if (MaterialTheme.colorScheme.background == colorResource(R.color.chat_dark_background))
-        R.color.chat_dark_accent else R.color.chat_light_accent,
-)
+internal fun InkAccent(): Color = MaterialTheme.colorScheme.onSurface
 
 private fun Typography.withFont(font: FontFamily) = copy(
     displayLarge = displayLarge.copy(fontFamily = font),

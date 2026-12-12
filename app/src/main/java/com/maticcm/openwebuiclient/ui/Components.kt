@@ -37,7 +37,8 @@ import androidx.compose.ui.unit.dp
 
 internal enum class Glyph {
     Menu, Plus, Down, Back, Forward, Send, Stop, Copy, Share, Settings, Server, Search,
-    Check, Close, Refresh, Trash, SignOut, Link, Code, Write, Spark, More, ArrowUpRight, Chat,
+    Check, Close, Refresh, Trash, SignOut, Link, Code, Write, More, Chat, File, Image, Attach,
+    Pin, Archive, Unarchive,
 }
 
 @Composable
@@ -77,6 +78,42 @@ internal fun AppIcon(
                 line(9, 5, 9, 19)
             }
             Glyph.Chat -> poly(4, 5, 20, 5, 20, 16, 10, 16, 5, 20, 5, 16, 4, 16, 4, 5)
+            Glyph.File -> {
+                poly(5, 3, 14, 3, 19, 8, 19, 21, 5, 21, 5, 3)
+                poly(14, 3, 14, 8, 19, 8)
+                line(9, 13, 15, 13)
+                line(9, 17, 15, 17)
+            }
+            Glyph.Image -> {
+                rect(3, 4, 18, 16)
+                circle(9, 9, 1.3, true)
+                poly(4, 17, 9, 13, 12, 16, 16, 12, 20, 16)
+            }
+            Glyph.Attach -> {
+                val hook = Path().apply {
+                    moveTo(8 * unit, 13 * unit)
+                    lineTo(14 * unit, 7 * unit)
+                    cubicTo(17 * unit, 4 * unit, 21 * unit, 8 * unit, 18 * unit, 11 * unit)
+                    lineTo(10 * unit, 19 * unit)
+                    cubicTo(5 * unit, 24 * unit, 0 * unit, 17 * unit, 4 * unit, 13 * unit)
+                    lineTo(13 * unit, 4 * unit)
+                }
+                drawPath(hook, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            Glyph.Pin -> {
+                poly(9, 3, 15, 3, 15, 10, 18, 14, 18, 16, 6, 16, 6, 14, 9, 10, 9, 3)
+                line(12, 16, 12, 22)
+            }
+            Glyph.Archive -> {
+                rect(3, 4, 18, 5)
+                poly(5, 9, 5, 20, 19, 20, 19, 9)
+                line(9, 13, 15, 13)
+            }
+            Glyph.Unarchive -> {
+                poly(5, 13, 5, 20, 19, 20, 19, 13)
+                poly(8, 8, 12, 4, 16, 8)
+                line(12, 4, 12, 16)
+            }
             Glyph.Plus -> {
                 line(5, 12, 19, 12)
                 line(12, 5, 12, 19)
@@ -151,19 +188,10 @@ internal fun AppIcon(
                 poly(4, 15, 4, 20, 9, 20, 20, 9, 15, 4, 4, 15)
                 line(12, 7, 17, 12)
             }
-            Glyph.Spark -> {
-                poly(5, 11, 9, 11, 11, 5, 13, 11, 19, 13, 13, 15, 11, 20, 9, 15, 5, 13)
-                line(17, 5, 21, 5)
-                line(19, 3, 19, 7)
-            }
             Glyph.More -> {
                 circle(5, 12, 1.5, true)
                 circle(12, 12, 1.5, true)
                 circle(19, 12, 1.5, true)
-            }
-            Glyph.ArrowUpRight -> {
-                poly(7, 6, 18, 6, 18, 17)
-                line(6, 18, 18, 6)
             }
         }
     }
@@ -191,7 +219,7 @@ internal fun IconAction(
 @Composable
 internal fun BrandMark(size: Dp = 48.dp, framed: Boolean = true) {
     val ink = MaterialTheme.colorScheme.onSurface
-    val accent = InkAccent()
+    val accent = MaterialTheme.colorScheme.onSurfaceVariant
     val frame = if (framed) {
         Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(size * .24f))
     } else Modifier

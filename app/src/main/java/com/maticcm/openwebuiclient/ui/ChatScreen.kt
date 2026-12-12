@@ -8,6 +8,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,14 +16,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -31,18 +33,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,9 +52,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,12 +66,17 @@ import androidx.compose.ui.semantics.Role as SemanticRole
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.ChatAttachment
+import com.maticcm.openwebuiclient.core.AttachmentProgress
+import com.maticcm.openwebuiclient.core.AttachmentStage
 import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
@@ -82,6 +93,9 @@ internal fun ChatScreen(
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val haptics = LocalHapticFeedback.current
+    val pickAttachments = attachmentAction(state, onAction)
     val messages = state.conversation?.messages.orEmpty()
     val title = state.conversation?.title
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -91,14 +105,19 @@ internal fun ChatScreen(
             contentAlignment = Alignment.Center,
         ) {
             if (messages.isEmpty()) {
-                if (state.isBusy) {
+                if (state.isBusy && state.attachmentProgress == null) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.padding(Layout.gutter).semantics { liveRegion = LiveRegionMode.Polite },
                     ) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                        Text("Loading conversation", style = MaterialTheme.typography.bodyMedium)
+                        InkProgress()
+                        Text(when {
+                            state.isSending -> "Saving message"
+                            state.selectedModel == null -> "Connecting to server"
+                            else -> "Loading conversation"
+                        },
+                            style = MaterialTheme.typography.bodyMedium)
                     }
                 } else {
                     EmptyChat(state, onSuggestion = {
@@ -120,14 +139,27 @@ internal fun ChatScreen(
             draft = state.draft,
             onDraft = { onAction(ClientAction.Draft(it)) },
             onSend = {
-                if (state.reading.hideKeyboardAfterSending) keyboard?.hide()
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                if (state.reading.hideKeyboardAfterSending) {
+                    keyboard?.hide()
+                    focus.clearFocus()
+                }
                 onAction(ClientAction.Send)
             },
             onStop = { onAction(ClientAction.Stop) },
-            canSend = state.selectedModel != null && !state.isBusy,
+            canSend = state.selectedModel != null && !state.isBusy && state.attachmentsSupported,
             streaming = state.isStreaming,
             animate = state.reading.animateComposer,
             focusRequester = focusRequester,
+            onAttach = pickAttachments,
+            canAttach = !state.isBusy,
+            attachments = state.draftAttachments,
+            onRemove = { onAction(ClientAction.RemoveDraftAttachment(it)) },
+            progress = state.attachmentProgress,
+            attachmentError = state.attachmentError,
+            onDismissAttachmentError = { onAction(ClientAction.DismissAttachmentError) },
+            onCancelUpload = { onAction(ClientAction.CancelUpload) },
+            blockedByModel = !state.attachmentsSupported,
         )
     }
 }
@@ -148,7 +180,7 @@ private fun ChatBar(
         else Box(Modifier.size(Layout.touchTarget), contentAlignment = Alignment.Center) {
             BrandMark(26.dp, framed = false)
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             Row(
                 modifier = Modifier.clip(RoundedCornerShape(8.dp))
                     .clickable(role = SemanticRole.Button, onClickLabel = "Choose model", onClick = onModels)
@@ -174,9 +206,9 @@ private fun ChatBar(
 private data class Prompt(val label: String, val draft: String, val icon: Glyph)
 
 private val StartingPrompts = listOf(
-    Prompt("Explain a concept", "Explain how ", Glyph.Spark),
-    Prompt("Draft a message", "Help me write a message about ", Glyph.Write),
-    Prompt("Work through code", "Help me understand this code:\n", Glyph.Code),
+    Prompt("Explain a difficult concept", "Explain a difficult concept with an everyday example: ", Glyph.Chat),
+    Prompt("Turn notes into a draft", "Turn these notes into a clear, concise draft:\n", Glyph.Write),
+    Prompt("Walk through a piece of code", "Walk me through this code step by step:\n", Glyph.Code),
 )
 
 @Composable
@@ -186,53 +218,61 @@ private fun EmptyChat(
     onAction: (ClientAction) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val hasModel = state.selectedModel != null
+    if (hasModel && (keyboardVisible || state.draft.isNotBlank() ||
+            state.draftAttachments.isNotEmpty() || state.attachmentProgress != null)
+    ) return
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height = maxHeight
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = height)
                 .padding(start = Layout.gutter, end = Layout.gutter, top = 16.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = if (keyboardVisible) Arrangement.Center else Arrangement.Bottom,
         ) {
             Column(
                 modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                BrandMark(52.dp)
-                val hasModel = state.selectedModel != null
                 Text(
-                    if (hasModel) "What are we\nworking on?" else "Start a conversation",
+                    when {
+                        hasModel -> "Start a conversation"
+                        state.activeProfile == null -> "Connect a server"
+                        else -> "No models available"
+                    },
                     Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.headlineSmall,
                 )
                 if (!hasModel) {
                     Text(
                         if (state.activeProfile == null) "Connect your Open WebUI server first."
-                        else "Choose an available model to send a message.",
+                        else "Check your model access or refresh the server catalog.",
                         color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 }
-                if (hasModel && state.reading.starterIdeas && state.draft.isBlank()) {
-                    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                if (hasModel && state.reading.starterIdeas) {
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionLabel("Try a prompt")
                         StartingPrompts.forEach { suggestion ->
-                            Hairline()
                             Row(
-                                Modifier.fillMaxWidth()
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                                     .clickable(role = SemanticRole.Button) { onSuggestion(suggestion.draft) }
-                                    .heightIn(min = Layout.touchTarget).padding(horizontal = 4.dp, vertical = 8.dp),
+                                    .heightIn(min = Layout.touchTarget).padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                AppIcon(suggestion.icon, size = 18.dp, color = InkAccent())
+                                AppIcon(suggestion.icon, size = 18.dp, color = colors.onSurfaceVariant)
                                 Text(suggestion.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                                AppIcon(Glyph.ArrowUpRight, size = 16.dp, color = colors.onSurfaceVariant)
                             }
                         }
                     }
                 }
                 if (state.activeProfile == null) {
                     InkButton("Connect server", { onAction(ClientAction.OpenServers) }, leading = Glyph.Server)
+                } else if (!hasModel) {
+                    InkButton("Refresh models", { onAction(ClientAction.Refresh) }, leading = Glyph.Refresh, filled = false)
                 }
             }
         }
@@ -249,67 +289,88 @@ private fun ConversationContent(
     onRegenerate: (() -> Unit)?,
 ) {
     val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val nearTailPx = with(LocalDensity.current) { 64.dp.roundToPx() }
+    val reversedMessages = remember(messages) { messages.asReversed() }
     val lastMessage = messages.last()
-    val hasTitle = !title.isNullOrBlank() && title.trim() != messages.firstOrNull()?.text?.trim()
-    val lastListIndex = messages.lastIndex + if (hasTitle) 1 else 0
-    LaunchedEffect(id) { list.scrollToItem(lastListIndex) }
-    LaunchedEffect(lastMessage.id, lastMessage.text.length) {
-        val visible = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: lastListIndex
-        if (visible >= lastListIndex - 1) {
-            withFrameNanos { }
-            list.scrollToItem(lastListIndex)
-            val info = list.layoutInfo
-            val tail = info.visibleItemsInfo.lastOrNull()
-            if (tail != null && tail.index == lastListIndex) {
-                list.scrollBy((tail.offset + tail.size - info.viewportEndOffset).coerceAtLeast(0).toFloat())
-            }
+    val firstPrompt = messages.firstOrNull()?.text?.trim()?.lineSequence()?.firstOrNull()
+    val hasTitle = !title.isNullOrBlank() && title.trim() != firstPrompt?.take(64)
+    var followTail by remember(id) { mutableStateOf(true) }
+    val nearTail by remember(list, nearTailPx) {
+        derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= nearTailPx }
+    }
+    LaunchedEffect(id) { list.scrollToItem(0) }
+    LaunchedEffect(list, id) {
+        snapshotFlow { nearTail to list.isScrollInProgress }.collect { (atTail, scrolling) ->
+            if (scrolling) followTail = atTail
         }
     }
-    LazyColumn(
-        state = list,
-        contentPadding = PaddingValues(start = Layout.gutter, end = Layout.gutter, top = 12.dp, bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(if (reading.compactSpacing) 12.dp else 22.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        if (hasTitle) {
-            item(key = "conversation-title") {
+    LaunchedEffect(lastMessage.id, lastMessage.text.length) {
+        if (followTail && !list.isScrollInProgress) list.requestScrollToItem(0)
+    }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = list,
+            reverseLayout = true,
+            contentPadding = PaddingValues(start = Layout.gutter, end = Layout.gutter, top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(
+                if (reading.compactSpacing) 12.dp else 22.dp, Alignment.Top,
+            ),
+            modifier = Modifier.fillMaxSize().semantics { isTraversalGroup = true },
+        ) {
+            itemsIndexed(reversedMessages, key = { _, message -> "message-${message.id}" }) { index, message ->
+                Box(Modifier.semantics {
+                    isTraversalGroup = true
+                    traversalIndex = (messages.lastIndex - index).toFloat()
+                }) {
+                    when (message.role) {
+                        Role.USER -> Column {
+                            UserReply(message.text, reading, message.attachments)
+                            if (index == 0 && onRegenerate != null) {
+                                InkButton("Retry response", onRegenerate, Modifier.align(Alignment.End),
+                                    leading = Glyph.Refresh, filled = false)
+                            }
+                        }
+                        Role.ASSISTANT -> AssistantReply(
+                            message, streaming && index == 0, reading,
+                            onRegenerate.takeIf { index == 0 },
+                        )
+                    }
+                }
+            }
+            if (hasTitle) item(key = "conversation-title") {
                 Text(
                     title.orEmpty(),
-                    Modifier.semantics { heading() },
+                    Modifier.semantics { heading(); traversalIndex = -1f },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
         }
-        itemsIndexed(messages, key = { _, message -> "message-${message.id}" }) { index, message ->
-            when (message.role) {
-                Role.USER -> Column {
-                    UserReply(message.text, reading)
-                    if (index == messages.lastIndex && onRegenerate != null) {
-                        InkButton("Retry response", onRegenerate, Modifier.align(Alignment.End), leading = Glyph.Refresh, filled = false)
-                    }
-                }
-                Role.ASSISTANT -> AssistantReply(
-                    message, streaming && index == messages.lastIndex,
-                    reading,
-                    onRegenerate.takeIf { index == messages.lastIndex },
-                )
-            }
+        if (!nearTail) {
+            IconAction(Glyph.Down, "Jump to latest", {
+                followTail = true
+                scope.launch { list.scrollToItem(0) }
+            }, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)))
         }
     }
 }
 
 @Composable
-internal fun UserReply(text: String, reading: ReadingPreferences) {
+internal fun UserReply(text: String, reading: ReadingPreferences, files: List<ChatAttachment> = emptyList()) {
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Surface(
             modifier = Modifier.widthIn(max = maxWidth * .87f),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp),
         ) {
-            SelectionContainer {
-                Text(text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.bodyLarge.forReading(reading))
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                files.forEach { FileLabel(it, Modifier.fillMaxWidth()) }
+                if (text.isNotBlank()) SelectionContainer {
+                    Text(text, style = MaterialTheme.typography.bodyLarge.forReading(reading))
+                }
             }
         }
     }
@@ -327,7 +388,12 @@ private fun AssistantReply(message: ChatMessage, streaming: Boolean, reading: Re
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             BrandMark(23.dp, framed = false)
             Text(
-                if (streaming) "Generating response" else "Assistant",
+                when {
+                    !streaming -> "Assistant"
+                    text.isNotBlank() -> "Responding"
+                    message.reasoning.isNotBlank() -> "Reasoning"
+                    else -> "Waiting for response"
+                },
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.labelLarge,
@@ -340,7 +406,7 @@ private fun AssistantReply(message: ChatMessage, streaming: Boolean, reading: Re
         }
         if (text.isNotBlank()) Markdown(text, Modifier.fillMaxWidth(), reading)
         if (streaming && text.isBlank()) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            InkProgress()
         }
         if (!streaming && text.isNotBlank()) {
             if (message.citations.isNotEmpty()) {
@@ -440,6 +506,15 @@ private fun Composer(
     streaming: Boolean,
     animate: Boolean,
     focusRequester: FocusRequester,
+    onAttach: (() -> Unit)?,
+    canAttach: Boolean,
+    attachments: List<ChatAttachment>,
+    onRemove: (String) -> Unit,
+    progress: AttachmentProgress?,
+    attachmentError: String?,
+    onDismissAttachmentError: () -> Unit,
+    onCancelUpload: () -> Unit,
+    blockedByModel: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val actionRadius by animateDpAsState(
@@ -448,55 +523,117 @@ private fun Composer(
         label = "Composer action shape",
     )
     var focused by remember { mutableStateOf(false) }
-    val enabled = streaming || (canSend && draft.isNotBlank())
-    val shape = RoundedCornerShape(17.dp)
+    val enabled = streaming || (canSend && (draft.isNotBlank() || attachments.isNotEmpty()))
+    val shape = RoundedCornerShape(14.dp)
+    val separateToolbar = onAttach != null || attachments.isNotEmpty()
     Box(
         Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 5.dp, bottom = 12.dp)
+            .padding(horizontal = Layout.gutter).padding(top = 4.dp, bottom = 12.dp)
             .clip(shape).background(colors.surfaceContainer)
             .then(if (focused) Modifier.border(1.dp, colors.outline, shape) else Modifier),
     ) {
-        Row(
+        Column(
             modifier = (if (animate) Modifier.animateContentSize(UiMotion.composerSize()) else Modifier)
-                .padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(start = 8.dp, top = 4.dp, end = 4.dp, bottom = 4.dp),
         ) {
-            BasicTextField(
-                value = draft,
-                onValueChange = onDraft,
-                modifier = Modifier.weight(1f).focusRequester(focusRequester)
-                    .onFocusChanged { focused = it.isFocused }
-                    .semantics { contentDescription = "Message" },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-                cursorBrush = SolidColor(colors.primary),
-                maxLines = 5,
-                decorationBox = { field ->
-                    Box(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget).padding(vertical = 12.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (draft.isEmpty()) {
-                            Text("Write a message", Modifier.clearAndSetSemantics { }, color = colors.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyLarge)
+            if (attachments.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 4.dp, top = 4.dp, end = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    attachments.forEach { file ->
+                        Row(Modifier.background(colors.surfaceContainerHigh, RoundedCornerShape(8.dp)).padding(start = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            FileLabel(file, Modifier.widthIn(max = 168.dp))
+                            IconAction(Glyph.Close, "Remove ${file.name}", { onRemove(file.id) }, enabled = canAttach)
                         }
-                        field()
                     }
-                },
-            )
-            Box(Modifier.size(Layout.touchTarget), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(36.dp).background(
-                    if (enabled) colors.primary else colors.surfaceContainerHigh,
-                    RoundedCornerShape(actionRadius),
-                ))
-                IconAction(
-                    if (streaming) Glyph.Stop else Glyph.Send,
-                    if (streaming) "Stop generation" else "Send message",
-                    if (streaming) onStop else onSend,
-                    enabled = enabled,
-                    tint = if (enabled) colors.onPrimary else colors.onSurfaceVariant,
+                }
+            }
+            if (progress != null || attachmentError != null || blockedByModel) {
+                val stage = if (progress?.stage == AttachmentStage.PROCESSING) "Processing" else "Uploading"
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        when {
+                            progress != null -> "$stage ${progress.name}"
+                            attachmentError != null -> attachmentError
+                            else -> "Remove the attachments or choose a model that supports them."
+                        },
+                        Modifier.weight(1f).padding(vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        color = if (attachmentError != null && progress == null) colors.error else colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (progress != null) IconAction(Glyph.Close, "Cancel upload", onCancelUpload)
+                    else if (attachmentError != null) IconAction(Glyph.Close, "Dismiss attachment error", onDismissAttachmentError)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                BasicTextField(
+                    value = draft,
+                    onValueChange = onDraft,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp).focusRequester(focusRequester)
+                        .onFocusChanged { focused = it.isFocused }
+                        .semantics { contentDescription = "Message" },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                    cursorBrush = SolidColor(colors.primary),
+                    maxLines = 5,
+                    decorationBox = { field ->
+                        Box(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget).padding(vertical = 8.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (draft.isEmpty()) {
+                                Text("Write a message", Modifier.clearAndSetSemantics { }, color = colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyLarge)
+                            }
+                            field()
+                        }
+                    },
                 )
+                if (!separateToolbar) SendAction(enabled, streaming, actionRadius, onSend, onStop)
+            }
+            if (separateToolbar) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (onAttach != null) {
+                        IconAction(Glyph.Attach, "Attach files", onAttach, enabled = canAttach, tint = colors.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    SendAction(enabled, streaming, actionRadius, onSend, onStop)
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SendAction(
+    enabled: Boolean,
+    streaming: Boolean,
+    radius: androidx.compose.ui.unit.Dp,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.size(Layout.touchTarget), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).background(
+            if (enabled) colors.primary else colors.surfaceContainerHigh,
+            RoundedCornerShape(radius),
+        ))
+        IconAction(
+            if (streaming) Glyph.Stop else Glyph.Send,
+            if (streaming) "Stop generation" else "Send message",
+            if (streaming) onStop else onSend,
+            enabled = enabled,
+            tint = if (enabled) colors.onPrimary else colors.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun FileLabel(file: ChatAttachment, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(if (file.isImage) Glyph.Image else Glyph.File, color = colors.onSurfaceVariant, size = 17.dp)
+        Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

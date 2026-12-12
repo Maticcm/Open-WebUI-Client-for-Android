@@ -1,0 +1,76 @@
+package com.maticcm.openwebuiclient
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.maticcm.openwebuiclient.core.Appearance
+import com.maticcm.openwebuiclient.core.ClientAction
+import com.maticcm.openwebuiclient.core.ClientState
+import com.maticcm.openwebuiclient.core.ConversationSummary
+import com.maticcm.openwebuiclient.ui.HistoryPanel
+import com.maticcm.openwebuiclient.ui.OpenWebUiTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class HistoryUiTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun pinnedChatCanBeArchivedAndRestored() {
+        val chat = ConversationSummary("chat", "Fixture chat")
+        val actions = mutableListOf<ClientAction>()
+        var state by mutableStateOf(ClientState(history = listOf(chat)))
+        compose.setContent {
+            OpenWebUiTheme(Appearance.DARK) {
+                HistoryPanel(state, onAction = { action ->
+                    actions += action
+                    when (action) {
+                        is ClientAction.SetConversationPinned -> state = state.copy(
+                            history = listOf(chat.copy(pinned = action.pinned)),
+                        )
+                        is ClientAction.SetConversationArchived -> if (action.archived) {
+                            state = state.copy(history = emptyList())
+                        } else {
+                            state = state.copy(history = listOf(chat.copy(pinned = true)), archivedHistory = emptyList())
+                        }
+                        ClientAction.LoadArchivedHistory -> state = state.copy(
+                            archivedHistory = listOf(chat.copy(pinned = true, archived = true)),
+                        )
+                        else -> Unit
+                    }
+                }, onClose = null)
+            }
+        }
+
+        compose.onNodeWithContentDescription("Actions for Fixture chat").performClick()
+        compose.onNodeWithText("Pin").performClick()
+        compose.onNodeWithText("Pinned").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Actions for Fixture chat").performClick()
+        compose.onNodeWithText("Archive").performClick()
+        compose.onNodeWithText("Fixture chat").assertDoesNotExist()
+        compose.onNodeWithText("Archived chats").performClick()
+        compose.onNodeWithContentDescription("Actions for Fixture chat").performClick()
+        compose.onNodeWithText("Restore to history").performClick()
+        compose.onNodeWithText("No archived conversations.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back to conversations").performClick()
+        compose.onNodeWithText("Pinned").assertIsDisplayed()
+
+        compose.runOnIdle {
+            assertEquals(
+                listOf(
+                    ClientAction.SetConversationPinned("chat", true),
+                    ClientAction.SetConversationArchived("chat", true),
+                    ClientAction.LoadArchivedHistory,
+                    ClientAction.SetConversationArchived("chat", false),
+                ),
+                actions,
+            )
+        }
+    }
+}

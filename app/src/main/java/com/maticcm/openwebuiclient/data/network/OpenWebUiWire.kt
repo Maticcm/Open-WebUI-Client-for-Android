@@ -1,9 +1,11 @@
 package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.Conversation
+import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
 import kotlinx.serialization.SerializationException
@@ -13,6 +15,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
@@ -33,11 +36,17 @@ internal fun invalidResponse() = ApiException(null, "The server returned an unex
 
 internal fun JsonElement.objectValue(): JsonObject = this as? JsonObject ?: throw invalidResponse()
 internal fun JsonObject.string(key: String): String? = get(key).stringValue()
+internal fun JsonObject.boolean(key: String): Boolean? =
+    (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
 internal fun JsonObject.requiredString(key: String): String = string(key)?.takeIf(String::isNotBlank)
     ?: throw invalidResponse()
 internal fun JsonObject.array(key: String): JsonArray = get(key) as? JsonArray ?: throw invalidResponse()
+internal fun JsonObject.toConversationSummary(): ConversationSummary {
+    fun flag(key: String): Boolean = (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
+    return ConversationSummary(requiredString("id"), string("title").orEmpty(), flag("pinned"), flag("archived"))
+}
 private fun JsonElement?.stringValue(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
-private fun JsonObject.nested(key: String): JsonObject? = get(key) as? JsonObject
+internal fun JsonObject.nested(key: String): JsonObject? = get(key) as? JsonObject
 
 internal fun Response.readJson(): JsonElement {
     val source = body?.source() ?: throw invalidResponse()
@@ -48,7 +57,7 @@ internal fun Response.readJson(): JsonElement {
 }
 
 internal fun JsonObject.toConversation(): Conversation {
-    val id = requiredString("id")
+    val summary = toConversationSummary()
     val chat = nested("chat") ?: throw invalidResponse()
     val history = chat.nested("history")
     val messageIndex = history?.nested("messages")
@@ -70,13 +79,16 @@ internal fun JsonObject.toConversation(): Conversation {
             id = messageId, role = role, text = text,
             reasoning = raw.reasoningText().orEmpty(),
             citations = raw.citations(),
+            attachments = raw.chatAttachments(),
         )
     }
     return Conversation(
-        id = id,
+        id = summary.id,
         title = string("title") ?: chat.string("title").orEmpty(),
         messages = messages,
         modelId = (chat["models"] as? JsonArray)?.firstNotNullOfOrNull { it.stringValue() },
+        pinned = summary.pinned,
+        archived = summary.archived,
     )
 }
 
@@ -132,6 +144,9 @@ internal fun Conversation.toChatPayload(existing: JsonObject?, timestampMillis: 
                     }
                 } else {
                     modelId?.let { put("models", JsonArray(listOf(JsonPrimitive(it)))) }
+                    if (message.attachments.isNotEmpty()) {
+                        put("files", JsonArray(message.attachments.map(ChatAttachment::toWireFile)))
+                    }
                 }
             })
         }
@@ -152,6 +167,43 @@ internal fun Conversation.toChatPayload(existing: JsonObject?, timestampMillis: 
                 })
             }
         })
+    }
+}
+
+private fun JsonObject.chatAttachments(): List<ChatAttachment> =
+    (get("files") as? JsonArray).orEmpty().mapNotNull { item ->
+        val file = item as? JsonObject ?: return@mapNotNull null
+        if (file.string("type") != "file") return@mapNotNull null
+        val id = file.string("id")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+        ChatAttachment(id, file.string("name") ?: "Attachment", file.string("content_type").orEmpty())
+    }
+
+internal fun ChatAttachment.toWireFile(): JsonObject = buildJsonObject {
+    put("type", "file")
+    put("id", id)
+    put("url", id)
+    put("name", name)
+    put("content_type", contentType)
+}
+
+internal fun ChatMessage.toCompletionMessage(): JsonObject = buildJsonObject {
+    put("role", role.wireName)
+    val images = if (role == Role.USER) attachments.filter(ChatAttachment::isImage) else emptyList()
+    if (images.isEmpty()) {
+        put("content", text)
+    } else {
+        put("content", JsonArray(buildList {
+            add(buildJsonObject {
+                put("type", "text")
+                put("text", text)
+            })
+            images.forEach { attachment ->
+                add(buildJsonObject {
+                    put("type", "image_url")
+                    put("image_url", buildJsonObject { put("url", attachment.id) })
+                })
+            }
+        }))
     }
 }
 

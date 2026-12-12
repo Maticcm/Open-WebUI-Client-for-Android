@@ -9,6 +9,10 @@ x-webui: &webui
     ENABLE_OPENAI_API: "True"
     OPENAI_API_BASE_URL: http://mock:8080/v1
     OPENAI_API_KEY: local-fixture
+    RAG_EMBEDDING_ENGINE: openai
+    RAG_EMBEDDING_MODEL: fixture-embedding
+    RAG_OPENAI_API_BASE_URL: http://mock:8080/v1
+    RAG_OPENAI_API_KEY: local-fixture
     OFFLINE_MODE: "True"
     ENABLE_PERSISTENT_CONFIG: "False"
     ENABLE_SIGNUP: "True"

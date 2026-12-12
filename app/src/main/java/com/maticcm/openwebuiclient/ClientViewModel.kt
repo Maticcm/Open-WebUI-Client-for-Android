@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.AttachmentProgress
+import com.maticcm.openwebuiclient.core.AttachmentStage
+import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.ClientAction
@@ -11,10 +14,12 @@ import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.Destination
+import com.maticcm.openwebuiclient.core.MaxDraftAttachments
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
 import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.ServerProfile
+import com.maticcm.openwebuiclient.core.isRasterAttachmentType
 import com.maticcm.openwebuiclient.core.replyBranch
 import com.maticcm.openwebuiclient.data.local.ClientStore
 import com.maticcm.openwebuiclient.data.local.ServerAddress
@@ -39,6 +44,7 @@ internal class ClientViewModel(
     private val current get() = state.value
     private var account: Account? = null
     private var work: Job? = null
+    private val drafts = linkedMapOf<String?, EditorDraft>()
 
     init {
         operate {
@@ -58,9 +64,13 @@ internal class ClientViewModel(
 
     fun dispatch(action: ClientAction) {
         when (action) {
-            ClientAction.NewChat -> if (!current.isBusy) update {
-                it.copy(conversation = null, draft = "", notice = null,
-                    selectedModel = it.models.find { model -> model.id == it.activeProfile?.defaultModelId } ?: it.selectedModel)
+            ClientAction.NewChat -> if (!current.isBusy) {
+                val editor = editorFor(null)
+                update {
+                    it.copy(conversation = null, draft = editor.text, draftAttachments = editor.files,
+                        attachmentError = null, notice = null,
+                        selectedModel = it.models.find { model -> model.id == it.activeProfile?.defaultModelId } ?: it.selectedModel)
+                }
             }
             ClientAction.Send -> send()
             ClientAction.Stop -> if (current.isStreaming) work?.cancel()
@@ -71,9 +81,19 @@ internal class ClientViewModel(
             ClientAction.OpenFontLicenses -> show(Destination.FONT_LICENSES)
             ClientAction.OpenChat -> show(chatDestination())
             ClientAction.Refresh -> refresh()
+            ClientAction.LoadArchivedHistory -> loadArchivedHistory()
             ClientAction.SignOut -> signOut()
             ClientAction.DismissNotice -> update { it.copy(notice = null) }
+            ClientAction.CancelUpload -> if (current.attachmentProgress != null) {
+                work?.cancel()
+                update { it.copy(attachmentError = "Upload canceled. Choose the file again to retry.") }
+            }
+            ClientAction.DismissAttachmentError -> update { it.copy(attachmentError = null) }
             is ClientAction.Draft -> update { it.copy(draft = action.text.take(12_000)) }
+            is ClientAction.AttachFiles -> attachFiles(action)
+            is ClientAction.RemoveDraftAttachment -> if (!current.isBusy) {
+                update { it.copy(draftAttachments = it.draftAttachments.filterNot { file -> file.id == action.id }) }
+            }
             is ClientAction.SelectModel -> if (!current.isBusy) {
                 current.models.find { it.id == action.id }?.let { model ->
                     update { it.copy(selectedModel = model) }
@@ -83,6 +103,8 @@ internal class ClientViewModel(
             is ClientAction.OpenConversation -> open(action.id)
             is ClientAction.DeleteConversation -> delete(action.id)
             is ClientAction.RenameConversation -> rename(action.id, action.title)
+            is ClientAction.SetConversationPinned -> setPinned(action.id, action.pinned)
+            is ClientAction.SetConversationArchived -> setArchived(action.id, action.archived)
             is ClientAction.Connect -> connect(action)
             is ClientAction.SelectServer -> current.profiles.find { it.id == action.id }?.let { profile ->
                 if (current.activeProfile?.id == profile.id && account != null) {
@@ -136,12 +158,16 @@ internal class ClientViewModel(
 
     private suspend fun activate(profile: ServerProfile) {
         val switchingServers = current.activeProfile?.id?.let { it != profile.id } == true
+        if (switchingServers) drafts.clear()
         account = null
         update {
             it.copy(
                 activeProfile = profile, accountName = null, models = emptyList(),
-                selectedModel = null, history = emptyList(), conversation = null,
+                selectedModel = null, history = emptyList(), archivedHistory = null, conversation = null,
                 draft = if (switchingServers) "" else it.draft,
+                fileUploadAllowed = false,
+                draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
+                attachmentError = null,
                 destination = Destination.SIGN_IN,
             )
         }
@@ -174,10 +200,36 @@ internal class ClientViewModel(
             it.copy(models = models, selectedModel = models.find { model -> model.id == preferred } ?: models.firstOrNull())
         }
         val history = gateway.getHistory(profile.endpoint, session.token)
-        update { it.copy(history = history) }
+        update { it.copy(history = history, archivedHistory = null) }
+        val allowFiles = try {
+            gateway.canUploadFiles(profile.endpoint, session.token)
+        } catch (failure: ApiException) {
+            if (failure.status == 401) throw failure
+            false
+        }
+        update { it.copy(fileUploadAllowed = allowFiles) }
     }
 
     private fun refresh() = authenticated { profile, session -> loadCatalog(profile, session) }
+
+    private fun loadArchivedHistory() = authenticated { profile, session ->
+        val archive = gateway.getArchivedHistory(profile.endpoint, session.token)
+        update { it.copy(archivedHistory = archive) }
+    }
+
+    private fun setPinned(id: String, pinned: Boolean) = authenticated { profile, session ->
+        val entry = gateway.setConversationPinned(profile.endpoint, session.token, id, pinned)
+        val notice = "This conversation’s pin status changed on the server. Try again."
+            .takeIf { entry.pinned != pinned }
+        update { it.withConversationOrganization(entry).copy(notice = notice) }
+    }
+
+    private fun setArchived(id: String, archived: Boolean) = authenticated { profile, session ->
+        val entry = gateway.setConversationArchived(profile.endpoint, session.token, id, archived)
+        val notice = "This conversation’s archive status changed on the server. Try again."
+            .takeIf { entry.archived != archived }
+        update { it.withConversationOrganization(entry).copy(notice = notice) }
+    }
 
     private fun setDefaultModel(id: String?) {
         val profile = current.activeProfile ?: return
@@ -192,20 +244,25 @@ internal class ClientViewModel(
 
     private fun open(id: String) = authenticated { profile, session ->
         val conversation = gateway.loadConversation(profile.endpoint, session.token, id)
+        val editor = editorFor(id)
         update {
             it.copy(
                 conversation = conversation,
                 selectedModel = it.models.find { model -> model.id == conversation.modelId } ?: it.selectedModel,
                 destination = Destination.CHAT,
-                draft = "",
+                draft = editor.text,
+                draftAttachments = editor.files,
+                attachmentError = null,
             )
         }
     }
 
     private fun delete(id: String) = authenticated { profile, session ->
         gateway.deleteConversation(profile.endpoint, session.token, id)
+        drafts.remove(id)
         update {
             it.copy(history = it.history.filterNot { entry -> entry.id == id },
+                archivedHistory = it.archivedHistory?.filterNot { entry -> entry.id == id },
                 conversation = it.conversation?.takeUnless { chat -> chat.id == id })
         }
     }
@@ -218,28 +275,89 @@ internal class ClientViewModel(
         update {
             it.copy(
                 history = it.history.map { entry -> if (entry.id == id) entry.copy(title = renamed.title) else entry },
+                archivedHistory = it.archivedHistory?.map { entry -> if (entry.id == id) entry.copy(title = renamed.title) else entry },
                 conversation = if (it.conversation?.id == id) renamed else it.conversation,
             )
         }
     }
 
+    private fun attachFiles(action: ClientAction.AttachFiles) {
+        if (action.profileId != current.activeProfile?.id || !current.canAttachFiles || action.sources.isEmpty()) return
+        val space = MaxDraftAttachments - current.draftAttachments.size
+        if (space <= 0) {
+            update { it.copy(attachmentError = "You can attach up to $MaxDraftAttachments files per message.") }
+            return
+        }
+        authenticated { profile, session ->
+            update { it.copy(attachmentError = null) }
+            var failure: String? = null
+            for (source in action.sources.take(space)) {
+                var name: String? = null
+                try {
+                    val file = source.read()
+                    name = file.name
+                    if (file.contentType.startsWith("image/") &&
+                        (!current.canAttachImages || !isRasterAttachmentType(file.contentType))
+                    ) throw ApiException(null, "This model or server does not support the selected image.")
+                    update { it.copy(attachmentProgress = AttachmentProgress(file.name, AttachmentStage.UPLOADING)) }
+                    val saved = gateway.uploadAttachment(profile.endpoint, session.token, file) {
+                        update { it.copy(attachmentProgress = AttachmentProgress(file.name, AttachmentStage.PROCESSING)) }
+                    }
+                    update { it.copy(draftAttachments = it.draftAttachments + saved) }
+                } catch (error: ApiException) {
+                    if (error.status == 401) throw error
+                    if (failure == null) {
+                        failure = listOfNotNull(name, error.message, "Choose the file again to retry.").joinToString(" ")
+                    }
+                } finally {
+                    update { it.copy(attachmentProgress = null) }
+                }
+            }
+            val limit = "You can attach up to $MaxDraftAttachments files per message."
+                .takeIf { action.sources.size > space }
+            update { it.copy(attachmentError = failure ?: limit) }
+        }
+    }
+
+    private fun editorFor(id: String?): EditorDraft {
+        val currentId = current.conversation?.id
+        val editor = EditorDraft(current.draft, current.draftAttachments)
+        if (currentId == id) return editor
+        if (editor.text.isNotBlank() || editor.files.isNotEmpty()) {
+            drafts[currentId] = editor
+            if (drafts.size > 24) drafts.remove(drafts.keys.first())
+        }
+        return drafts.remove(id) ?: EditorDraft()
+    }
+
+    private data class EditorDraft(val text: String = "", val files: List<ChatAttachment> = emptyList())
+
     private fun send() {
         val prompt = current.draft.trim()
+        val files = current.draftAttachments
         val model = current.selectedModel ?: return
         val previous = current.conversation
-        if (prompt.isEmpty()) return
+        if ((prompt.isEmpty() && files.isEmpty()) || !current.attachmentsSupported) return
         authenticated { profile, session ->
             val turns = previous?.messages.orEmpty()
-            val user = ChatMessage(identifier(), Role.USER, prompt)
+            val user = ChatMessage(identifier(), Role.USER, prompt, attachments = files)
             val requested = Conversation(
                 id = previous?.id.orEmpty(),
-                title = previous?.title ?: prompt.lineSequence().first().take(64),
+                title = previous?.title ?: prompt.lineSequence().first().ifBlank { files.first().name }.take(64),
                 messages = turns + user,
                 modelId = model.id,
             )
-            val saved = gateway.saveConversation(profile.endpoint, session.token, requested).copy(modelId = model.id)
+            update { it.copy(isSending = true) }
+            val saved = try {
+                gateway.saveConversation(profile.endpoint, session.token, requested).copy(modelId = model.id)
+            } finally {
+                update { it.copy(isSending = false) }
+            }
             remember(saved)
-            update { it.copy(draft = it.draft.takeUnless { draft -> draft.trim() == prompt }.orEmpty()) }
+            update {
+                it.copy(draft = it.draft.takeUnless { draft -> draft.trim() == prompt }.orEmpty(),
+                    draftAttachments = it.draftAttachments.filterNot(files::contains), attachmentError = null)
+            }
             generate(profile, session, saved, saved)
         }
     }
@@ -286,9 +404,24 @@ internal class ClientViewModel(
         }
     }
 
-    private fun remember(conversation: Conversation) = update {
-        val entry = ConversationSummary(conversation.id, conversation.title)
-        it.copy(conversation = conversation, history = listOf(entry) + it.history.filterNot { item -> item.id == entry.id })
+    private fun remember(conversation: Conversation) = update { state ->
+        val entry = ConversationSummary(conversation.id, conversation.title, conversation.pinned, conversation.archived)
+        state.withConversationSummary(entry).copy(conversation = conversation)
+    }
+
+    private fun ClientState.withConversationOrganization(entry: ConversationSummary): ClientState {
+        val active = conversation
+        val updated = if (active?.id == entry.id) active.copy(pinned = entry.pinned, archived = entry.archived) else active
+        return withConversationSummary(entry).copy(conversation = updated)
+    }
+
+    private fun ClientState.withConversationSummary(entry: ConversationSummary): ClientState {
+        val active = history.filterNot { it.id == entry.id }
+        val archive = archivedHistory?.filterNot { it.id == entry.id }
+        return copy(
+            history = if (entry.archived) active else listOf(entry) + active,
+            archivedHistory = if (entry.archived && archive != null) listOf(entry) + archive else archive,
+        )
     }
 
     private fun Conversation.withReply(reply: ChatMessage) = copy(messages = messages + reply)
@@ -315,9 +448,12 @@ internal class ClientViewModel(
 
     private fun clearAccount(destination: Destination) {
         account = null
+        drafts.clear()
         update {
             it.copy(accountName = null, models = emptyList(), selectedModel = null,
-                history = emptyList(), conversation = null, draft = "", destination = destination)
+                history = emptyList(), archivedHistory = null, conversation = null, draft = "",
+                fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
+                attachmentError = null, destination = destination)
         }
     }
 

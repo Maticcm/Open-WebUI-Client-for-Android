@@ -1,6 +1,8 @@
 package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.AttachmentInput
+import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.ReplyEvent
@@ -53,6 +55,51 @@ class OpenWebUiApiTest {
         val entity = Json.parseToJsonElement(request.body.readUtf8()).objectValue()
         assertEquals("fixture@example.test", entity.string("email"))
         assertEquals("synthetic-password", entity.string("password"))
+    }
+
+    @Test
+    fun readsEffectiveChatUploadPermission() = runBlocking {
+        backend.enqueue(json("""{"role":"user","permissions":{"chat":{"file_upload":true}}}"""))
+        backend.enqueue(json("""{"role":"user","permissions":{"chat":{"file_upload":false}}}"""))
+        assertTrue(api.canUploadFiles(lab(), "test-session"))
+        assertFalse(api.canUploadFiles(lab(), "test-session"))
+        assertEquals("/webui/api/v1/auths/", backend.takeRequest().path)
+        assertEquals("Bearer test-session", backend.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test
+    fun waitsForServerDocumentProcessingAfterMultipartUpload() = runBlocking {
+        backend.enqueue(json("""{"id":"f-1","filename":"notes.txt","data":{"status":"pending"}}"""))
+        backend.enqueue(json("""{"status":"completed"}"""))
+        var processingStarted = false
+        val result = api.uploadAttachment(lab(), "test-session",
+            AttachmentInput("notes.txt", "text/plain", "fixture notes".encodeToByteArray())) {
+            processingStarted = true
+        }
+
+        assertEquals(ChatAttachment("f-1", "notes.txt", "text/plain"), result)
+        assertTrue(processingStarted)
+        val upload = backend.takeRequest()
+        assertEquals("/webui/api/v1/files/?process=true", upload.path)
+        assertEquals("POST", upload.method)
+        assertTrue(upload.getHeader("Content-Type").orEmpty().startsWith("multipart/form-data;"))
+        assertTrue(upload.body.readUtf8().contains("fixture notes"))
+        assertEquals("/webui/api/v1/files/f-1/process/status", backend.takeRequest().path)
+    }
+
+    @Test
+    fun sendsImageReferencesAsPartsAndDocumentsAsRetrievalFiles() = runBlocking {
+        val prompt = message.copy(attachments = listOf(
+            ChatAttachment("image-1", "photo.png", "image/png"),
+            ChatAttachment("doc-1", "notes.txt", "text/plain"),
+        ))
+        backend.enqueue(json("""{"choices":[{"index":0,"message":{"content":"Ready"}}]}"""))
+        assertEquals(listOf(ReplyEvent.Text("Ready")),
+            api.streamReply(lab(), "test-session", "fixture", listOf(prompt)).toList())
+        val payload = Json.parseToJsonElement(backend.takeRequest().body.readUtf8()).objectValue()
+        assertEquals("doc-1", payload.array("files").single().objectValue().string("id"))
+        val image = payload.array("messages").single().objectValue().array("content").last().objectValue()
+        assertEquals("image-1", image.nested("image_url")?.string("url"))
     }
 
     @Test
@@ -191,11 +238,72 @@ class OpenWebUiApiTest {
     @Test
     fun historyListIncludesPinnedAndFolderChats() = runBlocking {
         backend.enqueue(json("""[{"id":"chat","title":"A chat"}]"""))
-        assertEquals("A chat", api.getHistory(lab(), "test-session").single().title)
+        backend.enqueue(json("""[{"id":"pinned","title":"Pinned chat"}]"""))
+        val history = api.getHistory(lab(), "test-session")
+        assertEquals(listOf("Pinned chat", "A chat"), history.map { it.title })
+        assertTrue(history.first().pinned)
         val request = backend.takeRequest()
         assertEquals("/webui/api/v1/chats/", request.requestUrl!!.encodedPath)
-        assertEquals("true", request.requestUrl!!.queryParameter("include_pinned"))
         assertEquals("true", request.requestUrl!!.queryParameter("include_folders"))
+        assertEquals("/webui/api/v1/chats/pinned", backend.takeRequest().path)
+    }
+
+    @Test
+    fun archivedHistoryReadsSummaryPages() = runBlocking {
+        val firstPage = (1..60).joinToString(",", "[", "]") { id -> """{"id":"$id","title":"Chat $id"}""" }
+        backend.enqueue(json(firstPage))
+        backend.enqueue(json("""[{"id":"61","title":"Last archived chat"}]"""))
+
+        val history = api.getArchivedHistory(lab(), "test-session")
+
+        assertEquals(61, history.size)
+        assertTrue(history.all { it.archived })
+        assertEquals("/webui/api/v1/chats/archived?page=1", backend.takeRequest().path)
+        assertEquals("/webui/api/v1/chats/archived?page=2", backend.takeRequest().path)
+    }
+
+    @Test
+    fun pinSkipsToggleWhenServerAlreadyMatches() = runBlocking {
+        backend.enqueue(json("""{"id":"chat","title":"Pinned","archived":false,"pinned":true}"""))
+
+        val pinned = api.setConversationPinned(lab(), "test-session", "chat", true)
+
+        assertTrue(pinned.pinned)
+        assertEquals("GET", backend.takeRequest().method)
+        assertEquals(1, backend.requestCount)
+    }
+
+    @Test
+    fun archiveRestoresAuthoritativeFlagsWithoutSendingConversationContent() = runBlocking {
+        backend.enqueue(json("""{"id":"chat","title":"Archived","archived":true,"pinned":true}"""))
+        backend.enqueue(json("""{"id":"chat","title":"Restored","archived":false,"pinned":true}"""))
+
+        val updated = api.setConversationArchived(lab(), "test-session", "chat", false)
+
+        assertFalse(updated.archived)
+        assertTrue(updated.pinned)
+        assertEquals("Restored", updated.title)
+        assertEquals("/webui/api/v1/chats/chat", backend.takeRequest().path)
+        val toggle = backend.takeRequest()
+        assertEquals("POST", toggle.method)
+        assertEquals("/webui/api/v1/chats/chat/archive", toggle.path)
+        assertEquals("{}", toggle.body.readUtf8())
+    }
+
+    @Test
+    fun ownershipRejectionKeepsAVerifiedSession() {
+        backend.enqueue(json("""{"id":"chat","title":"Archived","archived":true}"""))
+        backend.enqueue(MockResponse().setResponseCode(401))
+        backend.enqueue(json("""{"id":"user"}"""))
+
+        val error = assertThrows(ApiException::class.java) {
+            runBlocking { api.setConversationArchived(lab(), "test-session", "chat", false) }
+        }
+
+        assertEquals(403, error.status)
+        assertEquals("/webui/api/v1/chats/chat", backend.takeRequest().path)
+        assertEquals("/webui/api/v1/chats/chat/archive", backend.takeRequest().path)
+        assertEquals("/webui/api/v1/auths/", backend.takeRequest().path)
     }
 
     @Test

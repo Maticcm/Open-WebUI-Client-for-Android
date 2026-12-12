@@ -17,6 +17,8 @@ READING_DEMO = (
     "| Surface | Result |\n| --- | --- |\n| Composer | Ready |\n| Sources | Available |"
 )
 SOURCES = [{"source": {"name": "Local reading fixture"}, "document": ["Synthetic reference excerpt."]}]
+LONG_DEMO = "\n\n".join(f"## Section {index}\n\nThis section checks a stable reading position during a live stream."
+                          for index in range(1, 21))
 
 
 class FixtureHandler(BaseHTTPRequestHandler):
@@ -38,7 +40,8 @@ class FixtureHandler(BaseHTTPRequestHandler):
             self.reply({"error": "Unsupported fixture route"}, 404)
 
     def do_POST(self):
-        if self.path.rstrip("/") != "/v1/chat/completions":
+        route = self.path.rstrip("/")
+        if route not in ("/v1/chat/completions", "/v1/embeddings"):
             self.reply({"error": "Unsupported fixture route"}, 404)
             return
         try:
@@ -52,12 +55,36 @@ class FixtureHandler(BaseHTTPRequestHandler):
         except ValueError:
             self.reply({"error": "Invalid JSON request"}, 400)
             return
+        if route == "/v1/embeddings":
+            inputs = request.get("input", [])
+            inputs = inputs if isinstance(inputs, list) else [inputs]
+            self.reply({"object": "list", "model": "fixture-embedding", "data": [
+                {"object": "embedding", "index": index, "embedding": [1.0, 0.0, 0.0]}
+                for index, _ in enumerate(inputs)
+            ], "usage": {"prompt_tokens": 1, "total_tokens": 1}})
+            return
         metadata = {"id": "chatcmpl-fixture", "created": 0, "model": MODEL}
         messages = request.get("messages", [])
         last_user = next((message.get("content") for message in reversed(messages)
                           if isinstance(message, dict) and message.get("role") == "user"), None)
         reading_demo = last_user == "Show the reading demo"
-        answer = READING_DEMO if reading_demo else ANSWER
+        long_demo = last_user == "Show the scroll demo"
+        image_resolved = isinstance(last_user, list) and any(
+            isinstance(part, dict) and part.get("type") == "image_url" and
+            str(part.get("image_url", {}).get("url", "")).startswith("data:image/")
+            for part in last_user
+        )
+        document_retrieved = "marmalade-orbit-624" in json.dumps(messages)
+        if reading_demo:
+            answer = READING_DEMO
+        elif long_demo:
+            answer = LONG_DEMO
+        elif image_resolved:
+            answer = "Open WebUI resolved the attached image and sent its pixels to the provider."
+        elif document_retrieved:
+            answer = "The retrieved document contains the marker marmalade-orbit-624."
+        else:
+            answer = ANSWER
         if request.get("stream"):
             events = []
             if reading_demo:
@@ -84,6 +111,8 @@ class FixtureHandler(BaseHTTPRequestHandler):
                     self.wfile.flush()
                     if reading_demo:
                         time.sleep(.25)
+                    if long_demo:
+                        time.sleep(.22)
             except (BrokenPipeError, ConnectionResetError):
                 pass
         else:

@@ -141,14 +141,19 @@ private fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Unit
                         HistoryPanel(
                             state,
                             onAction = {
-                                dismissInput()
-                                scope.launch { drawer.close() }
+                                if (it is ClientAction.OpenConversation || it == ClientAction.NewChat ||
+                                    it == ClientAction.OpenServers || it == ClientAction.OpenSettings
+                                ) {
+                                    dismissInput()
+                                    scope.launch { drawer.close() }
+                                }
                                 onAction(it)
                             },
                             onClose = {
                                 dismissInput()
                                 scope.launch { drawer.close() }
                             },
+                            visible = drawer.isOpen,
                         )
                     }
                 },

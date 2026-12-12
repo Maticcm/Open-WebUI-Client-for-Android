@@ -16,7 +16,13 @@ data class ServerProfile(
 )
 
 class Account(val token: String, val displayName: String)
-data class ChatModel(val id: String, val name: String)
+data class ChatModel(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    val fileUpload: Boolean? = null,
+    val vision: Boolean? = null,
+)
 enum class Role { USER, ASSISTANT }
 data class Citation(val title: String, val url: String? = null, val excerpt: String? = null)
 data class ChatMessage(
@@ -25,6 +31,7 @@ data class ChatMessage(
     val text: String,
     val reasoning: String = "",
     val citations: List<Citation> = emptyList(),
+    val attachments: List<ChatAttachment> = emptyList(),
 )
 
 sealed interface ReplyEvent {
@@ -37,8 +44,15 @@ data class Conversation(
     val title: String,
     val messages: List<ChatMessage>,
     val modelId: String? = null,
+    val pinned: Boolean = false,
+    val archived: Boolean = false,
 )
-data class ConversationSummary(val id: String, val title: String)
+data class ConversationSummary(
+    val id: String,
+    val title: String,
+    val pinned: Boolean = false,
+    val archived: Boolean = false,
+)
 
 enum class Destination { CHAT, SERVERS, SIGN_IN, SETTINGS, TYPOGRAPHY, FONT_LICENSES }
 enum class Appearance { SYSTEM, LIGHT, DARK }
@@ -63,15 +77,26 @@ data class ClientState(
     val models: List<ChatModel> = emptyList(),
     val selectedModel: ChatModel? = null,
     val history: List<ConversationSummary> = emptyList(),
+    val archivedHistory: List<ConversationSummary>? = null,
     val conversation: Conversation? = null,
     val draft: String = "",
+    val fileUploadAllowed: Boolean = false,
+    val draftAttachments: List<ChatAttachment> = emptyList(),
+    val attachmentProgress: AttachmentProgress? = null,
+    val attachmentError: String? = null,
+    val isSending: Boolean = false,
     val isBusy: Boolean = false,
     val isStreaming: Boolean = false,
     val notice: String? = null,
     val appearance: Appearance = Appearance.SYSTEM,
     val reading: ReadingPreferences = ReadingPreferences(),
     val destination: Destination = Destination.SERVERS,
-)
+) {
+    val canAttachFiles: Boolean get() = fileUploadAllowed && selectedModel?.let { it.fileUpload != false } == true
+    val canAttachImages: Boolean get() = canAttachFiles && selectedModel?.vision != false
+    val attachmentsSupported: Boolean get() =
+        draftAttachments.isEmpty() || (canAttachFiles && (canAttachImages || draftAttachments.none { it.isImage }))
+}
 
 sealed interface ClientAction {
     data object NewChat : ClientAction
@@ -84,14 +109,21 @@ sealed interface ClientAction {
     data object OpenFontLicenses : ClientAction
     data object OpenChat : ClientAction
     data object Refresh : ClientAction
+    data object LoadArchivedHistory : ClientAction
     data object SignOut : ClientAction
     data object DismissNotice : ClientAction
+    data object CancelUpload : ClientAction
+    data object DismissAttachmentError : ClientAction
     data class Draft(val text: String) : ClientAction
+    data class AttachFiles(val profileId: String, val sources: List<AttachmentSource>) : ClientAction
+    data class RemoveDraftAttachment(val id: String) : ClientAction
     data class SelectModel(val id: String) : ClientAction
     data class SetDefaultModel(val id: String?) : ClientAction
     data class OpenConversation(val id: String) : ClientAction
     data class DeleteConversation(val id: String) : ClientAction
     data class RenameConversation(val id: String, val title: String) : ClientAction
+    data class SetConversationPinned(val id: String, val pinned: Boolean) : ClientAction
+    data class SetConversationArchived(val id: String, val archived: Boolean) : ClientAction
     data class Connect(val name: String, val address: String, val allowHttp: Boolean) : ClientAction
     data class SelectServer(val id: String) : ClientAction
     data class RemoveServer(val id: String) : ClientAction
@@ -106,7 +138,17 @@ interface OpenWebUiGateway {
     suspend fun probe(server: ServerEndpoint): String
     suspend fun signIn(server: ServerEndpoint, email: String, password: String): Account
     suspend fun getModels(server: ServerEndpoint, token: String): List<ChatModel>
+    suspend fun canUploadFiles(server: ServerEndpoint, token: String): Boolean
+    suspend fun uploadAttachment(
+        server: ServerEndpoint,
+        token: String,
+        file: AttachmentInput,
+        onProcessing: () -> Unit,
+    ): ChatAttachment
     suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary>
+    suspend fun getArchivedHistory(server: ServerEndpoint, token: String): List<ConversationSummary>
+    suspend fun setConversationPinned(server: ServerEndpoint, token: String, id: String, pinned: Boolean): ConversationSummary
+    suspend fun setConversationArchived(server: ServerEndpoint, token: String, id: String, archived: Boolean): ConversationSummary
     suspend fun loadConversation(server: ServerEndpoint, token: String, id: String): Conversation
     suspend fun saveConversation(server: ServerEndpoint, token: String, conversation: Conversation): Conversation
     fun streamReply(

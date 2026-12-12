@@ -2,6 +2,8 @@ package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.AttachmentInput
+import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.ChatModel
 import com.maticcm.openwebuiclient.core.Conversation
@@ -9,6 +11,7 @@ import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
 import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.ServerEndpoint
+import com.maticcm.openwebuiclient.core.isRasterAttachmentType
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
@@ -18,6 +21,7 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
@@ -34,8 +38,11 @@ import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
@@ -96,28 +103,121 @@ class OpenWebUiApi : OpenWebUiGateway {
             .objectValue().array("data").mapNotNull { item ->
                 val value = item as? JsonObject ?: return@mapNotNull null
                 val id = value.string("id")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-                ChatModel(id, value.string("name")?.takeIf(String::isNotBlank) ?: id)
+                val metadata = value.nested("info")?.nested("meta")
+                val capabilities = metadata?.nested("capabilities")
+                ChatModel(
+                    id = id,
+                    name = value.string("name")?.takeIf(String::isNotBlank) ?: id,
+                    description = metadata?.string("description")?.takeIf(String::isNotBlank)?.take(1000),
+                    fileUpload = capabilities?.boolean("file_upload"),
+                    vision = capabilities?.boolean("vision"),
+                )
             }.distinctBy { it.id }
 
+    override suspend fun canUploadFiles(server: ServerEndpoint, token: String): Boolean {
+        val session = request(server, listOf("api", "v1", "auths", ""), token).objectValue()
+        return session.string("role") == "admin" ||
+            session.nested("permissions")?.nested("chat")?.boolean("file_upload") == true
+    }
+
+    override suspend fun uploadAttachment(
+        server: ServerEndpoint,
+        token: String,
+        file: AttachmentInput,
+        onProcessing: () -> Unit,
+    ): ChatAttachment {
+        val process = !isRasterAttachmentType(file.contentType)
+        val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", file.name, file.bytes.toRequestBody(file.contentType.toMediaTypeOrNull()))
+            .build()
+        val uploaded = request(server, FILE_PATH + "", token,
+            query = mapOf("process" to process.toString()), rawBody = multipart).objectValue()
+        val id = uploaded.requiredString("id")
+        val attachment = ChatAttachment(id, uploaded.string("filename") ?: file.name,
+            uploaded.nested("meta")?.string("content_type") ?: file.contentType)
+        if (!process) return attachment
+        var processingState = uploaded.nested("data")
+        onProcessing()
+        repeat(60) {
+            when (processingState?.string("status")) {
+                "completed" -> return attachment
+                "failed" -> throw ApiException(null, "The server could not process this file.")
+            }
+            delay(1000)
+            processingState = request(server, FILE_PATH + listOf(id, "process", "status"), token).objectValue()
+        }
+        throw ApiException(null, "The file is still processing on the server.")
+    }
+
     override suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary> {
+        val history = getChatPages(server, token, CHAT_PATH + "", mapOf("include_folders" to "true"))
+        val pinned = (request(server, CHAT_PATH + "pinned", token) as? JsonArray ?: throw invalidResponse())
+            .conversationSummaries().map { it.copy(pinned = true) }
+        return (pinned + history).distinctBy { it.id }
+    }
+
+    override suspend fun getArchivedHistory(server: ServerEndpoint, token: String): List<ConversationSummary> =
+        getChatPages(server, token, CHAT_PATH + "archived").map { it.copy(archived = true) }
+
+    private suspend fun getChatPages(
+        server: ServerEndpoint,
+        token: String,
+        path: List<String>,
+        query: Map<String, String> = emptyMap(),
+    ): List<ConversationSummary> {
         val chats = linkedMapOf<String, ConversationSummary>()
-        // Pinned chats and chats placed in folders otherwise disappear from this endpoint.
         for (page in 1..MAX_HISTORY_PAGES) {
             val response = request(
                 server,
-                CHAT_PATH + "",
+                path,
                 token,
-                query = mapOf("page" to page.toString(), "include_pinned" to "true", "include_folders" to "true"),
+                query = query + ("page" to page.toString()),
             ) as? JsonArray ?: throw invalidResponse()
             val previousCount = chats.size
-            response.forEach { item ->
-                val value = item as? JsonObject ?: return@forEach
-                val id = value.string("id")?.takeIf(String::isNotBlank) ?: return@forEach
-                chats.putIfAbsent(id, ConversationSummary(id, value.string("title").orEmpty()))
-            }
+            response.conversationSummaries().forEach { chats.putIfAbsent(it.id, it) }
             if (response.size < PAGE_SIZE || chats.size == previousCount) break
         }
         return chats.values.toList()
+    }
+
+    private fun JsonArray.conversationSummaries() = mapNotNull { item ->
+        (item as? JsonObject)?.takeIf { !it.string("id").isNullOrBlank() }?.toConversationSummary()
+    }
+
+    override suspend fun setConversationPinned(
+        server: ServerEndpoint,
+        token: String,
+        id: String,
+        pinned: Boolean,
+    ): ConversationSummary = setChatFlag(server, token, id, operation = "pin", target = pinned) { it.pinned }
+
+    override suspend fun setConversationArchived(
+        server: ServerEndpoint,
+        token: String,
+        id: String,
+        archived: Boolean,
+    ): ConversationSummary = setChatFlag(server, token, id, operation = "archive", target = archived) { it.archived }
+
+    private suspend fun setChatFlag(
+        server: ServerEndpoint,
+        token: String,
+        id: String,
+        operation: String,
+        target: Boolean,
+        currentValue: (ConversationSummary) -> Boolean,
+    ): ConversationSummary {
+        try {
+            val current = readConversation(server, token, id).toConversationSummary()
+            if (currentValue(current) == target) return current
+            // These endpoints toggle the stored flag. Never replay the POST after an ambiguous failure.
+            return request(server, CHAT_PATH + listOf(id, operation), token, body = buildJsonObject {})
+                .objectValue().toConversationSummary().also { if (it.id != id) throw invalidResponse() }
+        } catch (failure: ApiException) {
+            if (failure.status != 401) throw failure
+            // Upstream also returns 401 when the authenticated user does not own this chat.
+            request(server, listOf("api", "v1", "auths", ""), token).objectValue()
+            throw ApiException(403, "This conversation is unavailable or your account cannot change it.")
+        }
     }
 
     override suspend fun loadConversation(server: ServerEndpoint, token: String, id: String): Conversation =
@@ -149,12 +249,10 @@ class OpenWebUiApi : OpenWebUiGateway {
         val body = buildJsonObject {
             put("model", modelId)
             put("stream", true)
-            put("messages", JsonArray(messages.map { message ->
-                buildJsonObject {
-                    put("role", message.role.wireName)
-                    put("content", message.text)
-                }
-            }))
+            put("messages", JsonArray(messages.map(ChatMessage::toCompletionMessage)))
+            val documents = messages.flatMap(ChatMessage::attachments)
+                .filterNot(ChatAttachment::isImage).distinctBy(ChatAttachment::id)
+            if (documents.isNotEmpty()) put("files", JsonArray(documents.map(ChatAttachment::toWireFile)))
         }
         val request = buildRequest(server, listOf("api", "chat", "completions"), token, body)
             .newBuilder().header("Accept", "text/event-stream, application/json").build()
@@ -195,8 +293,9 @@ class OpenWebUiApi : OpenWebUiGateway {
         query: Map<String, String> = emptyMap(),
         body: JsonElement? = null,
         delete: Boolean = false,
+        rawBody: RequestBody? = null,
     ): JsonElement = suspendCancellableCoroutine { continuation ->
-        val request = buildRequest(server, path, token, body, query, delete)
+        val request = buildRequest(server, path, token, body, query, delete, rawBody)
         val client = if (request.method == "GET") readHttp else http
         val call = client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
@@ -226,6 +325,7 @@ class OpenWebUiApi : OpenWebUiGateway {
         body: JsonElement? = null,
         query: Map<String, String> = emptyMap(),
         delete: Boolean = false,
+        rawBody: RequestBody? = null,
     ): Request {
         val request = Request.Builder()
             .url(endpointUrl(server, path, query))
@@ -237,6 +337,7 @@ class OpenWebUiApi : OpenWebUiGateway {
             request.header("Authorization", "Bearer $token")
         }
         return when {
+            rawBody != null -> request.post(rawBody).build()
             body != null -> request.post(body.toString().toRequestBody(JSON)).build()
             delete -> request.delete().build()
             else -> request.get().build()
@@ -246,6 +347,7 @@ class OpenWebUiApi : OpenWebUiGateway {
     private companion object {
         val JSON = "application/json".toMediaType()
         val CHAT_PATH = listOf("api", "v1", "chats")
+        val FILE_PATH = listOf("api", "v1", "files")
         const val PAGE_SIZE = 60
         const val MAX_HISTORY_PAGES = 20
     }
@@ -285,6 +387,7 @@ private fun Response.requireSuccess() {
         401 -> "The server did not accept the credentials or the session expired."
         403 -> "Your account cannot perform this action on this server."
         404 -> "This server did not provide the requested Open WebUI feature."
+        413 -> "This request exceeds the server’s size limit."
         429 -> "The server is receiving too many requests. Try again shortly."
         in 500..599 -> "The server could not complete this request."
         else -> "The server rejected this request (HTTP $code)."

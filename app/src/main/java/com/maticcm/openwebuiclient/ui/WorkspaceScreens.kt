@@ -1,5 +1,6 @@
 package com.maticcm.openwebuiclient.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -24,10 +26,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +41,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -50,6 +54,7 @@ import com.maticcm.openwebuiclient.core.Appearance
 import com.maticcm.openwebuiclient.core.ChatModel
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
+import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.Destination
 import com.maticcm.openwebuiclient.core.ReadingPreferences
 import com.maticcm.openwebuiclient.core.ReadingSize
@@ -144,7 +149,7 @@ internal fun ServerScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
         } else {
             InkButton("Add server", { adding = true }, leading = Glyph.Plus)
         }
-        if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (state.isBusy) InkProgress()
     }
     val selected = state.profiles.find { it.id == remove }
     if (selected != null) ConfirmRemoval(selected, { remove = null }) {
@@ -192,7 +197,7 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
             enabled = email.isNotBlank() && password.isNotEmpty() && !state.isBusy,
             leading = Glyph.Forward,
         )
-        if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (state.isBusy) InkProgress()
     }
 }
 
@@ -293,70 +298,130 @@ private fun PreferenceToggle(label: String, enabled: Boolean, onChange: (Boolean
 }
 
 @Composable
-internal fun HistoryPanel(state: ClientState, onAction: (ClientAction) -> Unit, onClose: (() -> Unit)?) {
-    var query by rememberSaveable { mutableStateOf("") }
+internal fun HistoryPanel(
+    state: ClientState,
+    onAction: (ClientAction) -> Unit,
+    onClose: (() -> Unit)?,
+    visible: Boolean = true,
+) {
+    var historyQuery by rememberSaveable { mutableStateOf("") }
+    var archiveQuery by rememberSaveable { mutableStateOf("") }
+    var showArchive by rememberSaveable { mutableStateOf(false) }
+    var requestedArchive by remember { mutableStateOf(false) }
     var delete by rememberSaveable { mutableStateOf<String?>(null) }
     var rename by rememberSaveable { mutableStateOf<String?>(null) }
     var title by rememberSaveable { mutableStateOf("") }
+    val historyScroll = rememberLazyListState()
+    val archiveScroll = rememberLazyListState()
+    val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
-    val matches = state.history.filter { it.title.contains(query.trim(), ignoreCase = true) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    val query = if (showArchive) archiveQuery else historyQuery
+    val entries = if (showArchive) state.archivedHistory.orEmpty() else state.history
+    val matches = entries.filter { it.title.ifBlank { "Untitled chat" }.contains(query.trim(), ignoreCase = true) }
+    val (pinned, recent) = matches.partition { !showArchive && query.isBlank() && it.pinned }
+    val returnToHistory = {
+        focus.clearFocus()
+        showArchive = false
+    }
+    BackHandler(enabled = visible && showArchive, onBack = returnToHistory)
+    LaunchedEffect(visible, showArchive, state.isBusy) {
+        if (visible && showArchive && !state.isBusy && !requestedArchive) {
+            requestedArchive = true
+            onAction(ClientAction.LoadArchivedHistory)
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 60.dp),
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BrandMark(30.dp, framed = false)
-            Text("Conversations", Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleLarge)
+            if (showArchive) IconAction(Glyph.Back, "Back to conversations", returnToHistory)
+            Text(
+                if (showArchive) "Archived" else "Conversations",
+                Modifier.weight(1f).padding(start = if (showArchive) 0.dp else 8.dp).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!showArchive) {
+                IconAction(Glyph.Write, "New chat", { onAction(ClientAction.NewChat) }, enabled = !state.isBusy)
+            }
             if (onClose != null) IconAction(Glyph.Close, "Close conversations", onClose, tint = colors.onSurfaceVariant)
         }
-        InkButton("New chat", { onAction(ClientAction.NewChat) }, leading = Glyph.Write, enabled = !state.isBusy)
-        InkField(query, { query = it }, "Search chats",
-            Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp), search = true)
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            item {
-                Box(Modifier.padding(start = 4.dp, top = 7.dp, bottom = 6.dp)) {
-                    SectionLabel(if (query.isBlank()) "Recent chats" else "Search results")
-                }
-            }
-            if (matches.isEmpty()) item {
-                Text(
-                    if (query.isBlank()) "Your conversations will appear here." else "No matching conversations.",
-                    Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            items(matches, key = { it.id }) { conversation ->
-                val selected = state.conversation?.id == conversation.id
-                val shape = RoundedCornerShape(8.dp)
-                Row(
-                    Modifier.fillMaxWidth().clip(shape)
-                        .background(if (selected) colors.surfaceContainerHigh else Color.Transparent),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        Modifier.weight(1f)
-                            .selectable(selected, enabled = !state.isBusy, role = Role.Tab) {
-                                onAction(ClientAction.OpenConversation(conversation.id))
-                            }.heightIn(min = Layout.touchTarget).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    ) {
-                        AppIcon(Glyph.Chat, size = 16.dp, color = if (selected) InkAccent() else colors.onSurfaceVariant)
-                        Text(conversation.title.ifBlank { "Untitled chat" }, maxLines = 2,
-                            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        InkField(
+            query,
+            { if (showArchive) archiveQuery = it else historyQuery = it },
+            if (showArchive) "Search archive" else "Search chats",
+            Modifier.fillMaxWidth().padding(bottom = 8.dp), search = true,
+        )
+        val openChat: (String) -> Unit = { onAction(ClientAction.OpenConversation(it)) }
+        val renameChat: (ConversationSummary) -> Unit = { entry ->
+            rename = entry.id
+            title = entry.title
+        }
+        LazyColumn(
+            state = if (showArchive) archiveScroll else historyScroll,
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (showArchive && state.archivedHistory == null) {
+                item {
+                    if (state.isBusy) {
+                        Text(
+                            "Loading archived chats…",
+                            Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        InkButton("Retry archive", { onAction(ClientAction.LoadArchivedHistory) },
+                            leading = Glyph.Refresh, filled = false)
                     }
-                    HistoryActions(
-                        enabled = !state.isBusy,
-                        onRename = {
-                            rename = conversation.id
-                            title = conversation.title
-                        },
-                        onDelete = { delete = conversation.id },
+                }
+            } else if (matches.isEmpty()) {
+                item {
+                    val emptyText = when {
+                        query.isNotBlank() -> "No matching conversations."
+                        showArchive -> "No archived conversations."
+                        state.isBusy -> "Loading conversations…"
+                        else -> "Your conversations will appear here."
+                    }
+                    Text(
+                        emptyText, Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                     )
                 }
+            } else {
+                if (pinned.isNotEmpty()) item { HistorySection("Pinned") }
+                items(pinned, key = { it.id }) { entry ->
+                    HistoryRow(entry, state.conversation?.id == entry.id, !state.isBusy,
+                        onAction, openChat, renameChat, { delete = it })
+                }
+                if (!showArchive && recent.isNotEmpty()) {
+                    item { HistorySection(if (query.isBlank()) "Recent" else "Search results") }
+                }
+                items(recent, key = { it.id }) { entry ->
+                    HistoryRow(entry, state.conversation?.id == entry.id, !state.isBusy,
+                        onAction, openChat, renameChat, { delete = it })
+                }
+            }
+        }
+        if (!showArchive) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !state.isBusy, role = Role.Button) {
+                        focus.clearFocus()
+                        requestedArchive = false
+                        showArchive = true
+                    }
+                    .heightIn(min = Layout.touchTarget).padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AppIcon(Glyph.Archive, color = colors.onSurfaceVariant, size = 17.dp)
+                Text("Archived chats", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                AppIcon(Glyph.Forward, color = colors.onSurfaceVariant, size = 14.dp)
             }
         }
         Hairline()
@@ -401,20 +466,78 @@ internal fun HistoryPanel(state: ClientState, onAction: (ClientAction) -> Unit, 
 }
 
 @Composable
-private fun HistoryActions(enabled: Boolean, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun HistorySection(label: String) {
+    Box(Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp)) {
+        SectionLabel(label)
+    }
+}
+
+@Composable
+private fun HistoryRow(
+    entry: ConversationSummary,
+    selected: Boolean,
+    enabled: Boolean,
+    onAction: (ClientAction) -> Unit,
+    onOpen: (String) -> Unit,
+    onRename: (ConversationSummary) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+            .background(if (selected) colors.surfaceContainerHigh else Color.Transparent),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f)
+                .selectable(selected, enabled = enabled, role = Role.Button) { onOpen(entry.id) }
+                .heightIn(min = Layout.touchTarget).padding(start = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(
+                Modifier.size(width = 2.dp, height = 22.dp)
+                    .background(if (selected) colors.onSurface else Color.Transparent, RoundedCornerShape(1.dp)),
+            )
+            Text(entry.title.ifBlank { "Untitled chat" }, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium)
+        }
+        HistoryActions(entry, enabled, onAction, { onRename(entry) }, { onDelete(entry.id) })
+    }
+}
+
+@Composable
+private fun HistoryActions(
+    entry: ConversationSummary,
+    enabled: Boolean,
+    onAction: (ClientAction) -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconAction(Glyph.More, "Conversation actions", { open = true }, enabled = enabled,
+        IconAction(Glyph.More, "Actions for ${entry.title.ifBlank { "Untitled chat" }}", { open = true }, enabled = enabled,
             tint = MaterialTheme.colorScheme.onSurfaceVariant)
         InkMenu(expanded = open, onClose = { open = false }) {
+            if (!entry.archived) {
+                InkButton(if (entry.pinned) "Unpin" else "Pin", {
+                    open = false
+                    onAction(ClientAction.SetConversationPinned(entry.id, !entry.pinned))
+                }, Modifier.fillMaxWidth(), leading = Glyph.Pin, enabled = enabled, filled = false)
+            }
             InkButton("Rename", {
                 open = false
                 onRename()
-            }, Modifier.fillMaxWidth(), leading = Glyph.Write, filled = false)
+            }, Modifier.fillMaxWidth(), leading = Glyph.Write, enabled = enabled, filled = false)
+            InkButton(if (entry.archived) "Restore to history" else "Archive", {
+                open = false
+                onAction(ClientAction.SetConversationArchived(entry.id, !entry.archived))
+            }, Modifier.fillMaxWidth(), leading = if (entry.archived) Glyph.Unarchive else Glyph.Archive,
+                enabled = enabled, filled = false)
             InkButton("Delete", {
                 open = false
                 onDelete()
-            }, Modifier.fillMaxWidth(), leading = Glyph.Trash, filled = false, destructive = true)
+            }, Modifier.fillMaxWidth(), leading = Glyph.Trash, enabled = enabled, filled = false, destructive = true)
         }
     }
 }
@@ -429,18 +552,17 @@ internal fun ModelPicker(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val selectedId = if (forDefault) state.activeProfile?.defaultModelId else state.selectedModel?.id
-    val matches = state.models.filter { it.name.contains(query.trim(), ignoreCase = true) || it.id.contains(query.trim(), ignoreCase = true) }
+    val needle = query.trim()
+    val matches = state.models.filter {
+        it.name.contains(needle, ignoreCase = true) || it.id.contains(needle, ignoreCase = true) ||
+            it.description?.contains(needle, ignoreCase = true) == true
+    }
     InkSheet(onClose) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-            Text(if (forDefault) "Default model" else "Choose a model", Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall)
-            state.activeProfile?.let { profile ->
-                Text(profile.name, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            InkField(query, { query = it }, "Search models", Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            SheetHeading(if (forDefault) "Default model" else "Choose a model", onClose)
+            InkField(query, { query = it }, "Search models", Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 search = true)
-            LazyColumn(Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 390.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp).selectableGroup()) {
                 if (forDefault && query.isBlank()) item {
                     ChoiceRow("Automatic", selectedId == null, subtitle = "Use the available server models", onSelect = onClearDefault)
                 }
@@ -449,8 +571,13 @@ internal fun ModelPicker(
                         Modifier.padding(vertical = 12.dp))
                 }
                 items(matches, key = { it.id }) { model ->
-                    ChoiceRow(model.name, model.id == selectedId,
-                        subtitle = model.id.takeUnless { it == model.name }) { onSelect(model.id) }
+                    val capabilities = listOfNotNull(
+                        "Image input".takeIf { model.vision == true },
+                        "File uploads".takeIf { model.fileUpload == true },
+                    ).joinToString(" · ").takeIf(String::isNotBlank)
+                    val summary = listOfNotNull(model.description, capabilities)
+                        .joinToString("\n").takeIf(String::isNotBlank) ?: model.id.takeUnless { it == model.name }
+                    ChoiceRow(model.name, model.id == selectedId, subtitle = summary) { onSelect(model.id) }
                 }
             }
         }

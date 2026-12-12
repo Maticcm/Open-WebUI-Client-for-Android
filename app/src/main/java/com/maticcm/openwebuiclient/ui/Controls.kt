@@ -1,5 +1,11 @@
 package com.maticcm.openwebuiclient.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,16 +39,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import kotlin.math.PI
+import kotlin.math.cos
 
 @Composable
 internal fun InkButton(
@@ -155,6 +166,33 @@ internal fun Hairline(modifier: Modifier = Modifier) {
 internal fun SectionLabel(label: String) {
     Text(label, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun InkProgress(modifier: Modifier = Modifier) {
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    val phase = rememberInfiniteTransition(label = "Waiting").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 1050, easing = LinearEasing)),
+        label = "Waiting phase",
+    )
+    Canvas(modifier.size(width = 28.dp, height = 16.dp).semantics {
+        progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+    }) {
+        repeat(3) { index ->
+            val brightness = .32f + .68f * ((cos((phase.value - index * .2) * 2 * PI) + 1) / 2).toFloat()
+            drawCircle(ink.copy(alpha = brightness), radius = 2.dp.toPx(),
+                center = Offset(size.width * (index + 1) / 4f, size.height / 2))
+        }
+    }
+}
+
+@Composable
+internal fun SheetHeading(title: String, onClose: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        IconAction(Glyph.Close, "Close ${title.lowercase()}", onClose, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
