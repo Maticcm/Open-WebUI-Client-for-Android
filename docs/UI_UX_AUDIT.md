@@ -142,7 +142,7 @@ Use the local `upstream-reference` evidence folder. The reference remains Open W
 | after.mp4 | 20 / 167 | 18 ms | 31 ms | 34 ms | 65 ms | 468 ms | 23423 / 153928 |
 | folder-release.mp4 | 11 / 274 | 9 ms | 18 ms | 18 ms | 31 ms | — | — |
 
-The keyboard opening no longer visibly swings up and then down in the sampled frames. On dismissal the editor still briefly moves down before settling. The p99 regression and different frame counts preclude a general performance claim. Repeat on physical 60, 90 and 120 Hz devices. A warm launch that returned zero was excluded. The cold launch used force-stop and a separate launch command.
+The keyboard opening no longer visibly swings up and then down in the sampled frames. A later frame-by-frame trace corrected the initial impression of rebound on dismissal. See the compact sidebar retest below. The p99 regression and different frame counts preclude a general performance claim. Repeat on physical 60, 90 and 120 Hz devices. A warm launch that returned zero was excluded. The cold launch used force-stop and a separate launch command.
 
 The baseline register covers 25 journeys. This pass changed six areas directly (drawer, composer, saved conversations, offline recovery, dictation and history actions). No journey has cleared all four release gates. The 115 upstream workflow rows include 3 marked Verified, 1 Verified locally, 6 with verified and partial scope, 15 partial, 8 partial with missing pieces, 1 implemented, 80 unstarted and 1 blocked with missing pieces. See NATIVE_FEATURE_PARITY.md for scope.
 
@@ -151,7 +151,7 @@ The baseline register covers 25 journeys. This pass changed six areas directly (
 | S1 · Resolved | P0 | Change editor contents or shared attachments while dictating with auto-send. The result requires review. | VoiceLabTest changingEditorDuringVoiceRequiresReview |
 | S2 · Resolved | P1 | Move a lab chat into Voice tests, cold launch and reopen the folder. The chat is filed once. | folder-flow.mp4, native-reloaded.png, folder-release.mp4 |
 | S3 · Resolved | P1 | Open a chat, start a new one, disable emulator connectivity and reopen the first. A saved copy appears. Restore connectivity and tap Retry to return online. | native-offline.png, native-retried.png |
-| S4 · Open | P1 | Open the composer and dismiss the keyboard. Inspect the remaining rebound and slow frames. | after.mp4, after.txt |
+| S4 · Open | P1 | Open the composer and dismiss the keyboard. Inspect slow frames and compare composer coordinates across repeated runs. | after.mp4, after.txt |
 | S5 · Open | P2 | Leave history open across local midnight and check date boundaries. Recompute on a day or timezone change while visible. | HistoryPanel source review, pending clock test |
 
 These follow-ups contain one resolved P0, two resolved P1s, one open P1 and one open P2. The broader I1–I8 gates remain separately tracked. The offline fallback is memory-only, limited to six conversations, a 750,000 character content budget and 15 minutes from insertion. It does not survive process death. The saved-state test covers search and expansion through Compose restoration, not full process recreation.
@@ -159,3 +159,11 @@ These follow-ups contain one resolved P0, two resolved P1s, one open P1 and one 
 The release comparison was followed by light and dark sidebar checks, 2.0 font scale, a wide landscape configuration and a return to the original density. Inspect native-lightfolder.png, native-lightsort.png, native-scaled.png and native-widepanel.png. The supplied SVG artwork was checked in native-launcherdrawer.png and native-icon-{light,dark}.png. Legacy and themed launcher variants still need visual checks.
 
 JVM reports show 44 passes. The Android runner reported OK for 11 cases including one assumption-gated live Whisper test, giving 10 executed passes, zero failures, zero blocked automated tests and one unexecuted upload. This includes a 10,000-chat rapid search, a 1,000-model selection and folder/search restoration. The initial search assertion matched both the query and the result. The revised test uses a numeric substring to distinguish the two.
+
+### Compact sidebar retest · 670179f
+
+On the disposable Pixel the phone panel now occupies 328 dp at standard text scale. New Chat sits in the header. History options beside search contains folder creation, archived chats and two sort orders. The account opens the server sheet directly. Compact conversation spacing selects 40 dp rows at font scales through 1.15, with 48 dp rows otherwise. The smaller touch area is a tradeoff for compact mode. Compare native-release-brand.png, native-slim2.png, native-slim2menu.png, native-slim-light.png and native-slim-large2.png in upstream-reference. The first large-type pass truncated the header. The second pass fits it on two lines.
+
+The UI now reads new local day boundaries on resume, date, time and time zone broadcasts. The instrumented calendar test covered 23 and 25 hour days in Budapest. S5 still needs a live midnight transition. The release and debug builds passed, lint had zero errors and 22 warnings, and 44 JVM tests passed. Twelve Android tests ran successfully and the opt-in upload remained skipped. Tests cover new chat, creation dialog submission, archive access and restoration.
+
+For S4, tracking the top edge of the editor at x=1000 in the 1080px recordings shows the baseline moving from y=1283 to 2103 and back to 966 on dismissal. In both after.mp4 and slim-confirm.mp4 it moved monotonically from 1283 to 966. The latest release recording with search showed 62/131 janky frames, p50 27 ms, p90 53 ms, p95 65 ms, p99 81 ms and 57 slow issue draw commands. This is worse than the earlier sample. The emulator was also being used interactively, so repeat under controlled conditions before attributing the difference to the changes. The first slim-release-flow recording did not follow the expected sequence and is excluded.
