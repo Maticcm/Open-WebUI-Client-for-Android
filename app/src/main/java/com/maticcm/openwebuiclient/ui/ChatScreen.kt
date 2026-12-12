@@ -121,6 +121,15 @@ internal fun ChatScreen(
     val resting = welcome && emptyDraft && !(editorActive && keyboardVisible)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         ChatBar(state, onHistory, onNew = { onAction(ClientAction.NewChat) })
+        if (state.staleConversation) {
+            Row(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Offline · Saved copy", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                InkButton("Retry", { state.conversation?.let { onAction(ClientAction.OpenConversation(it.id)) } },
+                    enabled = !state.isBusy, filled = false)
+            }
+        }
         Box(
             Modifier.weight(1f)
                 .widthIn(max = Layout.contentWidth).fillMaxWidth(),
@@ -167,7 +176,7 @@ internal fun ChatScreen(
                     ConversationContent(
                         state.conversation?.id, messages, state.isStreaming,
                         reading = state.reading,
-                        onRegenerate = if (!state.isBusy && state.selectedModel != null) {
+                        onRegenerate = if (!state.staleConversation && !state.isBusy && state.selectedModel != null) {
                             { onAction(ClientAction.Regenerate) }
                         } else null,
                     )
@@ -189,7 +198,7 @@ internal fun ChatScreen(
                 onAction(ClientAction.Send)
             },
             onStop = { onAction(ClientAction.Stop) },
-            canSend = state.selectedModel != null && !state.isBusy && state.attachmentsSupported,
+            canSend = !state.staleConversation && state.selectedModel != null && !state.isBusy && state.attachmentsSupported,
             streaming = state.isStreaming,
             animate = state.reading.animateComposer,
             focusRequester = focusRequester,

@@ -155,12 +155,14 @@ internal fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Uni
                     } ?: return@awaitEachGesture
                     dismissInput()
                     velocity.addPosition(start.uptimeMillis, start.position)
+                    var lastMove = start.uptimeMillis
                     val completed = horizontalDrag(start.id) { change ->
+                        lastMove = change.uptimeMillis
                         velocity.addPosition(change.uptimeMillis, change.position)
                         motion.move(motion.fraction + direction * change.positionChange().x / widthPx)
                         change.consume()
                     }
-                    val speed = velocity.calculateVelocity().x * direction
+                    val speed = if (android.os.SystemClock.uptimeMillis() - lastMove > 100) 0f else velocity.calculateVelocity().x * direction
                     val expand = when {
                         !completed -> motion.open
                         speed > fling -> true
@@ -172,7 +174,7 @@ internal fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Uni
             }
 
         // Register before HistoryPanel so archive/search back actions take priority.
-        PredictiveBackHandler(enabled = modal) { events ->
+        PredictiveBackHandler(enabled = modal && motion.open) { events ->
             val start = motion.fraction
             try {
                 events.collect { motion.move(start * (1f - it.progress)) }
@@ -230,9 +232,11 @@ internal fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Uni
                 }
             }
         }
+        var restoreFocus by remember { mutableStateOf(false) }
         LaunchedEffect(modal, persistent) {
             if (!persistent && inputMode.inputMode == InputMode.Keyboard) {
-                if (modal) panelFocus.requestFocus() else editorFocus.requestFocus()
+                if (modal) panelFocus.requestFocus() else if (restoreFocus) editorFocus.requestFocus()
+                restoreFocus = modal
             }
         }
     }

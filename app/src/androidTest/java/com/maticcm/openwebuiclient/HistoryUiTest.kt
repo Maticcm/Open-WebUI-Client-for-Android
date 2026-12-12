@@ -4,6 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
+import com.maticcm.openwebuiclient.core.ChatFolder
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +24,26 @@ import org.junit.Test
 
 class HistoryUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun folderAndSearchSurviveSavedStateRestoration() {
+        val restore = StateRestorationTester(compose)
+        val state = ClientState(
+            foldersEnabled = true, folders = listOf(ChatFolder("f", "Design")),
+            history = listOf(ConversationSummary("c", "Interview", folderId = "f")),
+        )
+        restore.setContent {
+            OpenWebUiTheme(Appearance.LIGHT) { HistoryPanel(state, onAction = {}, onClose = null) }
+        }
+        compose.onNodeWithText("Interview").assertDoesNotExist()
+        compose.onNodeWithText("Design").performClick()
+        restore.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Interview").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput("Design interview")
+        restore.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Search results").assertIsDisplayed()
+        compose.onNodeWithText("Interview").assertIsDisplayed()
+    }
 
     @Test
     fun pinnedChatCanBeArchivedAndRestored() {

@@ -94,6 +94,7 @@ data class ClientState(
     val folders: List<ChatFolder> = emptyList(),
     val foldersEnabled: Boolean = false,
     val conversation: Conversation? = null,
+    val staleConversation: Boolean = false,
     val draft: String = "",
     val fileUploadAllowed: Boolean = false,
     val draftAttachments: List<ChatAttachment> = emptyList(),
@@ -149,7 +150,7 @@ sealed interface ClientAction {
     data class SetReading(val reading: ReadingPreferences) : ClientAction
 }
 
-class ApiException(val status: Int?, message: String) : Exception(message)
+class ApiException(val status: Int?, message: String, val offline: Boolean = false) : Exception(message)
 
 interface OpenWebUiGateway {
     suspend fun probe(server: ServerEndpoint): String

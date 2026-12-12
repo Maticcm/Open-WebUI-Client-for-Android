@@ -457,8 +457,8 @@ private fun Response.requireSuccess() {
 private fun Exception.toApiException() = when (this) {
     is ApiException -> this
     is SSLException -> ApiException(null, "Could not verify the server’s secure connection.")
-    is SocketTimeoutException -> ApiException(null, "The server took too long to respond.")
+    is SocketTimeoutException -> ApiException(null, "The server took too long to respond.", offline = true)
     is SerializationException -> invalidResponse()
-    is IOException -> ApiException(null, "Could not reach the server. Check your connection and server address.")
+    is IOException -> ApiException(null, "Could not reach the server. Check your connection and server address.", offline = true)
     else -> invalidResponse()
 }
