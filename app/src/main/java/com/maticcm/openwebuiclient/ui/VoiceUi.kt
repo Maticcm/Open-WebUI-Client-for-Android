@@ -40,7 +40,7 @@ internal val LocalVoice = staticCompositionLocalOf<VoiceController?> { null }
 internal fun VoiceHost(state: ClientState, model: ClientViewModel, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val voice = remember(state.activeProfile?.id, state.accountName) {
+    val voice = remember(state.activeProfile?.id, state.accountName, state.sessionGeneration) {
         model.voiceService()?.let {
             VoiceController(context, it, { model.state.value }, model::dispatch, model::saveVoiceTurn)
         }

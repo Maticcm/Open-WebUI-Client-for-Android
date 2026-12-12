@@ -38,7 +38,7 @@ fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
                     NoticeStrip(notice) { onAction(ClientAction.DismissNotice) }
                 }
                 // Keep UI state inside its authenticated session, including during sign-out.
-                key(state.activeProfile?.id, state.accountName) {
+                key(state.activeProfile?.id, state.accountName, state.sessionGeneration) {
                     val pages = rememberSaveableStateHolder()
                     val target = AppPage(state.destination, state.destination == Destination.CHAT && voice?.call == true)
                     AnimatedContent(

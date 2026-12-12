@@ -89,6 +89,7 @@ data class ClientState(
     val profiles: List<ServerProfile> = emptyList(),
     val activeProfile: ServerProfile? = null,
     val accountName: String? = null,
+    val sessionGeneration: Long = 0,
     val models: List<ChatModel> = emptyList(),
     val selectedModel: ChatModel? = null,
     val history: List<ConversationSummary> = emptyList(),
@@ -162,7 +163,7 @@ class ApiException(val status: Int?, message: String, val offline: Boolean = fal
 
 data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false)
 
-interface OpenWebUiGateway {
+interface OpenWebUiGateway : ChatSearchGateway {
     suspend fun probe(server: ServerEndpoint): String
     suspend fun signIn(server: ServerEndpoint, email: String, password: String): Account
     suspend fun getModels(server: ServerEndpoint, token: String): List<ChatModel>

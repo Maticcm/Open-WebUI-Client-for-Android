@@ -14,6 +14,7 @@ import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationSummary
+import com.maticcm.openwebuiclient.core.ConversationSearch
 import com.maticcm.openwebuiclient.core.Destination
 import com.maticcm.openwebuiclient.core.MaxDraftAttachments
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
@@ -45,6 +46,7 @@ internal class ClientViewModel(
     val state = mutableState.asStateFlow()
     private val current get() = state.value
     private var account: Account? = null
+    private var generation = UUID.randomUUID().mostSignificantBits
     private var work: Job? = null
     private val cache = com.maticcm.openwebuiclient.core.ConversationCache()
     private var reloadChatId: String? = null
@@ -56,6 +58,35 @@ internal class ClientViewModel(
             val active = saved.profiles.find { it.id == saved.activeId }
             mutableState.update { it.copy(profiles = saved.profiles, appearance = saved.appearance, reading = saved.reading) }
             if (active != null) activate(active)
+        }
+    }
+
+    fun conversationSearch(): ConversationSearch? {
+        val owner = account ?: return null
+        val endpoint = current.activeProfile?.endpoint ?: return null
+        return object : ConversationSearch {
+            private suspend fun <T> request(block: suspend () -> T): T {
+                if (account !== owner) throw CancellationException()
+                return try {
+                    block().also { if (account !== owner) throw CancellationException() }
+                } catch (error: ApiException) {
+                    if (error.status == 401 && account === owner) {
+                        viewModelScope.launch {
+                            while (account === owner && work?.isCompleted == false) work?.join()
+                            if (account === owner) authenticated { _, _ -> throw error }
+                        }
+                    }
+                    throw error
+                }
+            }
+
+            override suspend fun page(query: String, number: Int) = request {
+                gateway.searchChats(endpoint, owner.token, query, number)
+            }
+
+            override suspend fun snippet(query: String, id: String) = request {
+                gateway.searchSnippet(endpoint, owner.token, id, query)
+            }
         }
     }
 
@@ -202,9 +233,10 @@ internal class ClientViewModel(
         reloadChatId = null
         drafts.clear()
         account = null
+        generation++
         update {
             it.copy(
-                activeProfile = profile, accountName = null, models = emptyList(),
+                activeProfile = profile, accountName = null, sessionGeneration = generation, models = emptyList(),
                 selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false,
                 draft = if (switchingServers) "" else it.draft,
                 chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
@@ -219,7 +251,8 @@ internal class ClientViewModel(
         }
         val restored = store.loadSession(profile) ?: return
         account = restored
-        update { it.copy(accountName = restored.displayName, destination = Destination.CHAT) }
+        generation++
+        update { it.copy(accountName = restored.displayName, sessionGeneration = generation, destination = Destination.CHAT) }
         loadCatalog(profile, restored)
     }
 
@@ -230,7 +263,8 @@ internal class ClientViewModel(
             val signedIn = gateway.signIn(profile.endpoint, action.email.trim(), action.password)
             store.saveSession(profile, signedIn)
             account = signedIn
-            update { it.copy(accountName = signedIn.displayName, destination = Destination.CHAT) }
+            generation++
+            update { it.copy(accountName = signedIn.displayName, sessionGeneration = generation, destination = Destination.CHAT) }
             loadCatalog(profile, signedIn)
         }
     }
@@ -651,6 +685,7 @@ internal class ClientViewModel(
 
     private fun clearAccount(destination: Destination) {
         account = null
+        generation++
         cache.clear()
         reloadChatId = null
         drafts.clear()
@@ -661,7 +696,7 @@ internal class ClientViewModel(
             persistPreference { store.saveReading(settings) }
         }
         update {
-            it.copy(accountName = null, models = emptyList(), selectedModel = null,
+            it.copy(accountName = null, sessionGeneration = generation, models = emptyList(), selectedModel = null,
                 history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, draft = "",
                 chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)

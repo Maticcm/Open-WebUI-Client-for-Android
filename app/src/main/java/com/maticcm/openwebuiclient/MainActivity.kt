@@ -10,6 +10,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import com.maticcm.openwebuiclient.ui.LocalConversationSearch
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
@@ -44,7 +47,10 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = navigation)
             }
             com.maticcm.openwebuiclient.ui.VoiceHost(state, model) {
-                OpenWebUiApp(state, model::dispatch)
+                val search = remember(state.activeProfile?.id, state.accountName, state.sessionGeneration) { model.conversationSearch() }
+                CompositionLocalProvider(LocalConversationSearch provides search) {
+                    OpenWebUiApp(state, model::dispatch)
+                }
             }
         }
     }

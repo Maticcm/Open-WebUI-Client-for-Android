@@ -149,7 +149,23 @@ internal fun HistoryPanel(
             else -> remember { index.search(query) }
         }
     }
-    val searchScroll = key(query, showArchive) { rememberLazyListState() }
+    val searchScroll = rememberLazyListState()
+    var lastFilter by rememberSaveable { mutableStateOf(query) }
+    LaunchedEffect(query, showArchive) {
+        if (lastFilter != query) searchScroll.requestScrollToItem(0)
+        lastFilter = query
+    }
+    val service = LocalConversationSearch.current
+    val term = query.trim()
+    val remote = remember(service, term, showArchive, visible, entries) {
+        if (service != null && visible && !showArchive && term.isNotEmpty())
+            ConversationMatches(service, term) else null
+    }
+    val results = key(remote) { remote?.state?.collectAsState()?.value ?: SearchResults() }
+    LaunchedEffect(remote) { remote?.next() }
+    val additional = remember(results.page, matches, byName) {
+        results.additionalChats(matches.orEmpty(), byName)
+    }
     BackHandler(enabled = visible && (showArchive || onClose != null || searching) && query.isNotEmpty()) {
         focus.clearFocus()
         if (showArchive) archiveQuery = "" else historyQuery = ""
@@ -256,6 +272,25 @@ internal fun HistoryPanel(
                 }
             } else if (ready == null || matches == null) {
                 item("index-loading") { InkProgress(Modifier.padding(12.dp)) }
+            } else if (remote != null) {
+                if (matches.isNotEmpty()) {
+                    item("titles") { HistorySection("Chats") }
+                    chatRows(matches)
+                }
+                if (additional.isNotEmpty()) {
+                    item("in-messages") { HistorySection("In messages") }
+                    items(additional, key = { "chat:" + it.id }, contentType = { "match" }) { entry ->
+                        MessageMatch(entry, remote,
+                            selected = state.conversation?.id == entry.id, enabled = !state.isBusy,
+                            onOpen = openChat)
+                    }
+                }
+                val noHits = matches.isEmpty() && additional.isEmpty()
+                if (noHits || results.loading || results.failure != null || results.page.nextPage != null) {
+                    item("server-status") {
+                        SearchStatus(remote, results, noHits)
+                    }
+                }
             } else if (entries.isEmpty() || (flat && matches.isEmpty())) {
                 item("empty-history") {
                     Text(when {
