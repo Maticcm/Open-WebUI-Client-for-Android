@@ -27,6 +27,7 @@ internal class AndroidAudio(private val context: Context, private val interrupte
     }
     private var held = false
     private var oldMode: Int? = null
+    private var oldSpeakerphone: Boolean? = null
     private var player: MediaPlayer? = null
     var audible by mutableStateOf(false)
         private set
@@ -47,6 +48,7 @@ internal class AndroidAudio(private val context: Context, private val interrupte
         }
         if (call && oldMode == null) {
             oldMode = manager.mode
+            if (Build.VERSION.SDK_INT < 31) oldSpeakerphone = manager.isSpeakerphoneOn
             manager.mode = AudioManager.MODE_IN_COMMUNICATION
         }
     }
@@ -73,10 +75,11 @@ internal class AndroidAudio(private val context: Context, private val interrupte
     fun releaseFocus() {
         oldMode?.let {
             if (Build.VERSION.SDK_INT >= 31) manager.clearCommunicationDevice()
-            else manager.isSpeakerphoneOn = false
+            else oldSpeakerphone?.let { previous -> manager.isSpeakerphoneOn = previous }
             manager.mode = it
         }
         oldMode = null
+        oldSpeakerphone = null
         if (held) manager.abandonAudioFocus(focus)
         held = false
     }
