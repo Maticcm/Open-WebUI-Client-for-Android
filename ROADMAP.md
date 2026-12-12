@@ -9,10 +9,10 @@ Beta 1 focuses on connecting a server and completing a text conversation. The [t
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 77/629 | 12.24% |
+| Automated test coverage | 78/629 | 12.40% |
 | Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 90 IMPLEMENTED · 17 PARTIAL · 455 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 90 IMPLEMENTED · 18 PARTIAL · 454 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -119,7 +119,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Remove queued turn · CHAT-06.04 · missing
 - [x] Edit user text · CHAT-07.01 · verified
 - [x] Edit assistant text · CHAT-07.02 · verified
-- [ ] Delete message · CHAT-07.03 · missing
+- [ ] Delete message · CHAT-07.03 · partial
 - [ ] Regenerate response · CHAT-08.01 · implemented
 - [ ] Retry failed turn · CHAT-08.02 · implemented
 - [ ] Continue response · CHAT-08.03 · missing

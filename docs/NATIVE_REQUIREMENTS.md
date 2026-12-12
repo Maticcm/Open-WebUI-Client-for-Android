@@ -85,7 +85,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-06.04 | Remove queued turn | M | M | - | - | - | No native flow |
 | CHAT-07.01 | Edit user text | V | V | P | Branch | K | edit-prompt.mp4 and native-edit-user-saved, new text branch only |
 | CHAT-07.02 | Edit assistant text | V | V | - | Branch | K | native-edit-assistant-saved, save as copy only |
-| CHAT-07.03 | Delete message | M | M | - | - | - | No native flow |
+| CHAT-07.03 | Delete message | P | P | - | ChatBeta | - | v0.14 server branch repair and UI confirmation passed, message-delete-final-lab.txt and message-delete-light.png. Other versions, shared accounts and concurrent edits remain open |
 | CHAT-08.01 | Regenerate response | I | I | - | Branch | K | See family |
 | CHAT-08.02 | Retry failed turn | I | I | - | - | - | See family |
 | CHAT-08.03 | Continue response | M | M | - | - | - | No native flow |

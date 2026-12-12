@@ -11,10 +11,10 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 77/629 | 12.24% |
+| Automated test coverage | 78/629 | 12.40% |
 | Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 90 IMPLEMENTED · 17 PARTIAL · 455 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 90 IMPLEMENTED · 18 PARTIAL · 454 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
@@ -54,3 +54,7 @@ Prompt clone command generation now applies NFD normalization using MIT-licensed
 Manual title suggestion now calls the v0.14 system-model endpoint from Rename. A disposable provider fixture exercised invalid output, a suggestion, Cancel and Save; the synthetic chat was removed and the original mock restored. See title-suggestion-success.png and title-suggestion-build2.log. Real provider output, v0.13 compatibility, light-theme and motion remain open. Dark status-bar icons on dark dialog backgrounds are tracked as I9.
 
 I9 status icon contrast was corrected for shared dialogs. Rename was checked on API 37 in both app themes and with the keyboard open. See dialog-dark-fixed.png, dialog-light-fixed.png and dialog-dark-ime.png under verify-current. OverlaySystemBarsTest passed on API 37 for live theme changes. Other overlay types and Android versions remain to be tested.
+
+Pre-API 31 voice calls now restore the previous speakerphone setting after audio focus is released. LegacyAudioRouteTest passed on a disposable Android 7 emulator for both initial states (verify-current/legacy-route-confirmed.txt). Bluetooth and physical-device routing remain open.
+
+Individual message deletion follows upstream role-specific permissions and sibling rules. Compose and v0.14 branch-repair tests passed (message-delete-final-ui.txt and message-delete-final-lab.txt), and a light confirmation was inspected. Other versions, real restricted/shared accounts, concurrent edits and dark-mode motion remain open. Latest unit run passed 125 tests (message-delete-final-unit.log).

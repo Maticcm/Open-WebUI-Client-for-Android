@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Delete individual messages with confirmation and server-repaired conversation history.
+
+- Restore the previous speakerphone setting after voice calls on older Android versions.
+
 - Suggest a conversation title in the rename dialog using the server task model.
 
 - Add individual prompt export with server permission checks.

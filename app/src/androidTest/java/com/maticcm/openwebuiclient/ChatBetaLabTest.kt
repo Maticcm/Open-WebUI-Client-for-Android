@@ -102,6 +102,34 @@ class ChatBetaLabTest {
         check(read.messages.last().modelId == fixtureId)
     }
 
+    @Test fun deleteMessageKeepsReparentedGrandchildOnRealServer() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        runBlocking {
+            val profiles = store.load()
+            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(profile))
+            val api = OpenWebUiApi()
+            val nonce = java.util.UUID.randomUUID().toString()
+            val messages = listOf(
+                ChatMessage("$nonce-q", Role.USER, "Fixture question"),
+                ChatMessage("$nonce-a", Role.ASSISTANT, "Fixture answer", modelId = fixtureId),
+                ChatMessage("$nonce-next", Role.USER, "Fixture next question"),
+                ChatMessage("$nonce-last", Role.ASSISTANT, "Fixture later answer", modelId = fixtureId),
+            )
+            val saved = api.saveConversation(profile.endpoint, session.token,
+                Conversation("", "Deletion test fixture", messages, modelId = fixtureId))
+            try {
+                val result = api.deleteMessage(profile.endpoint, session.token, saved.id, messages[1].id)
+                check(result.messages.map { it.id } == listOf(messages[0].id, messages[3].id))
+                val reloaded = api.loadConversation(profile.endpoint, session.token, saved.id)
+                check(reloaded.messages.map { it.id } == result.messages.map { it.id })
+            } finally { api.deleteConversation(profile.endpoint, session.token, saved.id) }
+        }
+    }
+
     @Test fun stoppedReplyKeepsPartialTextInServerHistory() = stoppedReply(false)
 
     @Test fun stoppedReplyRetainsTextWhenSaveAcknowledgementIsLost() = stoppedReply(true)

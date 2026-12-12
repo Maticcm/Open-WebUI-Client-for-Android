@@ -171,7 +171,7 @@ class OpenWebUiApi : OpenWebUiGateway {
     override suspend fun getChatPermissions(server: ServerEndpoint, token: String): ChatPermissions {
         val session = request(server, listOf("api", "v1", "auths", ""), token).objectValue()
         val role = session.string("role")
-        if (role == "admin") return ChatPermissions(uploadFiles = true, importChats = true, editChats = true, workspacePrompts = true, exportPrompts = true, importPrompts = true)
+        if (role == "admin") return ChatPermissions(uploadFiles = true, importChats = true, editChats = true, workspacePrompts = true, exportPrompts = true, importPrompts = true, deleteMessages = true, deleteResponses = true)
         if (role != "user") return ChatPermissions()
         val chat = session.nested("permissions")?.nested("chat")
         return ChatPermissions(
@@ -181,6 +181,9 @@ class OpenWebUiApi : OpenWebUiGateway {
             uploadFiles = chat?.boolean("file_upload") == true,
             // Older sessions omit chat.import. Upstream allows it by default and checks it on each write.
             editChats = chat?.containsKey("edit") != true || chat.boolean("edit") == true,
+            deleteMessages = chat?.boolean("delete_message") == true,
+            // Upstream defaults missing permission differently for user messages and responses.
+            deleteResponses = chat?.containsKey("delete_message") != true || chat.boolean("delete_message") == true,
             importChats = chat?.containsKey("import") != true || chat.boolean("import") == true,
         )
     }
@@ -499,6 +502,16 @@ class OpenWebUiApi : OpenWebUiGateway {
         val result = request(server, path, token, body = payload).objectValue()
         if (existing != null && result.requiredString("id") != conversation.id) throw invalidResponse()
         result.toConversation()
+    }
+
+    override suspend fun deleteMessage(server: ServerEndpoint, token: String, chatId: String, messageId: String): Conversation {
+        require(chatId.isNotBlank() && messageId.isNotBlank())
+        val response = request(server, CHAT_PATH + listOf(chatId, "messages", messageId), token, delete = true).objectValue()
+        if (response.requiredString("id") != chatId) throw invalidResponse()
+        val history = response.nested("chat")?.nested("history")?.nested("messages") ?: throw invalidResponse()
+        if (history.containsKey(messageId)) throw invalidResponse()
+        val conversation = response.toConversation()
+        return conversation
     }
 
     override suspend fun deleteConversation(server: ServerEndpoint, token: String, id: String) =

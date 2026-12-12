@@ -292,6 +292,7 @@ internal class ClientViewModel(
             }
             is ClientAction.SetDefaultModel -> setDefaultModel(action.id)
             is ClientAction.OpenConversation -> open(action.id)
+            is ClientAction.DeleteMessage -> deleteMessage(action)
             is ClientAction.EditTurn -> editTurn(action)
             is ClientAction.SelectBranch -> selectBranch(action)
             is ClientAction.CloneConversation -> copyChat(action.id)
@@ -392,7 +393,7 @@ internal class ClientViewModel(
                 activeProfile = profile, accountName = null, pendingUserSave = false, sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(),
                 selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false,
                 draft = if (switchingServers) "" else it.draft,
-                workspacePrompts = false, chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
+                workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
                 draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
                 attachmentError = null,
                 restoringSession = !justChecked, destination = Destination.SIGN_IN,
@@ -468,7 +469,7 @@ internal class ClientViewModel(
             ChatPermissions()
         }
         if (!permissions.workspacePrompts) promptEditor.value = null
-        update { it.copy(fileUploadAllowed = permissions.uploadFiles, chatEditAllowed = permissions.editChats,
+        update { it.copy(fileUploadAllowed = permissions.uploadFiles, chatEditAllowed = permissions.editChats, chatDeleteMessageAllowed = permissions.deleteMessages, chatDeleteResponseAllowed = permissions.deleteResponses,
             workspacePrompts = permissions.workspacePrompts, chatImportAllowed = permissions.importChats) }
     }
 
@@ -586,6 +587,42 @@ internal class ClientViewModel(
         }
         pendingReads[id] = job
         job.start()
+    }
+
+    private fun deleteMessage(action: ClientAction.DeleteMessage) {
+        val state = current
+        val chat = state.conversation ?: return
+        val index = chat.messages.indexOfFirst { it.id == action.messageId }
+        if (index < 0 || !chat.supportsBranchEdits || state.isBusy || state.isStreaming || state.staleConversation ||
+            state.pendingUserSave || chat.unconfirmedReply || chat.id != action.chatId) return
+        val message = chat.messages[index]
+        if (message.role == Role.USER && (!state.chatDeleteMessageAllowed || (index == 0 && message.alternatives.size < 2))) return
+        if (message.role == Role.ASSISTANT && (!state.chatDeleteResponseAllowed || message.alternatives.size < 2)) return
+        authenticated { profile, session ->
+            // Recheck the frontend permission before using an owner-only endpoint.
+            val permission = gateway.getChatPermissions(profile.endpoint, session.token)
+            if (!(if (message.role == Role.USER) permission.deleteMessages else permission.deleteResponses)) {
+                update { it.copy(chatDeleteMessageAllowed = permission.deleteMessages, chatDeleteResponseAllowed = permission.deleteResponses) }
+                throw ApiException(403, "Message deletion is no longer allowed for this account.")
+            }
+            try {
+                // The server deletes the selected node and its direct children, then repairs the tree.
+                val result = gateway.deleteMessage(profile.endpoint, session.token, chat.id, action.messageId)
+                reloadChatId = null
+                remember(result)
+            } catch (failure: ApiException) {
+                reloadChatId = chat.id
+                cache.remove(chat.id)
+                if (failure.status == 401) {
+                    // The delete endpoint also returns 401 for a chat the user does not own.
+                    // Revalidate the account before treating that response as an expired session.
+                    gateway.getChatPermissions(profile.endpoint, session.token)
+                    throw ApiException(403, "You can't delete messages in this conversation.")
+                }
+                update { it.copy(staleConversation = true) }
+                throw failure
+            }
+        }
     }
 
     private fun editTurn(action: ClientAction.EditTurn) {
@@ -1076,7 +1113,7 @@ internal class ClientViewModel(
         update {
             it.copy(accountName = null, pendingUserSave = false, sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(), selectedModel = null,
                 history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, draft = "",
-                workspacePrompts = false, chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
+                workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)
         }
     }

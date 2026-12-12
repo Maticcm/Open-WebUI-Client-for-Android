@@ -103,10 +103,10 @@ class OpenWebUiApiTest {
         backend.enqueue(json("""{"role":"admin","permissions":{"chat":{"import":false}}}"""))
         backend.enqueue(json("""{"role":"pending"}"""))
         backend.enqueue(json("""{"role":"user","permissions":{"chat":{"import":"true"}}}"""))
-        assertEquals(ChatPermissions(true, true, true), api.getChatPermissions(lab(), "test-session"))
-        assertEquals(ChatPermissions(false, true, true), api.getChatPermissions(lab(), "test-session"))
+        assertEquals(ChatPermissions(true, true, true, deleteResponses = true), api.getChatPermissions(lab(), "test-session"))
+        assertEquals(ChatPermissions(false, true, true, deleteResponses = true), api.getChatPermissions(lab(), "test-session"))
         assertFalse(api.getChatPermissions(lab(), "test-session").importChats)
-        assertEquals(ChatPermissions(true, true, true, workspacePrompts = true, exportPrompts = true, importPrompts = true), api.getChatPermissions(lab(), "test-session"))
+        assertEquals(ChatPermissions(true, true, true, workspacePrompts = true, exportPrompts = true, importPrompts = true, deleteMessages = true, deleteResponses = true), api.getChatPermissions(lab(), "test-session"))
         assertEquals(ChatPermissions(), api.getChatPermissions(lab(), "test-session"))
         assertFalse(api.getChatPermissions(lab(), "test-session").importChats)
         assertEquals("/webui/api/v1/auths/", backend.takeRequest().path)
@@ -663,6 +663,38 @@ class OpenWebUiApiTest {
         assertEquals("Title generation is disabled", disabled?.message)
         backend.enqueue(json("""{"choices":[{"message":{"content":"No JSON"}}]}"""))
         assertTrue(runCatching { api.suggestTitle(lab(), "session", "test-model", messages) }.exceptionOrNull() is ApiException)
+    }
+
+    @Test fun messageDeletePermissionMatchesUpstreamRoleDefaults() = runBlocking {
+        val api = OpenWebUiApi()
+        backend.enqueue(json("""{"role":"user","permissions":{"chat":{}}}"""))
+        val missing = api.getChatPermissions(lab(), "session")
+        assertFalse(missing.deleteMessages)
+        assertTrue(missing.deleteResponses)
+        backend.enqueue(json("""{"role":"user","permissions":{"chat":{"delete_message":false}}}"""))
+        val denied = api.getChatPermissions(lab(), "session")
+        assertFalse(denied.deleteMessages)
+        assertFalse(denied.deleteResponses)
+        backend.enqueue(json("""{"role":"user","permissions":{"chat":{"delete_message":true}}}"""))
+        val allowed = api.getChatPermissions(lab(), "session")
+        assertTrue(allowed.deleteMessages)
+        assertTrue(allowed.deleteResponses)
+    }
+
+    @Test fun deleteMessageUsesServerRepairedHistoryAndChecksResponse() = runBlocking {
+        val api = OpenWebUiApi()
+        val repaired = """{"id":"chat","title":"Choices","write_access":true,"chat":{"history":{"currentId":"q","messages":{"q":{"id":"q","parentId":null,"childrenIds":[],"role":"user","content":"Question"}}}}}"""
+        backend.enqueue(json(repaired))
+        val result = api.deleteMessage(lab(), "session", "chat", "a")
+        assertEquals(listOf("q"), result.messages.map { it.id })
+        val request = backend.takeRequest()
+        assertEquals("DELETE", request.method)
+        assertEquals("/webui/api/v1/chats/chat/messages/a", request.path)
+        assertEquals("Bearer session", request.getHeader("Authorization"))
+        backend.enqueue(json(branchFixture()))
+        assertTrue(runCatching { api.deleteMessage(lab(), "session", "chat", "a") }.exceptionOrNull() is ApiException)
+        backend.enqueue(json(repaired.replace("\"id\":\"chat\"", "\"id\":\"other\"")))
+        assertTrue(runCatching { api.deleteMessage(lab(), "session", "chat", "a") }.exceptionOrNull() is ApiException)
     }
 
     private fun json(body: String) = MockResponse()

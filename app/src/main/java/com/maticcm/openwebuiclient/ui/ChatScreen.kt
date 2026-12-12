@@ -115,6 +115,7 @@ internal fun ChatScreen(
     val scrollStates = rememberSaveableStateHolder()
     val chat = state.conversation
     var revisionId by rememberSaveable(chat?.id) { mutableStateOf<String?>(null) }
+    var deletingId by rememberSaveable(chat?.id) { mutableStateOf<String?>(null) }
     val canEdit = state.chatEditAllowed && chat?.supportsBranchEdits == true && !state.staleConversation &&
         voice?.recording != true && voice?.transcribing != true && state.selectedModel != null
     if (chat != null && revisionId != null) {
@@ -128,6 +129,21 @@ internal fun ChatScreen(
                     voice?.stopPlayback()
                     onAction(ClientAction.EditTurn(chat.id, original.id, text))
                 })
+        }
+    }
+    if (chat != null && deletingId != null) {
+        val target = chat.messages.find { it.id == deletingId }
+        if (target == null) {
+            LaunchedEffect(deletingId) { deletingId = null }
+        } else {
+            InkDialog("Delete message?", { deletingId = null }, "Delete", {
+                voice?.stopPlayback()
+                onAction(ClientAction.DeleteMessage(chat.id, target.id))
+                deletingId = null
+            }, enabled = !state.isBusy, destructive = true) {
+                Text("This deletes the selected message and its direct replies. Later messages are reconnected to the conversation.",
+                    style = MaterialTheme.typography.bodyMedium)
+            }
         }
     }
     val messages = state.conversation?.messages.orEmpty()
@@ -223,6 +239,13 @@ internal fun ChatScreen(
                         }?.let { chatId ->
                             { messageId -> onAction(ClientAction.ForkConversation(chatId, messageId)) }
                         },
+                        onDelete = if ((state.chatDeleteMessageAllowed || state.chatDeleteResponseAllowed) && chat?.supportsBranchEdits == true &&
+                            !state.staleConversation && !state.pendingUserSave && !state.isBusy && !state.isStreaming &&
+                            chat.unconfirmedReply.not() && voice?.recording != true && voice?.transcribing != true) {
+                            { messageId -> deletingId = messageId }
+                        } else null,
+                        deleteUserMessages = state.chatDeleteMessageAllowed,
+                        deleteResponses = state.chatDeleteResponseAllowed,
                         onRegenerate = if (!state.staleConversation && state.selectedModel != null) {
                             { onAction(ClientAction.Regenerate) }
                         } else null,
@@ -382,6 +405,9 @@ private fun ConversationContent(
     onRegenerate: (() -> Unit)?,
     onEdit: ((String) -> Unit)?,
     onFork: ((String) -> Unit)?,
+    onDelete: ((String) -> Unit)?,
+    deleteUserMessages: Boolean,
+    deleteResponses: Boolean,
     onSelectBranch: ((String, String) -> Unit)?,
 ) {
     val list = rememberLazyListState()
@@ -430,7 +456,9 @@ private fun ConversationContent(
                     when (message.role) {
                         Role.USER -> Column {
                             UserReply(message.text, reading, message.attachments, showActions = true, busy = busy, onEdit = edit,
-                                onFork = onFork?.let { fork -> { fork(message.id) } })
+                                onFork = onFork?.let { fork -> { fork(message.id) } },
+                                onDelete = onDelete?.takeIf { deleteUserMessages && (message.id != messages.first().id || message.alternatives.size > 1) }
+                                    ?.let { delete -> { delete(message.id) } })
                             BranchSelector(message, onSelectBranch, Modifier.align(Alignment.End))
                             if (index == 0 && onRegenerate != null) {
                                 InkButton("Retry response", onRegenerate, Modifier.align(Alignment.End),
@@ -441,6 +469,8 @@ private fun ConversationContent(
                             message, streaming && index == 0, reading, busy, edit,
                             onRegenerate.takeIf { index == 0 },
                             onFork?.let { fork -> { fork(message.id) } }, onSelectBranch,
+                            onDelete?.takeIf { deleteResponses && message.alternatives.size > 1 }
+                                ?.let { delete -> { delete(message.id) } },
                         )
                     }
                 }
@@ -465,6 +495,7 @@ internal fun UserReply(
     busy: Boolean = false,
     onEdit: (() -> Unit)? = null,
     onFork: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
         if (showActions && (text.isNotBlank() || onFork != null)) {
@@ -481,6 +512,7 @@ internal fun UserReply(
                     }, Glyph.Copy)
                     if (onEdit != null) MenuAction("Edit message", { open = false; onEdit() }, Glyph.Write, enabled = !busy)
                     if (onFork != null) MenuAction("Fork from here", { open = false; onFork() }, Glyph.Fork, enabled = !busy)
+                    if (onDelete != null) MenuAction("Delete message", { open = false; onDelete() }, Glyph.Trash, enabled = !busy, destructive = true)
                 }
             }
         }
@@ -552,6 +584,7 @@ private fun AssistantReply(
     onRegenerate: (() -> Unit)?,
     onFork: (() -> Unit)?,
     onSelectBranch: ((String, String) -> Unit)?,
+    onDelete: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
@@ -616,6 +649,7 @@ private fun AssistantReply(
                             menuOpen = false
                             onFork()
                         }, Glyph.Fork, enabled = !busy)
+                        if (onDelete != null) MenuAction("Delete response", { menuOpen = false; onDelete() }, Glyph.Trash, enabled = !busy, destructive = true)
                         MenuAction(
                             label = "Share response",
                             leading = Glyph.Share,

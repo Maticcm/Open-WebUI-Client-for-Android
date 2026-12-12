@@ -69,4 +69,27 @@ class NativeChatUiTest {
         compose.onNodeWithContentDescription("Send message").assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals("code" to "Native chat smoke test", submitted) }
     }
+    @Test fun deletionRequiresPermissionAndConfirmation() {
+        val first = com.maticcm.openwebuiclient.core.ChatMessage("q", com.maticcm.openwebuiclient.core.Role.USER, "Question")
+        val reply = com.maticcm.openwebuiclient.core.ChatMessage("a", com.maticcm.openwebuiclient.core.Role.ASSISTANT, "Answer", alternatives = listOf("a", "b"))
+        val model = ChatModel("m", "Model")
+        var state by mutableStateOf(ClientState(
+            conversation = com.maticcm.openwebuiclient.core.Conversation("chat", "Chat", listOf(first, reply), supportsBranchEdits = true),
+            selectedModel = model, models = listOf(model), destination = Destination.CHAT,
+        ))
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent { OpenWebUiApp(state) { actions.add(it) } }
+        compose.onNodeWithContentDescription("Response actions").performClick()
+        compose.onNodeWithText("Delete response").assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(chatDeleteMessageAllowed = true, chatDeleteResponseAllowed = true) }
+        compose.onNodeWithText("Delete response").performClick()
+        compose.onNodeWithText("Delete message?").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(emptyList<ClientAction>(), actions) }
+        compose.onNodeWithContentDescription("Response actions").performClick()
+        compose.onNodeWithText("Delete response").performClick()
+        compose.onNodeWithText("Delete", useUnmergedTree = false).performClick()
+        compose.runOnIdle { assertEquals(listOf(ClientAction.DeleteMessage("chat", "a")), actions) }
+    }
+
 }

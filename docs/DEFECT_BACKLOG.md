@@ -5,7 +5,7 @@ Track each unresolved gate separately from the historical review in [UI audit](U
 | ID | Priority | Status | Reproduction and exit evidence |
 |---|---|---|---|
 | I1 | P0 | Fix under verification | Start dictation, switch chats during transcription, change a file or share text. Check no unintended send on both auto-send settings. VoiceLabTest covers controllers and the pending-send auto-send guard. Repeat via UI with a real microphone. |
-| I2 | P1 | Open | Start automatic playback during a stream, pause, change chats and interrupt audio. Verify stop remains reachable and focus is released on a physical device. |
+| I2 | P1 | Open | Start automatic playback during a stream, pause, change chats and interrupt audio. A disposable API 24 route test verifies restoration of both initial speaker states. Verify stop and focus on a physical device. |
 | I3 | P1 | Partial | Delete the active chat with a pending upload, return to a separate draft, rotate and switch accounts. Verify no file or text crosses accounts. Only the single-chat draft path has device evidence. |
 | I4 | P2 | Partial | Compare model, attachment, audio and settings overlays in light and dark. Verify alignment, motion and accessibility against reference screenshots. |
 | I5 / S4 | P1 | Open | Repeat composer focus, Back, sidebar and search. Branch-plain trace missed 39 of 51 frames. Retest against the performance budgets with release builds. |

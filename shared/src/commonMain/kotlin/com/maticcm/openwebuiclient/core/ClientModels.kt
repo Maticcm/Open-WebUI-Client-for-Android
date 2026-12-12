@@ -106,6 +106,8 @@ data class ClientState(
     val pendingUserSave: Boolean = false,
     val draft: String = "",
     val chatEditAllowed: Boolean = false,
+    val chatDeleteMessageAllowed: Boolean = false,
+    val chatDeleteResponseAllowed: Boolean = false,
     val chatImportAllowed: Boolean = false,
     val fileUploadAllowed: Boolean = false,
     val draftAttachments: List<ChatAttachment> = emptyList(),
@@ -164,6 +166,7 @@ sealed interface ClientAction {
     data class SelectModel(val id: String) : ClientAction
     data class SetDefaultModel(val id: String?) : ClientAction
     data class OpenConversation(val id: String) : ClientAction
+    data class DeleteMessage(val chatId: String, val messageId: String) : ClientAction
     data class EditTurn(val id: String, val messageId: String, val text: String) : ClientAction
     data class SelectBranch(val id: String, val fromMessageId: String, val toMessageId: String) : ClientAction
     data class CloneConversation(val id: String) : ClientAction
@@ -189,7 +192,7 @@ sealed interface ClientAction {
 
 class ApiException(val status: Int?, message: String, val offline: Boolean = false) : Exception(message)
 
-data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false, val workspacePrompts: Boolean = false, val exportPrompts: Boolean = false, val importPrompts: Boolean = false)
+data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false, val workspacePrompts: Boolean = false, val exportPrompts: Boolean = false, val importPrompts: Boolean = false, val deleteMessages: Boolean = false, val deleteResponses: Boolean = false)
 
 interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
     suspend fun probe(server: ServerEndpoint): String
@@ -227,5 +230,6 @@ interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
         modelId: String,
         messages: List<ChatMessage>,
     ): Flow<ReplyEvent>
+    suspend fun deleteMessage(server: ServerEndpoint, token: String, chatId: String, messageId: String): Conversation
     suspend fun deleteConversation(server: ServerEndpoint, token: String, id: String)
 }
