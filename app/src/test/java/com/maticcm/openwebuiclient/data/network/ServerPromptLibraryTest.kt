@@ -1,6 +1,7 @@
 package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.PromptDraft
 import com.maticcm.openwebuiclient.core.PromptFilter
 import com.maticcm.openwebuiclient.core.PromptOrder
 import com.maticcm.openwebuiclient.core.PromptView
@@ -110,5 +111,52 @@ class ServerPromptLibraryTest {
         assertTrue(runCatching { library.page(number = 0) }.isFailure)
         assertTrue(runCatching { library.detail(" ") }.isFailure)
         assertEquals(5, backend.requestCount)
+    }
+
+    @Test fun updatePreservesMetadataAndDoesNotRewriteGrants() = runBlocking {
+        val raw = row.dropLast(1) + ""","meta":{"icon":"kept"},"data":{"other":true}}"""
+        repeat(2) { backend.enqueue(MockResponse().setBody(raw)) }
+        backend.enqueue(MockResponse().setBody(row.replace("Plan", "Review")))
+        val original = library.detail("one")
+        val edited = PromptDraft.from(original).copy(content = original.content.replace("Plan", "Review"))
+        library.save(original, edited)
+        repeat(2) { backend.takeRequest() }
+        val update = backend.takeRequest()
+        assertEquals("/prefix/api/v1/prompts/id/one/update", update.path)
+        val body = Json.parseToJsonElement(update.body.readUtf8()).objectValue()
+        assertEquals("kept", body.nested("meta")?.string("icon"))
+        assertEquals(true, body.nested("data")?.boolean("other"))
+        assertFalse("access_grants" in body)
+        assertEquals("trip", body.string("command"))
+    }
+
+    @Test fun concurrentEditOrRevokedGrantPreventsMutation() = runBlocking {
+        backend.enqueue(MockResponse().setBody(row))
+        val original = library.detail("one")
+        backend.enqueue(MockResponse().setBody(row.replace("Plan", "Other")))
+        val edit = runCatching { library.save(original, PromptDraft.from(original)) }.exceptionOrNull()
+        assertEquals(409, (edit as ApiException).status)
+        backend.enqueue(MockResponse().setBody(row.replace("true", "false")))
+        val deletion = runCatching { library.delete(original) }.exceptionOrNull()
+        assertEquals(403, (deletion as ApiException).status)
+        repeat(3) { assertEquals("GET", backend.takeRequest().method) }
+        assertEquals(3, backend.requestCount)
+    }
+
+    @Test fun createKeepsTagsAndDeleteRequiresConfirmedIdentity() = runBlocking {
+        backend.enqueue(MockResponse().setBody(row))
+        val created = library.save(null, PromptDraft("Travel", "/trip", "Plan  {{city}}\n<literal>", listOf("旅", "A & B")))
+        val request = backend.takeRequest()
+        assertEquals("/prefix/api/v1/prompts/create", request.path)
+        val payload = Json.parseToJsonElement(request.body.readUtf8()).objectValue()
+        assertEquals("[]", payload["access_grants"].toString())
+        assertEquals("""["旅","A & B"]""", payload["tags"].toString())
+        backend.enqueue(MockResponse().setBody(row))
+        backend.enqueue(MockResponse().setBody("true"))
+        library.delete(created)
+        assertEquals("GET", backend.takeRequest().method)
+        val deletion = backend.takeRequest()
+        assertEquals("DELETE", deletion.method)
+        assertEquals("/prefix/api/v1/prompts/id/one/delete", deletion.path)
     }
 }

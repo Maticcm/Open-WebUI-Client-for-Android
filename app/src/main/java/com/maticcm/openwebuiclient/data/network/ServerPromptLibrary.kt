@@ -1,6 +1,12 @@
 package com.maticcm.openwebuiclient.data.network
 
+import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.PromptDraft
 import com.maticcm.openwebuiclient.core.PromptFilter
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.add
 import com.maticcm.openwebuiclient.core.PromptLibrary
 import com.maticcm.openwebuiclient.core.PromptOrder
 import com.maticcm.openwebuiclient.core.PromptPage
@@ -59,6 +65,42 @@ internal class ServerPromptLibrary(
         return tags.tagNames()
     }
 
+    private suspend fun checkCurrent(original: WorkspacePrompt): JsonObject {
+        if (!original.summary.writable) throw ApiException(403, "Read-only prompt.")
+        val raw = api.request(server, path + listOf("id", original.summary.id), token).objectValue()
+        val latest = raw.prompt()
+        if (!latest.summary.writable) throw ApiException(403, "Read-only prompt.")
+        if (latest.summary.id != original.summary.id || latest.versionId != original.versionId ||
+            latest.summary.updatedAt != original.summary.updatedAt || PromptDraft.from(latest) != PromptDraft.from(original)
+        ) throw ApiException(409, "This prompt changed. Reopen it before saving.")
+        return raw
+    }
+
+    override suspend fun save(original: WorkspacePrompt?, draft: PromptDraft): WorkspacePrompt {
+        require(draft.valid)
+        val raw = original?.let { checkCurrent(it) }
+        val payload = buildJsonObject {
+            put("name", draft.name.trim())
+            put("command", draft.slug)
+            put("content", draft.content)
+            put("is_production", true)
+            putJsonArray("tags") { draft.tags.distinct().forEach { add(it) } }
+            if (raw == null) putJsonArray("access_grants") {}
+            else for (key in listOf("data", "meta")) raw[key]?.let { put(key, it) }
+        }
+        val route = if (original == null) path + "create" else path + listOf("id", original.summary.id, "update")
+        val result = api.request(server, route, token, body = payload).objectValue().prompt()
+        if ((original != null && result.summary.id != original.summary.id) ||
+            result.summary.command != "/" + draft.slug || result.content != draft.content) throw invalidResponse()
+        return result
+    }
+
+    override suspend fun delete(original: WorkspacePrompt) {
+        checkCurrent(original)
+        val route = path + listOf("id", original.summary.id, "delete")
+        if (api.request(server, route, token, delete = true) != JsonPrimitive(true)) throw invalidResponse()
+    }
+
     override suspend fun detail(id: String): WorkspacePrompt {
         require(id.isNotBlank()) { "Choose a prompt first." }
         val result = api.request(server, path + listOf("id", id), token).objectValue().prompt()
@@ -91,5 +133,5 @@ private fun JsonObject.prompt(): WorkspacePrompt {
         updatedAt = (get("updated_at") as? JsonPrimitive)?.longOrNull,
         preview = content.take(240).dropLastWhile(Char::isHighSurrogate).replace(Regex("""\s+"""), " ").trim(),
     )
-    return WorkspacePrompt(summary, content)
+    return WorkspacePrompt(summary, content, string("version_id"))
 }

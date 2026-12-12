@@ -30,6 +30,10 @@ fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
     OpenWebUiTheme(state.appearance, state.reading.typography.applicationFont) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                if (state.restoringSession) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BrandMark(40.dp) }
+                    return@Column
+                }
                 val voice = LocalVoice.current
                 if (voice?.call != true) voice?.error?.let { message ->
                     NoticeStrip(message) { voice.error = null }

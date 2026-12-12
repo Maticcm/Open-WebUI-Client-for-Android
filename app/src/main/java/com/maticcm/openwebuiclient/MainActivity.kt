@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
                 val prompts = remember(state.sessionGeneration, state.workspacePrompts) { model.promptLibrary() }
                 CompositionLocalProvider(
                     LocalConversationSearch provides search,
+                    com.maticcm.openwebuiclient.ui.LocalPromptEditor provides model.promptEditor,
                     com.maticcm.openwebuiclient.ui.LocalPromptLibrary provides prompts,
                 ) {
                     OpenWebUiApp(state, model::dispatch)

@@ -21,13 +21,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.maticcm.openwebuiclient.core.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+internal val LocalPromptEditor = staticCompositionLocalOf<MutableStateFlow<PromptEditing?>?> { null }
 internal val LocalPromptLibrary = staticCompositionLocalOf<PromptLibrary?> { null }
 
-private fun ApiException.promptError() = when {
+internal fun ApiException.promptError() = when {
     offline -> "Offline. Reconnect to load prompts."
+    status == 409 -> "This prompt changed elsewhere. Reopen it before making changes."
+    status == 400 -> "Check the prompt fields and choose a unique command."
     status == 403 -> "You don’t have access to these prompts."
     status == 404 -> "This resource is unavailable."
     else -> "Couldn’t load prompts."
@@ -42,13 +46,30 @@ internal fun PromptScreen(back: () -> Unit) {
     var tag by rememberSaveable { mutableStateOf("") }
     var ascending by rememberSaveable { mutableStateOf(false) }
     var options by remember { mutableStateOf(false) }
+    val editor = LocalPromptEditor.current ?: remember { MutableStateFlow<PromptEditing?>(null) }
+    val editing = editor.collectAsState().value
+    var revision by remember { mutableIntStateOf(0) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
     val filter = PromptFilter(query.trim(), tag, view, order, ascending)
     val color = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
+    if (library != null && editing != null) {
+        PromptEditor(library, editing, { editor.value = it }, close = { changed ->
+            editor.value = null
+            if (changed) {
+                revision++
+                query = ""
+                tag = ""
+                view = PromptView.ALL
+            }
+        })
+        return
+    }
     Column(Modifier.fillMaxSize()) {
-        ScreenBar("Workspace prompts", back)
+        ScreenBar("Workspace prompts", back) {
+            if (library != null) IconAction(Glyph.Plus, "New prompt", { editor.value = PromptEditing(null) })
+        }
         if (library == null) {
             Text("Prompt access is unavailable.", Modifier.padding(20.dp))
             return@Column
@@ -65,7 +86,7 @@ internal fun PromptScreen(back: () -> Unit) {
                 IconAction(Glyph.Close, "Clear filters", { tag = ""; view = PromptView.ALL })
             }
         }
-        key(library, filter) {
+        key(library, filter, revision) {
             var page by remember { mutableStateOf(PromptPage()) }
             var number by remember { mutableIntStateOf(1) }
             var retry by remember { mutableIntStateOf(0) }
@@ -115,7 +136,10 @@ internal fun PromptScreen(back: () -> Unit) {
                 }
             }
             selected?.let { id ->
-                PromptDetail(library, id, page.items.find { it.id == id }?.author) { selected = null }
+                PromptDetail(library, id, page.items.find { it.id == id }?.author,
+                    edit = { selected = null; editor.value = it },
+                    deleted = { selected = null; revision++ },
+                    close = { selected = null })
             }
         }
         if (options) PromptOptions(library, filter, { options = false }) {
@@ -168,8 +192,8 @@ private fun PromptOptions(library: PromptLibrary, filter: PromptFilter, close: (
                         selected = filter.order == choice)
                 }
                 item {
-                    MenuAction(if (filter.ascending) "Ascending" else "Descending",
-                        { apply(filter.copy(ascending = !filter.ascending)) }, Glyph.Sort)
+                    MenuAction(if (filter.ascending) "Sort descending" else "Sort ascending",
+                        { apply(filter.copy(ascending = !filter.ascending)) })
                     Hairline()
                     if (error != null) PromptError(error.orEmpty()) { retry++ }
                     else if (tags == null) InkProgress()
@@ -187,15 +211,44 @@ private fun PromptOptions(library: PromptLibrary, filter: PromptFilter, close: (
 }
 
 @Composable
-private fun PromptDetail(library: PromptLibrary, id: String, author: String?, close: () -> Unit) {
+private fun PromptDetail(
+    library: PromptLibrary, id: String, author: String?,
+    edit: (PromptEditing) -> Unit, deleted: () -> Unit, close: () -> Unit,
+) {
     var detail by remember(id) { mutableStateOf<WorkspacePrompt?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(id, retry) {
         error = null
         try { detail = library.detail(id) } catch (failure: ApiException) { error = failure.promptError() }
+    }
+    val target = detail
+    if (confirm && target != null) {
+        InkDialog("Delete this prompt?", { if (!deleting) confirm = false },
+            if (deleting) "Deleting…" else "Delete", {
+                if (!deleting) {
+                    deleting = true
+                    scope.launch {
+                        try {
+                            library.delete(target)
+                            deleted()
+                        } catch (failure: ApiException) {
+                            deleteError = failure.promptError()
+                        } finally {
+                            deleting = false
+                        }
+                    }
+                }
+            }, enabled = !deleting, destructive = true, dismissible = !deleting) {
+            Text("“" + target.summary.name + "” will be deleted from the server.")
+            deleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+        return
     }
     InkSheet(close) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -210,9 +263,16 @@ private fun PromptDetail(library: PromptLibrary, id: String, author: String?, cl
                         .joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     SelectionContainer { Text(item.content, style = MaterialTheme.typography.bodyLarge) }
-                    InkButton("Copy prompt", {
-                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Prompt", item.content))) }
-                    }, leading = Glyph.Copy, filled = false)
+                    Column {
+                        MenuAction("Copy prompt", {
+                            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Prompt", item.content))) }
+                        }, Glyph.Copy)
+                        MenuAction("Clone prompt", { edit(PromptEditing.copyOf(item)) }, Glyph.Fork)
+                        if (item.summary.writable) {
+                            MenuAction("Edit prompt", { edit(PromptEditing(item)) }, Glyph.Write)
+                            MenuAction("Delete prompt", { deleteError = null; confirm = true }, Glyph.Trash, destructive = true)
+                        }
+                    }
                 }
             }
         }

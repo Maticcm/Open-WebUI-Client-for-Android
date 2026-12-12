@@ -29,4 +29,14 @@ class PromptLibraryTest {
         assertFailsWith<IllegalArgumentException> { PromptPage.fromServer(emptyList(), 0, 0) }
         assertFailsWith<IllegalArgumentException> { PromptPage.fromServer(emptyList(), -1, 1) }
     }
+
+    @Test fun cloneIsPrivateNewContentWithIndependentTags() {
+        val source = WorkspacePrompt(PromptSummary("one", "Journey", "/trip", tags = listOf("Travel")), "{{city}}")
+        val clone = PromptEditing.copyOf(source).copy(pendingTag = " Notes ")
+        check(clone.original == null && clone.clone)
+        check(clone.draft.name == "Journey (Clone)" && clone.draft.slug == "trip-clone")
+        check(clone.withTag().tags == listOf("Travel", "Notes") && source.summary.tags == listOf("Travel"))
+        check(clone.draft.content == "{{city}}" && clone.draft.valid)
+        check(!clone.draft.copy(command = "//trip").valid && !clone.draft.copy(command = "bad!").valid)
+    }
 }

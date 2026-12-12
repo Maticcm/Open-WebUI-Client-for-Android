@@ -110,6 +110,7 @@ data class ClientState(
     val attachmentError: String? = null,
     val isSending: Boolean = false,
     val isBusy: Boolean = false,
+    val restoringSession: Boolean = false,
     val isStreaming: Boolean = false,
     val notice: String? = null,
     val appearance: Appearance = Appearance.SYSTEM,

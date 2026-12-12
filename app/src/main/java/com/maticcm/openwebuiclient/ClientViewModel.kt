@@ -18,6 +18,9 @@ import com.maticcm.openwebuiclient.core.ConversationSearch
 import com.maticcm.openwebuiclient.core.Destination
 import com.maticcm.openwebuiclient.core.MaxDraftAttachments
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
+import com.maticcm.openwebuiclient.core.PromptEditing
+import com.maticcm.openwebuiclient.core.PromptDraft
+import com.maticcm.openwebuiclient.core.WorkspacePrompt
 import com.maticcm.openwebuiclient.core.PromptFilter
 import com.maticcm.openwebuiclient.core.PromptLibrary
 import com.maticcm.openwebuiclient.core.ReplyEvent
@@ -48,12 +51,13 @@ internal class ClientViewModel(
     private val gateway: OpenWebUiGateway,
     private val store: ClientStore,
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(ClientState(isBusy = true))
+    private val mutableState = MutableStateFlow(ClientState(isBusy = true, restoringSession = true))
     val state = mutableState.asStateFlow()
     private val current get() = state.value
     private var account: Account? = null
     private var generation = UUID.randomUUID().mostSignificantBits
     private var work: Job? = null
+    val promptEditor = MutableStateFlow<PromptEditing?>(null)
     private val pendingReads = mutableMapOf<String, Job>()
     private val cache = com.maticcm.openwebuiclient.core.ConversationCache()
     private var reloadChatId: String? = null
@@ -98,6 +102,19 @@ internal class ClientViewModel(
                 sessionRequest(owner) { service.page(filter, number) }
             override suspend fun detail(id: String) = sessionRequest(owner) { service.detail(id) }
             override suspend fun tags() = sessionRequest(owner) { service.tags() }
+
+            // Workspace writes may return 401 for a revoked grant on a still-valid session.
+            private suspend fun <T> write(block: suspend () -> T) = sessionRequest(owner) {
+                try { block() } catch (failure: ApiException) {
+                    if (failure.status != 401) throw failure
+                    gateway.getChatPermissions(current.activeProfile?.endpoint ?: throw CancellationException(), owner.token)
+                    throw ApiException(403, "This prompt is read only.")
+                }
+            }
+
+            override suspend fun save(original: WorkspacePrompt?, draft: PromptDraft) =
+                write { service.save(original, draft) }
+            override suspend fun delete(original: WorkspacePrompt) = write { service.delete(original) }
         }
     }
 
@@ -303,6 +320,7 @@ internal class ClientViewModel(
         reloadChatId = null
         drafts.clear()
         account = null
+        promptEditor.value = null
         pendingReads.values.toList().forEach { it.cancel() }
         pendingReads.clear()
         voiceTurns.discard()
@@ -315,7 +333,7 @@ internal class ClientViewModel(
                 workspacePrompts = false, chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
                 draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
                 attachmentError = null,
-                destination = Destination.SIGN_IN,
+                restoringSession = true, destination = Destination.SIGN_IN,
             )
         }
         if (profile.requiresHttpConsent()) {
@@ -325,7 +343,7 @@ internal class ClientViewModel(
         val restored = store.loadSession(profile) ?: return
         account = restored
         generation++
-        update { it.copy(accountName = restored.displayName, sessionGeneration = generation, destination = Destination.CHAT) }
+        update { it.copy(restoringSession = false, accountName = restored.displayName, sessionGeneration = generation, destination = Destination.CHAT) }
         loadCatalog(profile, restored)
     }
 
@@ -372,6 +390,7 @@ internal class ClientViewModel(
             if (failure.status == 401) throw failure
             ChatPermissions()
         }
+        if (!permissions.workspacePrompts) promptEditor.value = null
         update { it.copy(fileUploadAllowed = permissions.uploadFiles, chatEditAllowed = permissions.editChats,
             workspacePrompts = permissions.workspacePrompts, chatImportAllowed = permissions.importChats) }
     }
@@ -780,6 +799,7 @@ internal class ClientViewModel(
 
     private fun clearAccount(destination: Destination) {
         account = null
+        promptEditor.value = null
         pendingReads.values.toList().forEach { it.cancel() }
         pendingReads.clear()
         voiceTurns.discard()
@@ -835,7 +855,7 @@ internal class ClientViewModel(
                     update { it.copy(notice = failure(error)) }
                 }
             } finally {
-                update { it.copy(isBusy = false, isStreaming = false) }
+                update { it.copy(isBusy = false, isStreaming = false, restoringSession = false) }
                 if (current.unsavedVoice != null) {
                     val recovered = voiceTurns.recover(current)
                     publishUnsentVoice()

@@ -200,16 +200,16 @@ internal fun SheetHeading(title: String, onClose: () -> Unit) {
 @Composable
 internal fun InkDialog(
     title: String, onClose: () -> Unit, confirmLabel: String, onConfirm: () -> Unit,
-    enabled: Boolean = true, destructive: Boolean = false, content: @Composable ColumnScope.() -> Unit,
+    enabled: Boolean = true, destructive: Boolean = false, dismissible: Boolean = true, content: @Composable ColumnScope.() -> Unit,
 ) {
-    OverlayWindow(onClose, sheet = false) { dismiss ->
+    OverlayWindow(onClose, sheet = false, dismissible = dismissible) { dismiss ->
         Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             content()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                InkButton("Cancel", dismiss, filled = false)
+                InkButton("Cancel", dismiss, enabled = dismissible, filled = false)
                 InkButton(confirmLabel, onConfirm, Modifier.weight(1f), enabled = enabled, destructive = destructive)
             }
         }
@@ -225,7 +225,7 @@ internal fun InkSheet(onClose: () -> Unit, content: @Composable ColumnScope.() -
 
 @Composable
 private fun OverlayWindow(
-    onClose: () -> Unit, sheet: Boolean, content: @Composable ColumnScope.(() -> Unit) -> Unit,
+    onClose: () -> Unit, sheet: Boolean, dismissible: Boolean = true, content: @Composable ColumnScope.(() -> Unit) -> Unit,
 ) {
     val reveal = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -234,7 +234,7 @@ private fun OverlayWindow(
     var height by remember { mutableIntStateOf(1) }
     var drag by remember { mutableFloatStateOf(0f) }
     val dismiss: () -> Unit = {
-        if (!closing) {
+        if (!closing && dismissible) {
             closing = true
             scope.launch {
                 reveal.animateTo(0f, tween(Overlay.exit, easing = FastOutLinearInEasing))
