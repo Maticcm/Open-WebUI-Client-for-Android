@@ -8,6 +8,7 @@ import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.ChatModel
 import com.maticcm.openwebuiclient.core.ChatPermissions
+import com.maticcm.openwebuiclient.core.ChatSearchPage
 import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
@@ -31,10 +32,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Call
@@ -160,6 +165,36 @@ class OpenWebUiApi : OpenWebUiGateway {
             processingState = request(server, FILE_PATH + listOf(id, "process", "status"), token).objectValue()
         }
         throw ApiException(null, "The file is still processing on the server.")
+    }
+
+    override suspend fun searchChats(
+        server: ServerEndpoint, token: String, query: String, page: Int,
+    ): ChatSearchPage {
+        require(page > 0) { "Search pages start at one." }
+        val text = query.trim()
+        if (text.isEmpty()) return ChatSearchPage()
+        val rows = request(server, CHAT_PATH + "search", token,
+            query = mapOf("text" to text, "page" to page.toString())) as? JsonArray ?: throw invalidResponse()
+        return ChatSearchPage.fromServer(rows.map { it.objectValue().toConversationSummary() }, page)
+    }
+
+    // Leave room for chat and voice requests while rapidly scrolling through results.
+    private val snippetSlots = Semaphore(3)
+
+    override suspend fun searchSnippet(
+        server: ServerEndpoint, token: String, id: String, query: String,
+    ): String? {
+        val text = query.trim()
+        if (text.isEmpty() || id.isBlank()) return null
+        return snippetSlots.withPermit {
+            val result = request(server, CHAT_PATH + listOf(id, "search", "snippet"), token,
+                query = mapOf("text" to text))
+            when {
+                result == JsonNull -> null
+                result is JsonPrimitive && result.isString -> result.content.takeIf { it.isNotBlank() }
+                else -> throw invalidResponse()
+            }
+        }
     }
 
     override suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary> {
