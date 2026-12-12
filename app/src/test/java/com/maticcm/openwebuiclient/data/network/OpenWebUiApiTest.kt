@@ -43,6 +43,42 @@ class OpenWebUiApiTest {
     fun stop() = backend.shutdown()
 
     @Test
+    fun voiceConfigurationHonorsPermissionsAndOverrides() = runBlocking {
+        backend.enqueue(json("""{"role":"user","permissions":{"chat":{"stt":true,"tts":false,"call":false}}}"""))
+        backend.enqueue(json("""{"audio":{"tts":{"engine":"openai","voice":"alloy"},"realtime":{"enabled":true,"model":"voice"}}}"""))
+        backend.enqueue(json("""{"ui":{"speechAutoSend":true,"audio":{"stt":{"language":"sl"}}}}"""))
+        val config = ServerVoice(api, lab(), "session").configuration()
+        assertTrue(config.dictate)
+        assertFalse(config.read)
+        assertFalse(config.call)
+        assertNull(config.realtimeModel)
+        assertTrue(config.defaults.autoSend)
+        assertEquals("sl", config.defaults.language)
+        assertEquals(3, backend.requestCount)
+    }
+
+    @Test
+    fun sendsAuthorizedAudioToTheSelectedServerAndPreservesBinarySpeech() = runBlocking {
+        val audio = ServerVoice(api, lab(), "session")
+        backend.enqueue(json("""{"text":"  hello  "}"""))
+        assertEquals("hello", audio.transcribe(byteArrayOf(1, 2), "en"))
+        val request = backend.takeRequest()
+        assertEquals("/webui/api/v1/audio/transcriptions", request.path)
+        assertEquals("Bearer session", request.getHeader("Authorization"))
+        val multipart = request.body.readUtf8()
+        assertTrue(multipart.contains("voice.wav") && multipart.contains("language"))
+        val bytes = byteArrayOf(0, -127, 125)
+        backend.enqueue(MockResponse().setBody(Buffer().write(bytes)))
+        assertTrue(bytes.contentEquals(audio.synthesize("Read this.", "server-voice")))
+        val speech = backend.takeRequest()
+        assertEquals("/webui/api/v1/audio/speech", speech.path)
+        assertEquals("Bearer session", speech.getHeader("Authorization"))
+        val jsonBody = Json.parseToJsonElement(speech.body.readUtf8()).objectValue()
+        assertEquals("Read this.", jsonBody.string("input"))
+        assertEquals("server-voice", jsonBody.string("voice"))
+    }
+
+    @Test
     fun signInKeepsPrefixAndSendsNoPriorAuthorization() = runBlocking {
         backend.enqueue(json("""{"token":"test-session","name":"Tester"}"""))
         val account = api.signIn(lab(), "fixture@example.test", "synthetic-password")

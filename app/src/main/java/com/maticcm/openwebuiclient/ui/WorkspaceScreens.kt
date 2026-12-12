@@ -77,7 +77,9 @@ internal fun WorkspacePage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        if (title != null) ScreenBar(title, onBack)
+        if (title != null) Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max = if (centered) 408.dp else 540.dp)) {
+            ScreenBar(title, onBack)
+        }
         BoxWithConstraints(Modifier.weight(1f).align(Alignment.CenterHorizontally)
             .widthIn(max = if (centered) 408.dp else 540.dp).fillMaxWidth()) {
             Column(
@@ -645,7 +647,7 @@ internal fun ModelMenu(state: ClientState, onAction: (ClientAction) -> Unit) {
         if (useSheet) {
             if (open) ModelPicker(state, ::dismiss, onSelect, onSetDefault = setDefault)
         } else InkMenu(open, ::dismiss) {
-            InkField(query, { query = it }, "Search a model", Modifier.width(320.dp), search = true)
+            InkField(query, { query = it }, "Search a model", Modifier.width(294.dp), search = true)
             val matches = state.models.filter { it.matches(query.trim()) }
             if (matches.isEmpty()) Text("No matching models.", Modifier.padding(start = 38.dp, top = 12.dp, bottom = 12.dp))
             matches.forEach { entry ->

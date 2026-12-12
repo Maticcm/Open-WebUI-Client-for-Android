@@ -6,6 +6,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,10 +106,16 @@ internal fun ChatScreen(
     val welcome = messages.isEmpty() && state.selectedModel != null && !state.isBusy
     val editing = WindowInsets.ime.getBottom(LocalDensity.current) > 0 ||
         state.draft.isNotBlank() || state.draftAttachments.isNotEmpty()
+    val resting = welcome && !editing
+    val spaceBelow by animateFloatAsState(
+        targetValue = if (resting) 1f else 0f,
+        animationSpec = if (state.reading.animateComposer) UiMotion.composerSize() else snap(),
+        label = "Composer position",
+    )
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         ChatBar(state, onHistory, onNew = { onAction(ClientAction.NewChat) })
         Box(
-            Modifier.weight(if (welcome && !editing) .60f else 1f)
+            Modifier.weight(.60f)
                 .widthIn(max = Layout.contentWidth).fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
@@ -188,12 +195,12 @@ internal fun ChatScreen(
             onCancelUpload = { onAction(ClientAction.CancelUpload) },
             blockedByModel = !state.attachmentsSupported,
         )
-        if (welcome && !editing) {
+        if (spaceBelow > .001f) {
             Column(
-                Modifier.weight(1f).widthIn(max = Layout.contentWidth).fillMaxWidth()
+                Modifier.weight(spaceBelow).widthIn(max = Layout.contentWidth).fillMaxWidth()
                     .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 18.dp),
             ) {
-                if (state.reading.starterIdeas) {
+                if (resting && state.reading.starterIdeas) {
                     val recent = state.history.take(3)
                     Text(if (recent.isEmpty()) "Suggestions" else "Recent chats",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -500,7 +507,7 @@ private fun Composer(
     Box(
         Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth()
             .padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 12.dp)
-            .shadow(if (dark) 0.dp else 5.dp, shape)
+            .shadow(if (dark) 0.dp else 2.dp, shape)
             .clip(shape).background(if (dark) colors.surfaceContainerLow else colors.surface)
             .border(1.dp, if (focused) colors.outline else colors.outlineVariant, shape),
     ) {

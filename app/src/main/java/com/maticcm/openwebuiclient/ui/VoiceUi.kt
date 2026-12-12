@@ -160,7 +160,8 @@ internal fun CallScreen(voice: VoiceController, state: ClientState, onAction: (C
         voice.connecting -> "Connecting…"
         voice.muted -> "Muted"
         voice.transcribing -> "Transcribing…"
-        voice.remoteSpeaking || voice.speakingId != null -> "Speaking"
+        voice.remoteSpeaking || voice.audio.audible -> "Speaking"
+        voice.speakingId != null -> "Thinking…"
         state.isBusy -> "Thinking…"
         else -> "Listening"
     }
@@ -211,7 +212,9 @@ internal fun CallScreen(voice: VoiceController, state: ClientState, onAction: (C
             SheetHeading("Transcript", { transcript = false })
             LazyColumn(Modifier.heightIn(max = 480.dp), reverseLayout = true,
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (state.conversation?.messages.isNullOrEmpty()) item { Text("Your conversation will appear here.") }
+                if (voice.liveText.isNotBlank() && voice.liveText != state.conversation?.messages?.lastOrNull()?.text) {
+                    item { Text(voice.liveText) }
+                } else if (state.conversation?.messages.isNullOrEmpty()) item { Text("Your conversation will appear here.") }
                 items(state.conversation?.messages.orEmpty().asReversed()) {
                     Column {
                         Text(if (it.role == Role.USER) "You" else it.modelId ?: "Assistant",

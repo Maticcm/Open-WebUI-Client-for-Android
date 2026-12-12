@@ -13,6 +13,44 @@ import org.junit.Test
 
 /** Explicit opt-in. Sends only the generated lab phrase to the disposable emulator lab. */
 class VoiceLabTest {
+    @Test fun dictationStopsAtLimitAndCannotCrossChats() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val model = ChatModel("test", "Test")
+        var state = ClientState(destination = Destination.CHAT, selectedModel = model,
+            conversation = Conversation("one", "One", emptyList()), draft = "First")
+        var requests = 0
+        val service = object : VoiceService {
+            override suspend fun configuration() = VoiceConfig(true, true, true, false, emptyMap(),
+                "punctuation", null, VoicePreferences(autoSend = true))
+            override suspend fun transcribe(wav: ByteArray, language: String): String {
+                requests++
+                return "Unexpected"
+            }
+            override suspend fun synthesize(input: String, voice: String) = error("Unexpected playback")
+            override fun connect(chat: Conversation?, model: String, receive: (VoiceEvent) -> Unit) =
+                error("Unexpected bridge")
+        }
+        withContext(Dispatchers.Main) {
+            val voice = VoiceController(context, service, { state }, { error("Unexpected action") },
+                { _, _, _ -> error("Unexpected save") }) {
+                flow {
+                    repeat(3000) { emit(ByteArray(640)) }
+                    awaitCancellation()
+                }
+            }
+            try {
+                voice.configure()
+                voice.begin(false)
+                check(voice.limitReached && requests == 0)
+                state = state.copy(conversation = Conversation("two", "Two", emptyList()), draft = "Other")
+                voice.confirm()
+                check(!voice.recording && !voice.transcribing && requests == 0 && state.draft == "Other")
+            } finally {
+                voice.dispose()
+            }
+        }
+    }
+
     @Test fun whisperTurnPlaybackAndHistory() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("voiceLab") == "true")
         val inst = InstrumentationRegistry.getInstrumentation()

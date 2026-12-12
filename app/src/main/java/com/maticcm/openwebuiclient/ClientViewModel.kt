@@ -62,15 +62,26 @@ internal class ClientViewModel(
     }
 
     fun saveVoiceTurn(prompt: String, response: String, model: String) {
-        val chat = current.conversation
-        val messages = chat?.messages.orEmpty() + listOf(
-            ChatMessage(identifier(), Role.USER, prompt),
-            ChatMessage(identifier(), Role.ASSISTANT, response, modelId = model),
-        )
-        authenticated { profile, session ->
-            val updated = chat?.copy(messages = messages, modelId = model)
-                ?: Conversation("", prompt.take(64), messages, model)
-            remember(gateway.saveConversation(profile.endpoint, session.token, updated))
+        val owner = account ?: return
+        val initialChat = current.conversation?.id
+        viewModelScope.launch {
+            // Serialize closely spaced transcripts behind the preceding chat save.
+            while (work?.isCompleted == false) work?.join()
+            if (account !== owner || current.destination != Destination.CHAT ||
+                (initialChat != null && initialChat != current.conversation?.id)) {
+                if (account === owner) update { it.copy(notice = "Voice transcript could not be saved after leaving the chat.") }
+                return@launch
+            }
+            val chat = current.conversation
+            val messages = chat?.messages.orEmpty() + listOf(
+                ChatMessage(identifier(), Role.USER, prompt),
+                ChatMessage(identifier(), Role.ASSISTANT, response, modelId = model),
+            )
+            authenticated { profile, session ->
+                val updated = chat?.copy(messages = messages, modelId = model)
+                    ?: Conversation("", prompt.take(64), messages, model)
+                remember(gateway.saveConversation(profile.endpoint, session.token, updated))
+            }
         }
     }
 

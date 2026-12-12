@@ -9,6 +9,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 
 internal class ServerVoice(
     private val api: OpenWebUiApi,
@@ -62,9 +63,7 @@ internal class ServerVoice(
 
     override suspend fun transcribe(wav: ByteArray, language: String): String {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("file", "voice.wav", okhttp3.RequestBody.Companion.run {
-                wav.toRequestBody("audio/wav".toMediaType())
-            }).apply { if (language.isNotBlank()) addFormDataPart("language", language) }.build()
+            .addFormDataPart("file", "voice.wav", wav.toRequestBody("audio/wav".toMediaType())).apply { if (language.isNotBlank()) addFormDataPart("language", language) }.build()
         return api.request(server, audio + "transcriptions", token, rawBody = body)
             .objectValue().string("text").orEmpty().trim()
     }

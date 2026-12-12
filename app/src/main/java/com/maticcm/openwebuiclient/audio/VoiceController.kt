@@ -128,7 +128,7 @@ internal class VoiceController(
 
     private fun process(frame: ByteArray) {
         val volume = audioLevel(frame)
-        if (!remoteSpeaking) level(volume)
+        if (!remoteSpeaking && !audio.audible) level(volume)
         if (!call) {
             frames.add(frame)
             if (frames.size >= 3000) {
@@ -197,7 +197,7 @@ internal class VoiceController(
             return
         }
         if (state.destination != Destination.CHAT) {
-            end()
+            if (call || recording || transcribing || speakingId != null) end()
             return
         }
         if (busyTurn && !state.isBusy) {
@@ -245,7 +245,7 @@ internal class VoiceController(
                     val bytes = if (config?.serverSpeech == true && !prefs.deviceSpeech)
                         service.synthesize(line, prefs.serverVoice) else null
                     audio.acquire(call)
-                    audio.play(line, prefs.deviceVoice, prefs.speed, bytes, paused)
+                    audio.play(line, prefs.deviceVoice, prefs.speed, bytes, paused, ::level)
                 }
             } catch (e: Exception) {
                 if (e is CancellationException && e !is TimeoutCancellationException) throw e
@@ -343,6 +343,7 @@ internal class VoiceController(
     fun end() {
         epoch++
         call = false
+        busyTurn = false
         recording = false
         transcribing = false
         limitReached = false

@@ -6,6 +6,10 @@ import android.content.pm.PackageManager
 import android.media.*
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
+import android.media.audiofx.Visualizer
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -24,6 +28,8 @@ internal class AndroidAudio(private val context: Context, private val interrupte
     private var held = false
     private var oldMode: Int? = null
     private var player: MediaPlayer? = null
+    var audible by mutableStateOf(false)
+        private set
     private val engineReady = CompletableDeferred<Boolean>()
     private val engine by lazy {
         TextToSpeech(context) { engineReady.complete(it == TextToSpeech.SUCCESS) }
@@ -143,16 +149,20 @@ internal class AndroidAudio(private val context: Context, private val interrupte
     val isPlaying get() = player?.isPlaying == true
 
     fun pause(paused: Boolean) {
-        player?.let { if (paused) it.pause() else it.start() }
+        player?.let {
+            if (paused) it.pause() else it.start()
+            audible = !paused
+        }
     }
 
     fun attributesForPlayback(): AudioAttributes = if (oldMode == null) attributes else
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
 
-    suspend fun play(text: String, voice: String, speed: Float, bytes: ByteArray?, paused: StateFlow<Boolean>) {
+    suspend fun play(text: String, voice: String, speed: Float, bytes: ByteArray?, paused: StateFlow<Boolean>, level: (Float) -> Unit) {
         val file = File.createTempFile("spoken-", ".audio", context.cacheDir)
         val media = MediaPlayer()
+        var meter: Visualizer? = null
         try {
             withContext(Dispatchers.IO) {
                 if (bytes == null) synthesize(text, voice, file) else file.writeBytes(bytes)
@@ -164,12 +174,37 @@ internal class AndroidAudio(private val context: Context, private val interrupte
             media.setOnCompletionListener { done.complete(Unit) }
             media.setOnErrorListener { _, _, _ -> done.completeExceptionally(IllegalStateException()); true }
             paused.first { !it }
+            if (oldMode != null && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                // Capture only this player's session. Some devices do not offer the effect.
+                runCatching {
+                    meter = Visualizer(media.audioSessionId)
+                    meter?.captureSize = Visualizer.getCaptureSizeRange().first()
+                    meter?.enabled = true
+                }.onFailure { meter?.release(); meter = null }
+            }
             player = media
             media.playbackParams = PlaybackParams().setSpeed(speed.coerceIn(.5f, 2f))
             media.start()
-            done.await()
+            audible = true
+            coroutineScope {
+                val analyzer = meter
+                val monitor = if (analyzer != null) launch(Dispatchers.IO) {
+                    val samples = ByteArray(analyzer.captureSize)
+                    while (isActive) {
+                        if (analyzer.getWaveForm(samples) != Visualizer.SUCCESS) break
+                        val peak = samples.maxOf { kotlin.math.abs((it.toInt() and 255) - 128) } / 128f
+                        withContext(Dispatchers.Main) { level(peak * .2f) }
+                        delay(40)
+                    }
+                } else null
+                try { done.await() } finally { monitor?.cancel() }
+            }
         } finally {
-            if (player === media) player = null
+            if (player === media) {
+                player = null
+                audible = false
+            }
+            meter?.release()
             media.release()
             file.delete()
         }
