@@ -1,16 +1,20 @@
 package com.maticcm.openwebuiclient.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,26 +38,33 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 
 @Composable
 internal fun InkButton(
@@ -79,14 +90,28 @@ internal fun InkButton(
         filled -> colors.onPrimary
         else -> colors.onSurface
     }
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val scale = animateFloatAsState(
+        targetValue = if (pressed) .98f else 1f,
+        animationSpec = if (pressed) tween(UiMotion.pressMs) else UiMotion.settle(),
+        label = "Button press",
+    )
     Row(
-        modifier.clip(shape).background(background).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        modifier.graphicsLayer {
+            scaleX = scale.value
+            scaleY = scaleX
+        }.clip(shape).background(background)
+            .clickable(
+                interactionSource = interactions, indication = LocalIndication.current,
+                enabled = enabled, role = Role.Button, onClick = onClick,
+            )
             .heightIn(min = Layout.touchTarget).padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, if (filled) Alignment.CenterHorizontally else Alignment.Start),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading != null) AppIcon(leading, color = foreground, size = 17.dp)
-        Text(label, color = foreground, style = MaterialTheme.typography.labelLarge)
+        if (leading != null) AppIcon(leading, color = foreground, size = 18.dp)
+        Text(label, color = foreground, style = if (filled) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -104,13 +129,26 @@ internal fun InkField(
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val focusAmount = animateFloatAsState(
+        if (focused) 1f else 0f, tween(UiMotion.controlMs), label = "Field focus",
+    )
     val shape = RoundedCornerShape(10.dp)
     val style = MaterialTheme.typography.bodyMedium
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!search) Text(label, style = MaterialTheme.typography.labelLarge)
         Row(
             Modifier.fillMaxWidth().clip(shape).background(if (search) Color.Transparent else colors.surfaceContainer)
-                .then(if (focused) Modifier.border(1.dp, colors.outline, shape) else Modifier)
+                .drawBehind {
+                    val amount = focusAmount.value
+                    if (amount > 0f) {
+                        if (search) drawRect(colors.onSurface.copy(alpha = .045f * amount))
+                        drawRoundRect(
+                            color = colors.outline.copy(alpha = amount),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx()),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()),
+                        )
+                    }
+                }
                 .padding(start = 12.dp, end = if (search && value.isNotEmpty()) 0.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -147,13 +185,19 @@ internal fun InkField(
 @Composable
 internal fun InkSwitch(checked: Boolean) {
     val colors = MaterialTheme.colorScheme
+    val position = animateFloatAsState(
+        if (checked) 1f else 0f, UiMotion.settle(), label = "Switch selection",
+    )
     Box(
-        Modifier.size(width = 36.dp, height = 20.dp)
-            .background(if (checked) colors.primary else colors.outline, CircleShape),
+        Modifier.size(width = 36.dp, height = 20.dp).clip(CircleShape)
+            .drawBehind { drawRect(lerp(colors.outline, colors.primary, position.value)) },
         contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.offset(x = if (checked) 18.dp else 2.dp).size(16.dp)
-            .background(if (checked) colors.onPrimary else colors.surface, CircleShape))
+        Box(Modifier.offset {
+            IntOffset((2.dp.toPx() + position.value * 16.dp.toPx()).roundToInt(), 0)
+        }.size(16.dp).drawBehind {
+            drawCircle(lerp(colors.surface, colors.onPrimary, position.value))
+        })
     }
 }
 
@@ -207,9 +251,15 @@ internal fun InkDialog(
 ) {
     val colors = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onClose) {
+        val reveal = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { reveal.animateTo(1f, tween(UiMotion.controlMs)) }
         CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.surface)
+                Modifier.fillMaxWidth().graphicsLayer {
+                    alpha = reveal.value
+                    scaleX = .96f + .04f * reveal.value
+                    scaleY = scaleX
+                }.clip(RoundedCornerShape(18.dp)).background(colors.surface)
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -228,10 +278,11 @@ internal fun InkDialog(
 internal fun InkMenu(expanded: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     DropdownMenu(
+        modifier = Modifier.border(1.dp, colors.outlineVariant, RoundedCornerShape(12.dp)),
         expanded = expanded,
         onDismissRequest = onClose,
-        shape = RoundedCornerShape(10.dp),
-        containerColor = colors.surfaceContainerLowest,
+        shape = RoundedCornerShape(12.dp),
+        containerColor = if (colors.background.luminance() < .5f) colors.surfaceContainer else colors.surface,
         tonalElevation = 0.dp,
         shadowElevation = 6.dp,
         content = content,

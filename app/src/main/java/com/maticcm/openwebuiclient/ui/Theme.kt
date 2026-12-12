@@ -1,7 +1,6 @@
 package com.maticcm.openwebuiclient.ui
 
 import android.content.Context
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -173,11 +172,6 @@ private fun Typography.withFont(font: FontFamily) = copy(
     labelMedium = labelMedium.copy(fontFamily = font),
     labelSmall = labelSmall.copy(fontFamily = font),
 )
-
-internal object UiMotion {
-    fun <T> actionShape() = spring<T>(dampingRatio = 0.87f, stiffness = 620f)
-    fun <T> composerSize() = spring<T>(dampingRatio = 0.90f, stiffness = 385f)
-}
 
 @Composable
 internal fun OpenWebUiTheme(

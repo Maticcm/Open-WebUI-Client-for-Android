@@ -1,6 +1,9 @@
 package com.maticcm.openwebuiclient.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,10 +25,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,34 +45,53 @@ fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
     OpenWebUiTheme(state.appearance, state.reading.typography.applicationFont) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                val voice = LocalVoice.current
+                if (voice?.call != true) voice?.error?.let { message ->
+                    NoticeStrip(message) { voice.error = null }
+                }
                 state.notice?.let { notice ->
                     NoticeStrip(notice) { onAction(ClientAction.DismissNotice) }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (state.destination) {
-                        Destination.CHAT -> ChatDestination(state, onAction)
-                        Destination.SERVERS -> ServerScreen(state, onAction)
-                        Destination.SIGN_IN -> SignInScreen(state, onAction)
-                        Destination.SETTINGS -> SettingsScreen(state, onAction)
-                        Destination.TYPOGRAPHY -> TypographyScreen(state.reading, onAction)
-                        Destination.FONT_LICENSES -> FontLicensesScreen(onAction)
+                // Keep UI state inside its authenticated session, including during sign-out.
+                key(state.activeProfile?.id, state.accountName) {
+                    val pages = rememberSaveableStateHolder()
+                    val target = AppPage(state.destination, state.destination == Destination.CHAT && voice?.call == true)
+                    AnimatedContent(
+                        targetState = target,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        transitionSpec = { UiMotion.pageChange(initialState, targetState) },
+                        label = "Client destination",
+                    ) { page ->
+                        val active = page == target
+                        val dispatch: (ClientAction) -> Unit = { if (active) onAction(it) }
+                        pages.SaveableStateProvider(page.key) {
+                            PageFrame(active, backAction(page.destination, state.accountName != null), dispatch) {
+                                when (page.destination) {
+                                    Destination.CHAT -> if (page.call && voice != null) {
+                                        CallScreen(voice, state, dispatch)
+                                    } else ChatDestination(state, dispatch)
+                                    Destination.SERVERS -> ServerScreen(state, dispatch)
+                                    Destination.SIGN_IN -> SignInScreen(state, dispatch)
+                                    Destination.SETTINGS -> SettingsScreen(state, dispatch)
+                                    Destination.TYPOGRAPHY -> TypographyScreen(state.reading, dispatch)
+                                    Destination.FONT_LICENSES -> FontLicensesScreen(dispatch)
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
 
-    val back = when (state.destination) {
-        Destination.FONT_LICENSES -> ClientAction.OpenTypography
-        Destination.TYPOGRAPHY -> ClientAction.OpenSettings
-        Destination.SETTINGS -> ClientAction.OpenChat
-        Destination.SIGN_IN -> ClientAction.OpenServers
-        Destination.SERVERS -> ClientAction.OpenChat.takeIf { state.accountName != null }
-        Destination.CHAT -> null
-    }
-    BackHandler(enabled = back != null) {
-        back?.let(onAction)
-    }
+private fun backAction(destination: Destination, signedIn: Boolean): ClientAction? = when (destination) {
+    Destination.FONT_LICENSES -> ClientAction.OpenTypography
+    Destination.TYPOGRAPHY -> ClientAction.OpenSettings
+    Destination.SETTINGS -> ClientAction.OpenChat
+    Destination.SIGN_IN -> ClientAction.OpenServers
+    Destination.SERVERS -> ClientAction.OpenChat.takeIf { signedIn }
+    Destination.CHAT -> null
 }
 
 @Composable
