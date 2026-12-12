@@ -242,3 +242,5 @@ The disposable emulator restored an existing image attachment, a new photo and u
 The clone editor was reviewed in both themes. The dark form retains readable labels, input contrast and left-aligned text (verify-current/clone-dark.png). Sharing controls with a live shared prompt and animation remain unverified.
 
 The title suggestion dialog was checked in dark mode on v0.14 using a deterministic provider response (title-suggestion-success.png). Cancel preserved the title and explicit Save changed it. The status bar has dark icons on a dark background, tracked as I9. Light mode, motion and real provider output remain open.
+
+The shared dialog window now selects status icon contrast using the application appearance. API 37 rename screenshots show white icons in dark mode and dark icons in light mode (verify-current/dialog-dark-fixed.png and dialog-light-fixed.png). The rename field remained visible with the keyboard open (dialog-dark-ime.png). A light delete dialog was also checked and canceled. OverlaySystemBarsTest passed on API 37 for theme changes. More overlay types and Android versions remain open under I9.

@@ -26,6 +26,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -247,6 +250,13 @@ private fun OverlayWindow(
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false,
         decorFitsSystemWindows = false)) {
         val colors = MaterialTheme.colorScheme
+        val dialogView = LocalView.current
+        val lightStatusBar = colors.background.luminance() > .5f
+        SideEffect {
+            (dialogView.parent as? DialogWindowProvider)?.window?.let { window ->
+                WindowCompat.getInsetsController(window, dialogView).isAppearanceLightStatusBars = lightStatusBar
+            }
+        }
         LaunchedEffect(Unit) { reveal.animateTo(1f, tween(if (sheet) 245 else Overlay.enter, easing = LinearOutSlowInEasing)) }
         val shape = if (sheet) Overlay.sheet else Overlay.dialog
         Box(Modifier.fillMaxSize(), contentAlignment = if (sheet) Alignment.BottomCenter else Alignment.Center) {

@@ -20,4 +20,4 @@ Track each unresolved gate separately from the historical review in [UI audit](U
 
 | W1 | P1 | Partial | A session-bound journal records confirmed import counts and displays an interruption warning after restart. A seeded recovery test passed. Actual process kill during a server write and safe resume remain unverified. |
 
-| I9 | P1 | Open | In dark mode, InkDialog can display dark system status icons over a dark status bar. Reproduce in rename and delete dialogs, then verify both themes and system inset behavior across Android versions. |
+| I9 | P1 | Partial | Dialog window status bar icon contrast follows app appearance. Rename checked in both themes and with IME on API 37. Verify more overlays and Android versions before closing. |
