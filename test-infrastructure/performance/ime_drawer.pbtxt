@@ -1,0 +1,17 @@
+buffers { size_kb: 65536 fill_policy: RING_BUFFER }
+duration_ms: 14500
+data_sources { config { name: "linux.ftrace"
+ftrace_config {
+  ftrace_events: "sched/sched_switch"
+  ftrace_events: "sched/sched_wakeup"
+  ftrace_events: "sched/sched_waking"
+  atrace_categories: "gfx"
+  atrace_categories: "view"
+  atrace_categories: "wm"
+  atrace_categories: "input"
+  atrace_categories: "am"
+  atrace_categories: "dalvik"
+  atrace_apps: "com.maticcm.openwebuiclient"
+}}}
+data_sources { config {name: "linux.process_stats" process_stats_config {scan_all_processes_on_start: true } } }
+data_sources { config {name: "android.surfaceflinger.frametimeline"} }
