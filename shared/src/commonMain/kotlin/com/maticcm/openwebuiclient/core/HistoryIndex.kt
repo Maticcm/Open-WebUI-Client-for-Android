@@ -18,26 +18,29 @@ class HistoryIndex(entries: List<ConversationSummary>, folders: List<ChatFolder>
 
     fun chatsIn(folder: String) = filed[folder].orEmpty()
 
-    fun groups(): Map<HistoryPeriod, List<ConversationSummary>> = inbox.groupBy {
-        val time = it.updatedAt
-        when {
-            alphabetical || time == null || time <= 0 -> HistoryPeriod.UNKNOWN
-            time >= cutoffs.today -> HistoryPeriod.TODAY
-            time >= cutoffs.yesterday -> HistoryPeriod.YESTERDAY
-            time >= cutoffs.week -> HistoryPeriod.WEEK
-            time >= cutoffs.month -> HistoryPeriod.MONTH
-            else -> HistoryPeriod.OLDER
+    fun groups() = periods
+
+    private val periods by lazy {
+        inbox.groupBy {
+            val time = it.updatedAt
+            when {
+                alphabetical || time == null || time <= 0 -> HistoryPeriod.UNKNOWN
+                time >= cutoffs.today -> HistoryPeriod.TODAY
+                time >= cutoffs.yesterday -> HistoryPeriod.YESTERDAY
+                time >= cutoffs.week -> HistoryPeriod.WEEK
+                time >= cutoffs.month -> HistoryPeriod.MONTH
+                else -> HistoryPeriod.OLDER
+            }
         }
     }
 
-    fun search(query: String, byName: Boolean): List<ConversationSummary> {
+    fun search(query: String): List<ConversationSummary> {
         val terms = query.trim().split(' ').filter(String::isNotEmpty)
-        val matches = if (terms.isEmpty()) all else all.filter { entry ->
+        return if (terms.isEmpty()) all else all.filter { entry ->
             val title = entry.title.ifBlank { "Untitled chat" }
             val folder = foldersById[entry.folderId]?.name.orEmpty()
             terms.all { title.contains(it, true) || folder.contains(it, true) }
         }
-        return if (byName && !alphabetical) matches.sortedBy { it.title.lowercase() } else matches
     }
 
     data class Node(val folder: ChatFolder, val depth: Int)

@@ -19,7 +19,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
@@ -70,7 +72,7 @@ internal fun HistoryPanel(
     val archiveScroll = rememberLazyListState()
     val focus = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
-    val compactHeight = LocalConfiguration.current.screenHeightDp < 480
+    val compactHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 480.dp }
     val density = LocalDensity.current
     val ime = WindowInsets.ime
     var searching by remember { mutableStateOf(false) }
@@ -79,24 +81,42 @@ internal fun HistoryPanel(
     }
     val query = if (showArchive) archiveQuery else historyQuery
     val entries = if (showArchive) state.archivedHistory.orEmpty() else state.history
-    var toggled by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var toggled by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var parent by rememberSaveable { mutableStateOf<String?>(null) }
     var moving by rememberSaveable { mutableStateOf<String?>(null) }
     var byName by rememberSaveable { mutableStateOf(false) }
     val cutoffs = remember(visible) { localBoundaries() }
-    val index = remember(entries, state.folders, cutoffs, byName, showArchive) {
-        HistoryIndex(entries, state.folders, cutoffs, alphabetical = byName && !showArchive)
+    val folders = state.folders
+    val alphabetical = byName && !showArchive
+    val large = entries.size + folders.size > 500
+    val dataset = remember(entries, folders, cutoffs, alphabetical) { Any() }
+    val ready = key(dataset) {
+        if (large) produceState<HistoryIndex?>(null) {
+            value = withContext(Dispatchers.Default) {
+                HistoryIndex(entries, folders, cutoffs, alphabetical).also {
+                    it.groups()
+                    it.tree
+                }
+            }
+        }.value else remember { HistoryIndex(entries, folders, cutoffs, alphabetical) }
     }
-    val groups = remember(index) { index.groups() }
+    val index = ready ?: remember(cutoffs) { HistoryIndex(emptyList(), emptyList(), cutoffs) }
+    val groups = index.groups()
     val expanded = remember(index, toggled) {
         val overrides = toggled.toSet()
         state.folders.filter { it.isExpanded != (it.id in overrides) }.mapTo(mutableSetOf()) { it.id }
     }
     val tree = remember(index, expanded) { index.visibleFolders(expanded) }
     val flat = showArchive || query.isNotBlank()
-    val matches = remember(index, flat, query, byName) {
-        if (flat) index.search(query, byName && !showArchive) else emptyList()
+    val matches = key(index, flat, query) {
+        when {
+            !flat -> emptyList()
+            large -> produceState<List<ConversationSummary>?>(null) {
+                value = withContext(Dispatchers.Default) { index.search(query) }
+            }.value
+            else -> remember { index.search(query) }
+        }
     }
     val searchScroll = key(query, showArchive) { rememberLazyListState() }
     BackHandler(enabled = visible && (showArchive || onClose != null || searching) && query.isNotEmpty()) {
@@ -191,7 +211,7 @@ internal fun HistoryPanel(
                     val open = folder.id in expanded
                     item("folder:" + folder.id, contentType = "folder") {
                         FolderRow(node, open, Modifier.animateItem(), toggle = {
-                            toggled = ArrayList(toggled).apply { if (!remove(folder.id)) add(folder.id) }
+                            toggled = if (folder.id in toggled) toggled - folder.id else toggled + folder.id
                         }, add = { parent = folder.id; creating = true })
                     }
                     if (open) {
@@ -212,6 +232,8 @@ internal fun HistoryPanel(
                     else InkButton("Retry archive", { onAction(ClientAction.LoadArchivedHistory) },
                         leading = Glyph.Refresh, filled = false)
                 }
+            } else if (ready == null || matches == null) {
+                item("index-loading") { InkProgress(Modifier.padding(12.dp)) }
             } else if (entries.isEmpty() || (flat && matches.isEmpty())) {
                 item("empty-history") {
                     Text(when {

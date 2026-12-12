@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTextInput
 import com.maticcm.openwebuiclient.core.ChatFolder
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -24,6 +25,22 @@ import org.junit.Test
 
 class HistoryUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun rapidSearchReplacesOlderResultsInLargeHistory() {
+        val state = ClientState(history = List(10000) { ConversationSummary("$it", "Chat $it") })
+        compose.setContent {
+            OpenWebUiTheme(Appearance.DARK) { HistoryPanel(state, onAction = {}, onClose = null) }
+        }
+        val search = compose.onNode(hasSetTextAction())
+        search.performTextInput("9")
+        search.performTextInput("999")
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("Chat 9999").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Chat 9999").assertIsDisplayed()
+        compose.onNodeWithText("Chat 9").assertDoesNotExist()
+    }
 
     @Test
     fun folderAndSearchSurviveSavedStateRestoration() {

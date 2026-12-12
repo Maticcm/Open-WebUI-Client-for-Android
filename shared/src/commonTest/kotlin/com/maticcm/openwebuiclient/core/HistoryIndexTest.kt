@@ -30,7 +30,7 @@ class HistoryIndexTest {
     @Test fun largeHistoryMatchesWordsAcrossTitleAndFolder() {
         val chats = List(10001) { ConversationSummary("$it", "Topic $it", folderId = folder.id) }
         val index = HistoryIndex(chats, listOf(folder), cutoff, alphabetical = true)
-        assertEquals(listOf(chats.last()), index.search("  DESIGN  10000 ", true))
+        assertEquals(listOf(chats.last()), index.search("  DESIGN  10000 "))
         assertEquals(10001, index.chatsIn("work").size)
         assertTrue(index.groups().isEmpty())
     }

@@ -24,6 +24,26 @@ class NativeChatUiTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    fun filtersLargeCatalogAndSelectsLastModel() {
+        val models = List(1000) { ChatModel("id-$it", "Local model $it") }
+        var state by mutableStateOf(ClientState(
+            activeProfile = ServerProfile("fixture", "Fixture", ServerEndpoint("https://test.invalid")),
+            models = models, selectedModel = models.first(), destination = Destination.CHAT,
+        ))
+        compose.setContent {
+            OpenWebUiApp(state) { action ->
+                if (action is ClientAction.SelectModel) {
+                    state = state.copy(selectedModel = models.single { it.id == action.id })
+                }
+            }
+        }
+        compose.onNodeWithText("Local model 0").performClick()
+        compose.onNodeWithContentDescription("Search models").performTextInput("999")
+        compose.onNodeWithText("Local model 999").performClick()
+        compose.runOnIdle { assertEquals(models.last(), state.selectedModel) }
+    }
+
+    @Test
     fun selectsModelAndSendsEditedPrompt() {
         val primary = ChatModel("general", "General")
         val alternate = ChatModel("code", "Code")
