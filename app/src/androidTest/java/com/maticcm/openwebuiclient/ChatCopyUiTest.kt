@@ -1,0 +1,60 @@
+package com.maticcm.openwebuiclient
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.maticcm.openwebuiclient.core.*
+import com.maticcm.openwebuiclient.ui.HistoryPanel
+import com.maticcm.openwebuiclient.ui.OpenWebUiApp
+import com.maticcm.openwebuiclient.ui.OpenWebUiTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class ChatCopyUiTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val chat = Conversation("source", "Trail notes", listOf(
+        ChatMessage("question", Role.USER, "What should I pack?"),
+        ChatMessage("answer", Role.ASSISTANT, "Water."),
+    ))
+    private val state = ClientState(
+        destination = Destination.CHAT,
+        conversation = chat,
+        history = listOf(ConversationSummary(chat.id, chat.title)),
+        chatImportAllowed = true,
+    )
+
+    @Test fun cloneIsPermissionGatedAndUsesTheRowId() {
+        var current by mutableStateOf(state.copy(chatImportAllowed = false))
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent {
+            OpenWebUiTheme(Appearance.DARK) { HistoryPanel(current, { actions += it }, null) }
+        }
+        compose.onNodeWithContentDescription("Actions for Trail notes").performClick()
+        compose.onNodeWithText("Clone").assertDoesNotExist()
+        compose.runOnIdle { current = state }
+        compose.onNodeWithText("Clone").performClick()
+        compose.runOnIdle { assertEquals(listOf(ClientAction.CloneConversation("source")), actions) }
+    }
+
+    @Test fun forkUsesTheChosenMessageAndDisappearsWhenOffline() {
+        var current by mutableStateOf(state)
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent { OpenWebUiApp(current) { actions += it } }
+        compose.onNodeWithContentDescription("Message actions").performClick()
+        compose.onNodeWithText("Fork from here").performClick()
+        compose.onNodeWithContentDescription("Response actions").performClick()
+        compose.onNodeWithText("Fork from here").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(ClientAction.ForkConversation("source", "question"),
+                ClientAction.ForkConversation("source", "answer")), actions)
+            current = state.copy(staleConversation = true)
+        }
+        compose.onNodeWithContentDescription("Response actions").performClick()
+        compose.onNodeWithText("Share response").assertIsDisplayed()
+        compose.onNodeWithText("Fork from here").assertDoesNotExist()
+    }
+}

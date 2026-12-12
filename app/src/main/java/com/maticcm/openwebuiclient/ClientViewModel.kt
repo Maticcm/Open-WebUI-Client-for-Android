@@ -8,6 +8,7 @@ import com.maticcm.openwebuiclient.core.AttachmentProgress
 import com.maticcm.openwebuiclient.core.AttachmentStage
 import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.ChatPermissions
 import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
@@ -132,6 +133,8 @@ internal class ClientViewModel(
             }
             is ClientAction.SetDefaultModel -> setDefaultModel(action.id)
             is ClientAction.OpenConversation -> open(action.id)
+            is ClientAction.CloneConversation -> copyChat(action.id)
+            is ClientAction.ForkConversation -> copyChat(action.id, action.messageId)
             is ClientAction.DeleteConversation -> delete(action.id)
             is ClientAction.RenameConversation -> rename(action.id, action.title)
             is ClientAction.CreateFolder -> createFolder(action)
@@ -199,7 +202,7 @@ internal class ClientViewModel(
                 activeProfile = profile, accountName = null, models = emptyList(),
                 selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false,
                 draft = if (switchingServers) "" else it.draft,
-                fileUploadAllowed = false,
+                chatImportAllowed = false, fileUploadAllowed = false,
                 draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
                 attachmentError = null,
                 destination = Destination.SIGN_IN,
@@ -251,13 +254,13 @@ internal class ClientViewModel(
             update { it.copy(history = history, archivedHistory = null, folders = emptyList(), foldersEnabled = false,
                 notice = "Folders could not be loaded. Showing all chats together.") }
         }
-        val allowFiles = try {
-            gateway.canUploadFiles(profile.endpoint, session.token)
+        val permissions = try {
+            gateway.getChatPermissions(profile.endpoint, session.token)
         } catch (failure: ApiException) {
             if (failure.status == 401) throw failure
-            false
+            ChatPermissions()
         }
-        update { it.copy(fileUploadAllowed = allowFiles) }
+        update { it.copy(fileUploadAllowed = permissions.uploadFiles, chatImportAllowed = permissions.importChats) }
     }
 
     private fun refresh() = authenticated { profile, session -> loadCatalog(profile, session) }
@@ -346,6 +349,37 @@ internal class ClientViewModel(
                     draft = editor.text,
                     draftAttachments = editor.files,
                     attachmentError = null,
+                )
+            }
+        }
+    }
+
+    private fun copyChat(id: String, messageId: String? = null) {
+        val state = current
+        if (!state.chatImportAllowed || state.isBusy || id.isBlank()) return
+        if (state.staleConversation && state.conversation?.id == id) return
+        if (messageId != null) {
+            val chat = state.conversation ?: return
+            if (chat.id != id || chat.messages.none { it.id == messageId }) return
+        } else if (state.history.none { it.id == id } && state.archivedHistory.orEmpty().none { it.id == id }) return
+        authenticated { profile, session ->
+            val copy = if (messageId == null) {
+                gateway.duplicateConversation(profile.endpoint, session.token, id)
+            } else {
+                gateway.forkConversation(profile.endpoint, session.token, id, messageId)
+            }
+            // Only switch after the server returns a distinct saved chat. Keep pending edits on the source.
+            require(copy.id.isNotBlank() && copy.id != id) { "The server did not create a separate chat." }
+            cache.put(copy, android.os.SystemClock.elapsedRealtime())
+            val entry = ConversationSummary(copy.id, copy.title, copy.pinned, copy.archived, copy.folderId, copy.updatedAt)
+            val switch = current.destination == Destination.CHAT
+            if (switch) editorFor(copy.id)
+            update { previous ->
+                val listed = previous.withConversationSummary(entry)
+                if (!switch) listed else listed.copy(
+                    conversation = copy, draft = "", draftAttachments = emptyList(),
+                    staleConversation = false, attachmentError = null,
+                    selectedModel = listed.models.find { it.id == copy.modelId } ?: listed.selectedModel,
                 )
             }
         }
@@ -580,7 +614,7 @@ internal class ClientViewModel(
         update {
             it.copy(accountName = null, models = emptyList(), selectedModel = null,
                 history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, draft = "",
-                fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
+                chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)
         }
     }

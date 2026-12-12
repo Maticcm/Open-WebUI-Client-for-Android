@@ -213,6 +213,7 @@ internal fun HistoryPanel(
             items(chats, key = { "chat:" + it.id }, contentType = { "chat" }) { entry ->
                 HistoryRow(entry, rowHeight, state.conversation?.id == entry.id, !state.isBusy, onAction, openChat,
                     renameChat, { delete = it },
+                    state.chatImportAllowed && !(state.staleConversation && state.conversation?.id == entry.id),
                     if (state.foldersEnabled && state.folders.isNotEmpty() && !showArchive) ({ moving = entry.id }) else null,
                     Modifier.animateItem().padding(start = (depth.coerceAtMost(4) * 14).dp))
             }
@@ -371,7 +372,7 @@ private fun HistoryRow(
     entry: ConversationSummary, rowHeight: Dp, selected: Boolean, enabled: Boolean,
     onAction: (ClientAction) -> Unit, onOpen: (String) -> Unit,
     onRename: (ConversationSummary) -> Unit, onDelete: (String) -> Unit,
-    onMove: (() -> Unit)?, modifier: Modifier,
+    canClone: Boolean, onMove: (() -> Unit)?, modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
@@ -397,7 +398,7 @@ private fun HistoryRow(
             Text(entry.title.ifBlank { "Untitled chat" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal)
         }
-        HistoryActions(entry, rowHeight, enabled, onAction, { onRename(entry) }, { onDelete(entry.id) }, onMove)
+        HistoryActions(entry, rowHeight, enabled, canClone, onAction, { onRename(entry) }, { onDelete(entry.id) }, onMove)
     }
 }
 
@@ -431,6 +432,7 @@ private fun HistoryActions(
     entry: ConversationSummary,
     rowHeight: Dp,
     enabled: Boolean,
+    canClone: Boolean,
     onAction: (ClientAction) -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -448,6 +450,10 @@ private fun HistoryActions(
                     onAction(ClientAction.SetConversationPinned(entry.id, !entry.pinned))
                 }, leading = Glyph.Pin, enabled = enabled)
             }
+            if (canClone) MenuAction("Clone", {
+                open = false
+                onAction(ClientAction.CloneConversation(entry.id))
+            }, Glyph.Copy, enabled = enabled)
             if (onMove != null) MenuAction("Move to folder", {
                 open = false
                 onMove()

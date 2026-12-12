@@ -176,6 +176,11 @@ internal fun ChatScreen(
                     ConversationContent(
                         state.conversation?.id, messages, state.isStreaming,
                         reading = state.reading,
+                        onFork = state.conversation?.id?.takeIf {
+                            it.isNotBlank() && state.chatImportAllowed && !state.staleConversation && !state.isBusy
+                        }?.let { chatId ->
+                            { messageId -> onAction(ClientAction.ForkConversation(chatId, messageId)) }
+                        },
                         onRegenerate = if (!state.staleConversation && !state.isBusy && state.selectedModel != null) {
                             { onAction(ClientAction.Regenerate) }
                         } else null,
@@ -329,6 +334,7 @@ private fun ConversationContent(
     streaming: Boolean,
     reading: ReadingPreferences,
     onRegenerate: (() -> Unit)?,
+    onFork: ((String) -> Unit)?,
 ) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -372,7 +378,8 @@ private fun ConversationContent(
                 }) {
                     when (message.role) {
                         Role.USER -> Column {
-                            UserReply(message.text, reading, message.attachments)
+                            UserReply(message.text, reading, message.attachments, showActions = true,
+                                onFork = onFork?.let { fork -> { fork(message.id) } })
                             if (index == 0 && onRegenerate != null) {
                                 InkButton("Retry response", onRegenerate, Modifier.align(Alignment.End),
                                     leading = Glyph.Refresh, filled = false)
@@ -381,6 +388,7 @@ private fun ConversationContent(
                         Role.ASSISTANT -> AssistantReply(
                             message, streaming && index == 0, reading,
                             onRegenerate.takeIf { index == 0 },
+                            onFork?.let { fork -> { fork(message.id) } },
                         )
                     }
                 }
@@ -397,12 +405,34 @@ private fun ConversationContent(
 }
 
 @Composable
-internal fun UserReply(text: String, reading: ReadingPreferences, files: List<ChatAttachment> = emptyList()) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+internal fun UserReply(
+    text: String,
+    reading: ReadingPreferences,
+    files: List<ChatAttachment> = emptyList(),
+    showActions: Boolean = false,
+    onFork: (() -> Unit)? = null,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        if (showActions && (text.isNotBlank() || onFork != null)) {
+            var open by remember { mutableStateOf(false) }
+            val clipboard = LocalClipboard.current
+            val scope = rememberCoroutineScope()
+            Box {
+                IconAction(Glyph.More, "Message actions", { open = true },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, iconSize = 17.dp)
+                InkMenu(open, { open = false }) {
+                    if (text.isNotBlank()) MenuAction("Copy message", {
+                        open = false
+                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Message", text))) }
+                    }, Glyph.Copy)
+                    if (onFork != null) MenuAction("Fork from here", { open = false; onFork() }, Glyph.Fork)
+                }
+            }
+        }
         Surface(
             modifier = Modifier.layout { measurable, constraints ->
                 val limit = if (constraints.hasBoundedWidth) {
-                    (constraints.maxWidth * .87f).roundToInt().coerceAtLeast(constraints.minWidth)
+                    if (showActions) constraints.maxWidth else (constraints.maxWidth * .87f).roundToInt().coerceAtLeast(constraints.minWidth)
                 } else constraints.maxWidth
                 val child = measurable.measure(constraints.copy(maxWidth = limit))
                 layout(child.width, child.height) { child.placeRelative(0, 0) }
@@ -422,7 +452,13 @@ internal fun UserReply(text: String, reading: ReadingPreferences, files: List<Ch
 }
 
 @Composable
-private fun AssistantReply(message: ChatMessage, streaming: Boolean, reading: ReadingPreferences, onRegenerate: (() -> Unit)?) {
+private fun AssistantReply(
+    message: ChatMessage,
+    streaming: Boolean,
+    reading: ReadingPreferences,
+    onRegenerate: (() -> Unit)?,
+    onFork: (() -> Unit)?,
+) {
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -477,6 +513,10 @@ private fun AssistantReply(message: ChatMessage, streaming: Boolean, reading: Re
                                 },
                             )
                         }
+                        if (onFork != null) MenuAction("Fork from here", {
+                            menuOpen = false
+                            onFork()
+                        }, Glyph.Fork)
                         MenuAction(
                             label = "Share response",
                             leading = Glyph.Share,

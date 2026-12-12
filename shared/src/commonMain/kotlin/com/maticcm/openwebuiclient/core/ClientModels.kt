@@ -96,6 +96,7 @@ data class ClientState(
     val conversation: Conversation? = null,
     val staleConversation: Boolean = false,
     val draft: String = "",
+    val chatImportAllowed: Boolean = false,
     val fileUploadAllowed: Boolean = false,
     val draftAttachments: List<ChatAttachment> = emptyList(),
     val attachmentProgress: AttachmentProgress? = null,
@@ -136,6 +137,8 @@ sealed interface ClientAction {
     data class SelectModel(val id: String) : ClientAction
     data class SetDefaultModel(val id: String?) : ClientAction
     data class OpenConversation(val id: String) : ClientAction
+    data class CloneConversation(val id: String) : ClientAction
+    data class ForkConversation(val id: String, val messageId: String) : ClientAction
     data class DeleteConversation(val id: String) : ClientAction
     data class RenameConversation(val id: String, val title: String) : ClientAction
     data class CreateFolder(val name: String, val parentId: String? = null) : ClientAction
