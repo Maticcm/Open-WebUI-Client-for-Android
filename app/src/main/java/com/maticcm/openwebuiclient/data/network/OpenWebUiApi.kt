@@ -387,7 +387,7 @@ class OpenWebUiApi : OpenWebUiGateway {
     }
 
     override suspend fun loadConversation(server: ServerEndpoint, token: String, id: String): Conversation =
-        readConversation(server, token, id).toConversation()
+        withChatAccess(server, token) { readConversation(server, token, id).toConversation() }
 
     override suspend fun saveEditedTurn(
         server: ServerEndpoint, token: String, source: Conversation, messageId: String, replacement: ChatMessage,
@@ -464,18 +464,21 @@ class OpenWebUiApi : OpenWebUiGateway {
         server: ServerEndpoint,
         token: String,
         conversation: Conversation,
-    ): Conversation {
+    ): Conversation = withChatAccess(server, token) {
         val existing = conversation.id.takeIf(String::isNotEmpty)?.let { readConversation(server, token, it) }
         val payload = conversation.toChatPayload(existing)
         val path = CHAT_PATH + (existing?.requiredString("id") ?: "new")
         val result = request(server, path, token, body = payload).objectValue()
         if (existing != null && result.requiredString("id") != conversation.id) throw invalidResponse()
-        return result.toConversation()
+        result.toConversation()
     }
 
-    override suspend fun deleteConversation(server: ServerEndpoint, token: String, id: String) {
-        request(server, CHAT_PATH + id, token, delete = true)
-    }
+    override suspend fun deleteConversation(server: ServerEndpoint, token: String, id: String) =
+        withChatAccess(server, token) {
+            if (request(server, CHAT_PATH + id, token, delete = true) != JsonPrimitive(true)) {
+                throw ApiException(null, "Deletion was not confirmed. Refresh your chats before trying again.")
+            }
+        }
 
     override fun streamReply(
         server: ServerEndpoint,
