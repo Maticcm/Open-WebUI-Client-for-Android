@@ -499,21 +499,39 @@ internal fun HistoryPanel(
         if (!editing) {
             Hairline()
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).heightIn(min = Layout.touchTarget)
-                        .clickable(role = Role.Button, onClickLabel = "Switch server") { onAction(ClientAction.OpenServers) }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(Modifier.size(26.dp).background(colors.surfaceContainerHigh, RoundedCornerShape(50)),
-                        contentAlignment = Alignment.Center) {
-                        val name = state.accountName.orEmpty().trim()
-                        val initial = if (name.isBlank()) "" else name.take(name.offsetByCodePoints(0, 1))
-                        Text(initial.uppercase(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                var accountMenu by remember { mutableStateOf(false) }
+                var servers by remember { mutableStateOf(false) }
+                if (servers) ServerSelector(state, { servers = false }) {
+                    servers = false
+                    onAction(it)
+                }
+                Box(Modifier.weight(1f)) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).heightIn(min = Layout.touchTarget)
+                            .clickable(role = Role.Button, onClickLabel = "Account menu") { accountMenu = true }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(Modifier.size(26.dp).background(colors.surfaceContainerHigh, RoundedCornerShape(50)),
+                            contentAlignment = Alignment.Center) {
+                            val name = state.accountName.orEmpty().trim()
+                            val initial = if (name.isBlank()) "" else name.take(name.offsetByCodePoints(0, 1))
+                            Text(initial.uppercase(), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        }
+                        Text(state.accountName ?: "Choose a server", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium)
                     }
-                    Text(state.accountName ?: "Choose a server", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium)
+                    InkMenu(accountMenu, { accountMenu = false }) {
+                        MenuAction("Settings", {
+                            accountMenu = false
+                            onAction(ClientAction.OpenSettings)
+                        }, Glyph.Settings)
+                        MenuAction(if (state.profiles.size > 1) "Switch server" else "Manage servers", {
+                            accountMenu = false
+                            if (state.profiles.size > 1) servers = true else onAction(ClientAction.OpenServers)
+                        }, Glyph.Server, state.activeProfile?.name, enabled = !state.isBusy)
+                    }
                 }
                 IconAction(Glyph.Settings, "Settings", { onAction(ClientAction.OpenSettings) })
             }
@@ -592,24 +610,46 @@ private fun HistoryActions(
             tint = MaterialTheme.colorScheme.onSurfaceVariant)
         InkMenu(expanded = open, onClose = { open = false }) {
             if (!entry.archived) {
-                InkButton(if (entry.pinned) "Unpin" else "Pin", {
+                MenuAction(if (entry.pinned) "Unpin" else "Pin", {
                     open = false
                     onAction(ClientAction.SetConversationPinned(entry.id, !entry.pinned))
-                }, Modifier.fillMaxWidth(), leading = Glyph.Pin, enabled = enabled, filled = false)
+                }, leading = Glyph.Pin, enabled = enabled)
             }
-            InkButton("Rename", {
+            MenuAction("Rename", {
                 open = false
                 onRename()
-            }, Modifier.fillMaxWidth(), leading = Glyph.Write, enabled = enabled, filled = false)
-            InkButton(if (entry.archived) "Restore to history" else "Archive", {
+            }, leading = Glyph.Write, enabled = enabled)
+            MenuAction(if (entry.archived) "Restore to history" else "Archive", {
                 open = false
                 onAction(ClientAction.SetConversationArchived(entry.id, !entry.archived))
-            }, Modifier.fillMaxWidth(), leading = if (entry.archived) Glyph.Unarchive else Glyph.Archive,
-                enabled = enabled, filled = false)
-            InkButton("Delete", {
+            }, leading = if (entry.archived) Glyph.Unarchive else Glyph.Archive,
+                enabled = enabled)
+            MenuAction("Delete", {
                 open = false
                 onDelete()
-            }, Modifier.fillMaxWidth(), leading = Glyph.Trash, enabled = enabled, filled = false, destructive = true)
+            }, leading = Glyph.Trash, enabled = enabled, destructive = true)
+        }
+    }
+}
+
+@Composable
+private fun ServerSelector(state: ClientState, onClose: () -> Unit, onAction: (ClientAction) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val matches = state.profiles.filter {
+        it.name.contains(query.trim(), true) || it.endpoint.baseUrl.contains(query.trim(), true)
+    }
+    InkSheet(onClose) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            SheetHeading("Switch server", onClose)
+            if (state.profiles.size > 6) InkField(query, { query = it }, "Search servers", search = true)
+            LazyColumn(Modifier.heightIn(max = 400.dp).selectableGroup()) {
+                items(matches, key = { it.id }) { profile ->
+                    MenuAction(profile.name, { onAction(ClientAction.SelectServer(profile.id)) }, Glyph.Server,
+                        profile.endpoint.baseUrl, profile.id == state.activeProfile?.id, enabled = !state.isBusy)
+                }
+                if (matches.isEmpty()) item { Text("No matching servers.", Modifier.padding(12.dp)) }
+                item { MenuAction("Manage servers", { onAction(ClientAction.OpenServers) }, Glyph.Settings) }
+            }
         }
     }
 }
@@ -652,13 +692,11 @@ internal fun ModelMenu(state: ClientState, onAction: (ClientAction) -> Unit) {
             if (matches.isEmpty()) Text("No matching models.", Modifier.padding(start = 38.dp, top = 12.dp, bottom = 12.dp))
             matches.forEach { entry ->
                 key(entry.id) {
-                    ChoiceRow(entry.name, entry.id == model?.id, entry.summary(), modelIcon = true) {
-                        onSelect(entry.id)
-                    }
+                    MenuAction(entry.name, { onSelect(entry.id) }, Glyph.Chat, entry.summary(), selected = entry.id == model?.id)
                 }
             }
             if (query.isBlank() && setDefault != null) {
-                InkButton("Set as default", setDefault, Modifier.fillMaxWidth(), leading = Glyph.Pin, filled = false)
+                MenuAction("Set as default", setDefault, Glyph.Pin)
             }
         }
     }
@@ -687,26 +725,24 @@ internal fun ModelPicker(
     val selectedId = if (forDefault) state.activeProfile?.defaultModelId else state.selectedModel?.id
     val needle = query.trim()
     val matches = remember(state.models, needle) { state.models.filter { it.matches(needle) } }
-    InkSheet(onClose, expandImmediately = true) {
+    InkSheet(onClose) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             SheetHeading(if (forDefault) "Default model" else "Choose a model", onClose)
             InkField(query, { query = it }, "Search models", Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 search = true)
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp).selectableGroup()) {
                 if (forDefault && query.isBlank()) item {
-                    ChoiceRow("Automatic", selectedId == null, subtitle = "Use the available server models", modelIcon = true, onSelect = onClearDefault)
+                    MenuAction("Automatic", onClearDefault, Glyph.Chat, "Use the available server models", selectedId == null)
                 }
                 if (matches.isEmpty()) item {
                     Text(if (state.models.isEmpty()) "This server has no available models." else "No matching models.",
                         Modifier.padding(start = 38.dp, top = 12.dp, bottom = 12.dp))
                 }
                 items(matches, key = { it.id }) { model ->
-                    ChoiceRow(model.name, model.id == selectedId, subtitle = model.summary(), modelIcon = true) {
-                        onSelect(model.id)
-                    }
+                    MenuAction(model.name, { onSelect(model.id) }, Glyph.Chat, model.summary(), model.id == selectedId)
                 }
                 if (query.isBlank() && onSetDefault != null) item {
-                    InkButton("Set as default", onSetDefault, Modifier.fillMaxWidth(), leading = Glyph.Pin, filled = false)
+                    MenuAction("Set as default", onSetDefault, Glyph.Pin)
                 }
             }
         }
@@ -714,13 +750,11 @@ internal fun ModelPicker(
 }
 
 @Composable
-internal fun ChoiceRow(label: String, selected: Boolean, subtitle: String? = null, modelIcon: Boolean = false, onSelect: () -> Unit) {
+internal fun ChoiceRow(label: String, selected: Boolean, subtitle: String? = null, onSelect: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-        .background(if (selected && modelIcon) colors.surfaceContainerHigh else Color.Transparent)
         .selectable(selected, role = Role.RadioButton, onClick = onSelect).heightIn(min = Layout.touchTarget)
-        .padding(horizontal = if (modelIcon) 12.dp else 0.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (modelIcon) Box(Modifier.width(26.dp)) { BrandMark(18.dp, framed = false) }
+        .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             if (subtitle != null) {

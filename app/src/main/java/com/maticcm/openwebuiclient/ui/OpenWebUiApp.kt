@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -130,11 +131,14 @@ private fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Unit
         // The drawer remains composed after a swipe or scrim dismissal.
         if (!drawer.isOpen) dismissInput()
     }
+    val sidebar = MaterialTheme.colorScheme.run {
+        if (background.luminance() < .5f) surfaceContainerLowest else surfaceVariant
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= Layout.expandedWidth) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(Layout.drawerExpandedWidth).fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.surfaceVariant)) {
+                    .background(sidebar)) {
                     HistoryPanel(state, {
                         dismissInput()
                         onAction(it)
@@ -153,18 +157,20 @@ private fun ChatDestination(state: ClientState, onAction: (ClientAction) -> Unit
                     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
                     Box(
                         Modifier.width(Layout.drawerCompactWidth.coerceAtMost(maxWidth * .90f))
-                            .fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant),
+                            .fillMaxHeight().background(sidebar),
                     ) {
                         HistoryPanel(
                             state,
                             onAction = {
-                                if (it is ClientAction.OpenConversation || it == ClientAction.NewChat ||
+                                if (it is ClientAction.OpenConversation || it is ClientAction.SelectServer || it == ClientAction.NewChat ||
                                     it == ClientAction.OpenServers || it == ClientAction.OpenSettings
                                 ) {
                                     dismissInput()
-                                    scope.launch { drawer.close() }
-                                }
-                                onAction(it)
+                                    scope.launch {
+                                        drawer.close()
+                                        onAction(it)
+                                    }
+                                } else onAction(it)
                             },
                             onClose = {
                                 dismissInput()

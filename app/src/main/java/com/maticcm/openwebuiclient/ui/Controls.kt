@@ -1,6 +1,5 @@
 package com.maticcm.openwebuiclient.ui
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -10,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -18,7 +16,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,15 +27,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -50,7 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -61,7 +51,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -229,87 +218,4 @@ internal fun InkProgress(modifier: Modifier = Modifier) {
                 center = Offset(size.width * (index + 1) / 4f, size.height / 2))
         }
     }
-}
-
-@Composable
-internal fun SheetHeading(title: String, onClose: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        IconAction(Glyph.Close, "Close ${title.lowercase()}", onClose, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-internal fun InkDialog(
-    title: String,
-    onClose: () -> Unit,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    enabled: Boolean = true,
-    destructive: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Dialog(onDismissRequest = onClose) {
-        val reveal = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { reveal.animateTo(1f, tween(UiMotion.controlMs)) }
-        CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
-            Column(
-                Modifier.fillMaxWidth().graphicsLayer {
-                    alpha = reveal.value
-                    scaleX = .96f + .04f * reveal.value
-                    scaleY = scaleX
-                }.clip(RoundedCornerShape(18.dp)).background(colors.surface)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                content()
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    InkButton(confirmLabel, onConfirm, Modifier.fillMaxWidth(), enabled = enabled, destructive = destructive)
-                    InkButton("Cancel", onClose, Modifier.fillMaxWidth(), filled = false)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun InkMenu(expanded: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    DropdownMenu(
-        modifier = Modifier.border(1.dp, colors.outlineVariant, RoundedCornerShape(12.dp)),
-        expanded = expanded,
-        onDismissRequest = onClose,
-        shape = RoundedCornerShape(12.dp),
-        containerColor = if (colors.background.luminance() < .5f) colors.surfaceContainer else colors.surface,
-        tonalElevation = 0.dp,
-        shadowElevation = 6.dp,
-        content = content,
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun InkSheet(
-    onClose: () -> Unit,
-    expandImmediately: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(
-        onDismissRequest = onClose,
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = expandImmediately),
-        containerColor = colors.surface,
-        contentColor = colors.onSurface,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        scrimColor = Color.Black.copy(alpha = .34f),
-        dragHandle = {
-            Box(Modifier.fillMaxWidth().height(28.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(width = 28.dp, height = 4.dp).background(colors.outline, CircleShape))
-            }
-        },
-        content = content,
-    )
 }

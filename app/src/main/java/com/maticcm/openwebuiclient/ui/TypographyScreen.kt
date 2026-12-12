@@ -126,15 +126,19 @@ private data class FontOption(val name: String, val family: FontFamily, val sele
 private fun FontOptions(picker: FontPicker, options: List<FontOption>, onClose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val isCode = picker == FontPicker.CODE
-    InkSheet(onClose, expandImmediately = true) {
+    InkSheet(onClose) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             SheetHeading(picker.title, onClose)
+            var query by remember(picker) { mutableStateOf("") }
+            if (options.size > 8) InkField(query, { query = it }, "Search fonts", Modifier.fillMaxWidth(), search = true)
+            val filtered = options.filter { it.name.contains(query.trim(), ignoreCase = true) }
+            if (filtered.isEmpty()) Text("No matching fonts.", Modifier.padding(vertical = 12.dp))
             LazyColumn(
                 Modifier.fillMaxWidth().heightIn(max = 440.dp).padding(top = 12.dp)
                     .selectableGroup().testTag("font-options"),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                items(options, key = { it.name }) { option ->
+                items(filtered, key = { it.name }) { option ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                             .selectable(option.selected, role = Role.RadioButton) {

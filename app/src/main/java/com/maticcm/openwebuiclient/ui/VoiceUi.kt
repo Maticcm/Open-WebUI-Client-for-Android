@@ -194,12 +194,12 @@ internal fun CallScreen(voice: VoiceController, state: ClientState, onAction: (C
                     if (voice.muted) "Unmute" else "Mute", voice.muted, voice::toggleMute)
                 Box {
                     CallGlyph(Glyph.Speaker, "Audio output") { routes = true }
-                    if (routes) InkMenu(true, { routes = false }) {
+                    InkMenu(routes, { routes = false }) {
                         voice.audio.routes().forEach { (id, label) ->
-                            InkButton(label, {
+                            MenuAction(label, {
                                 routes = false
                                 runCatching { voice.audio.route(id) }.onFailure { voice.error = "Output unavailable" }
-                            }, Modifier.fillMaxWidth(), filled = false)
+                            }, Glyph.Speaker)
                         }
                     }
                 }
@@ -276,7 +276,13 @@ private fun AudioSheet(voice: VoiceController, state: ClientState, onAction: (Cl
     }
     InkSheet(close) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
-            SheetHeading(picker.ifEmpty { "Audio" }, if (picker.isEmpty()) close else ({ picker = "" }))
+            if (picker.isNotEmpty()) {
+                BackHandler { picker = "" }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconAction(Glyph.Back, "Back to audio", { picker = "" })
+                    SheetHeading(picker, close)
+                }
+            } else SheetHeading("Audio", close)
             if (config == null) Text(voice.error ?: "Loading audio settings…")
             else if (picker.isNotEmpty()) {
                 val choices = when (picker) {
@@ -298,7 +304,7 @@ private fun AudioSheet(voice: VoiceController, state: ClientState, onAction: (Cl
                             "Speed" -> prefs.copy(speed = key.toFloat())
                             else -> prefs.copy(silenceMs = key.toInt())
                         }
-                        ChoiceRow(name, prefs == next) { change(next); picker = "" }
+                        MenuAction(name, { change(next); picker = "" }, selected = prefs == next)
                     }
                 }
             } else Column(Modifier.heightIn(max = 530.dp).verticalScroll(rememberScrollState())) {

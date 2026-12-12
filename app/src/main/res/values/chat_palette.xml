@@ -42,7 +42,7 @@
     <color name="chat_dark_on_surface">#FFF5F5F5</color>
     <color name="chat_dark_surface_variant">#FF222222</color>
     <color name="chat_dark_on_surface_variant">#FFA3A3A3</color>
-    <color name="chat_dark_surface_container_lowest">#FF111111</color>
+    <color name="chat_dark_surface_container_lowest">#FF090909</color>
     <color name="chat_dark_surface_container_low">#FF1D1D1D</color>
     <color name="chat_dark_surface_container">#FF242424</color>
     <color name="chat_dark_surface_container_high">#FF292929</color>

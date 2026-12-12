@@ -396,22 +396,18 @@ private fun AssistantReply(message: ChatMessage, streaming: Boolean, reading: Re
                     IconAction(Glyph.More, "Response actions", { menuOpen = true }, tint = colors.onSurfaceVariant)
                     InkMenu(expanded = menuOpen, onClose = { menuOpen = false }) {
                         if (onRegenerate != null) {
-                            InkButton(
+                            MenuAction(
                                 label = "Regenerate",
-                                modifier = Modifier.fillMaxWidth(),
                                 leading = Glyph.Refresh,
-                                filled = false,
                                 onClick = {
                                     menuOpen = false
                                     onRegenerate()
                                 },
                             )
                         }
-                        InkButton(
+                        MenuAction(
                             label = "Share response",
-                            modifier = Modifier.fillMaxWidth(),
                             leading = Glyph.Share,
-                            filled = false,
                             onClick = {
                                 menuOpen = false
                                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
