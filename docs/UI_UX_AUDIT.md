@@ -83,3 +83,51 @@ The score represents an independent design assessment. It is separate from measu
 ## Verification log
 
 Append each follow-up below with the tested revision, AVD and display settings, theme, exact journey, relevant finding IDs, evidence filenames, results and remaining gaps. For frame data include the build type, measured interval, reset method, frame count and timing distribution. Keep emulator and physical-device results separate.
+
+
+### Voice and chat follow-up through 054469c
+
+Pixel 10 API 37.2 disposable emulator, 1080 × 2424 at 420 dpi, system font scale 1.0, gesture navigation. All captures below are local in `D:/Tools/Android-Codex/evidence/upstream-reference/`. The initial matrix above remains the baseline.
+
+- **I1**. Confirm and observe now check the original chat. A 60-second limit holds the recording for explicit confirmation. VoiceLabTest injected 3,000 frames, changed chats and verified no transcription or send. Android permission rejection, grant, recording and cancellation were inspected separately in `native-permission.png`, `native-denied.png` and `native-dark-record.png`.
+- **I2**. Streaming playback now has a stop control and chat changes stop playback. The opt-in device test verified Android MediaPlayer start, pause, resume and stop and reloaded a saved voice conversation. The emulator test used generated audio and a deterministic chat provider with the local Open WebUI transcription service. A physical output device, Bluetooth, acoustic feedback and barge-in remain open.
+- **I3**. Active-chat deletion restores the saved new-chat editor. In-process per-chat scroll state now survives page changes and avoids unconditional scrolling on return. Cross-profile draft retention, process recreation and destructive-flow testing remain open.
+- **I4**. Menu text and label columns now use start alignment. The recaptured `native-light-conversation.png` and `native-light-settings.png` show the correct pages. Earlier capture labels should be disregarded.
+- **I5**. The first debug recording `voice-light.mp4` covered model and attachment menus, call entry, mute, audio settings and call exit. Reset with `dumpsys gfxinfo com.maticcm.openwebuiclient reset` immediately before recording. The matching framestats file reports 61/340 janky frames (17.94%), p50 19 ms, p90 36 ms, p95 48 ms and p99 150 ms. Review showed outgoing text under the incoming orb. Revision 6032914 staggers fades. The composer now animates the weight below the editor. These are diagnostic results under screen capture, not release-device benchmarks.
+- **I6**. Transcript saves now wait for pending writes. Live Realtime remains unverified because the local server advertises it as disabled. Provider interruption, multiple outstanding transcriptions, recovery and agent calls are open.
+- **I7–I8**. See the [parity inventory](NATIVE_FEATURE_PARITY.md). Settings was inspected in portrait, at larger text and in landscape. The first display-override set was asynchronous. The actual enlarged portrait screenshot is `native-light-landscape.png`, the enlarged landscape is `native-light-tablet.png`, and the wider landscape is `native-light-three.png`. These do not establish three-button or physical tablet support. The AVD was restored to 420 dpi, automatic rotation, 1.0 text and gesture navigation. System-wide slowdown prompted a cold boot with data retained.
+
+### Native overlays at 63b2c7e
+
+The menu implementation now uses Compose Popup with an anchor position provider. Dialog and sheet content use a shared native window with safe-area handling. The Android emulator lab used the same Pixel 10, reset method and capture directory as above. Reference captures include `web-{light,dark}-{models,history-menu,account,attachments}.png`. The app uses larger touch areas than the browser and exposes only implemented actions.
+
+| Interaction | Inspection | Result |
+|---|---|---|
+| Model and attachment menus | `overlay-pass1.mp4`, `overlay-pass1-frames.png`, `overlay-light.mp4` | Checked leading icon and label columns, selected model check, disabled states in code, Back and outside taps. First popup was hard to distinguish from the dark drawer. Changed the drawer to #090909. |
+| History and dialogs | `overlay-actions.mp4`, `native-dark-history-final.png`, `native-light-history-final.png` | Pin, Rename, Archive and Delete share a left text edge. Opened and canceled Rename and Delete. No deletion performed. |
+| Account | `native-light-account-final.png`, `native-dark-account-v2.png` | Checked the single-server menu and Settings navigation. Multiple saved profiles and server filtering still need a device test. |
+| Read-aloud and response actions | `overlay-response-font.mp4`, `native-light-response-actions.png` | Regenerate and Share aligned. Sharing externally was not tested. |
+| Audio and device selection | `voice-final.mp4`, `native-dark-audio-final.png`, `native-dark-output-final.png` | Changed model, entered call, opened output picker, dismissed with Back and swiped Audio down using its handle. Only Speaker was available. Sheet now fills beneath the gesture area. |
+| Language, fonts, model defaults | `overlay-sheets.mp4`, `overlay-response-font.mp4`, `native-light-font-search.png`, `native-dark-default-final.png` | Keyboard left font search and matching options accessible. Selected Roboto Flex and restored Inter. Language and voice options require broader device and provider coverage. |
+| Call transition | `voice-final-frames.png` sampled at 24 fps | The greeting disappears before the orb becomes prominent. No remaining text overlap in the inspected frames. |
+
+Each row below represents a separate debug capture. Each timed interval covers only the named recording, with a matching `.txt` framestats file. The journeys vary and should not be used to calculate a single improvement percentage.
+
+| Recording | Janky / total | p50 | p90 | p95 | p99 |
+|---|---:|---:|---:|---:|---:|
+| overlay-pass1 | 40 / 323 | 18 ms | 29 ms | 34 ms | 89 ms |
+| overlay-sheets | 38 / 238 | 17 ms | 31 ms | 42 ms | 150 ms |
+| voice-final | 69 / 646 | 20 ms | 34 ms | 44 ms | 77 ms |
+| overlay-actions | 25 / 223 | 17 ms | 29 ms | 34 ms | 89 ms |
+| overlay-light | 52 / 387 | 17 ms | 26 ms | 34 ms | 77 ms |
+| overlay-response-font | 41 / 297 | 17 ms | 32 ms | 48 ms | 113 ms |
+| overlay-selection | 23 / 169 | 17 ms | 23 ms | 32 ms | 81 ms |
+| overlay-search | 42 / 160 | 26 ms | 46 ms | 61 ms | 73 ms |
+
+Exclude the unrelated system activity visible at the end of the last two recordings. Their timings include system transitions. Keyboard and popup movement still require profiling on physical devices. History, model, font and voice tests passed. Navigation under TalkBack, real Bluetooth devices, interrupted provider speech, browser-only tools, Workspace and administration remain open.
+
+### Model filter retest at 87a50dc
+
+The initial keyboard check showed the upward-opening model popup shrinking from the top as results changed. The new implementation records its unfiltered height and constrains it to the available viewport. In `model-filter-final.mp4`, `native-model-before.png` and `native-model-after.png`, the search field stays at the same vertical position as the list narrows to three matches. Tapping outside closed both the popup and keyboard. The same debug emulator with gfxinfo reset before this recording reported 36/123 janky frames, p50 17 ms, p90 48 ms, p95 81 ms and p99 200 ms. The position defect is resolved. Keyboard smoothness is still an open performance gate.
+
+Debug and unsigned release assembled. The JVM reports contained 32 tests and no failures. Android lint reported 0 errors and 23 warnings. All six instrumented tests passed with the lab flag on the preceding overlay build. The final rerun used the normal suite without the opt-in live upload. Inter, dark mode and fixture-model were restored after interaction tests.

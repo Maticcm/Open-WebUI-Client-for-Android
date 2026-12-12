@@ -1,11 +1,13 @@
 # Open WebUI Client for Android
 
-A native Jetpack Compose client for a self-hosted [Open WebUI](https://github.com/open-webui/open-webui) server. Your server supplies the models and handles generation.
+An independent native Jetpack Compose client for a self-hosted [Open WebUI](https://github.com/open-webui/open-webui) server. Your server supplies the models and handles generation.
 
 ## Features
 
 - Stream replies with selectable Markdown, syntax-highlighted code, model reasoning, and sources when supplied by the server.
-- Search conversation history, switch models, and manage multiple server connections.
+- Search, pin and archive chats, switch models, attach files and manage multiple server connections.
+- Dictate or edit a message, read responses aloud and start a hands-free Standard call. Find language, playback, voice and silence preferences under Settings → Audio.
+- Check [native feature coverage](docs/NATIVE_FEATURE_PARITY.md) and [the UX audit](docs/UI_UX_AUDIT.md) before relying on advanced features. Realtime voice is experimental.
 - Personalize light and dark appearance, interface and conversation fonts, code font, reading size, and line spacing. Bundled fonts and their licenses work offline.
 
 ## Get started

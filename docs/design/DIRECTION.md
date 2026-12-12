@@ -1,4 +1,6 @@
-# Visual direction
+# Historical design explorations
+
+The active direction follows [the Open WebUI mobile reference](OPEN_WEBUI_REFERENCE.md). The earlier explorations below document superseded choices.
 
 Open WebUI Client uses warm neutral surfaces, a graphite action color, and a restrained copper accent. Conversation text sits on the canvas, with grouped surfaces for user prompts, the composer, and structured content. The surface hierarchy leaves room for dense self-hosted model catalogs and long answers.
 
