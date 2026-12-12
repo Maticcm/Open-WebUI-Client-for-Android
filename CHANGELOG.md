@@ -5,6 +5,9 @@
 - Add individual prompt export with server permission checks.
 - Add camera photo capture for image-capable models. Recovery after process death is still in progress.
 - Preserve the available assistant response when generation is stopped.
+- Recover a pending camera capture after Android evicts the background process.
+- Check history before retrying an unconfirmed user-message save. Recovery after app restart remains open.
+- Add confirmed JSON prompt import. Interruptions can leave a partial import.
 
 ## 2.0.0-beta.1
 

@@ -11,10 +11,10 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 73/629 | 11.61% |
-| Multiplatform portability | 28/629 | 4.45% |
+| Automated test coverage | 74/629 | 11.76% |
+| Multiplatform portability | 29/629 | 4.61% |
 
-65 VERIFIED · 89 IMPLEMENTED · 14 PARTIAL · 459 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 89 IMPLEMENTED · 15 PARTIAL · 458 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
@@ -41,4 +41,6 @@ Android source 4f73837 passed the release build and the lost-acknowledgement reg
 
 ## Current development checkpoint
 
-After Beta 1, prompt export and photo capture are in development. Admin prompt export produced a one-element JSON file on the v0.14 lab, and PromptUiTest passed 2/2. Restricted-role verification remains open. The disposable API 37 emulator captured a photo and uploaded it to the v0.14 lab, leaving no camera cache file. CameraSourceTest covers bounded reads, empty files and cleanup. Process death during camera capture remains open. Stop-generation changes preserve the streamed prefix, with four stop tests passing on the v0.14 lab including actual HTTP streaming. Visual stop interaction and other providers remain pending. The initial user-message save can still duplicate a new chat after a lost acknowledgement, tracked as C2. Debug and release builds, JVM tests and lint passed in `combined-next-build.log`.
+After Beta 1, prompt export and photo capture are in development. Admin prompt export produced a one-element JSON file on the v0.14 lab, and PromptUiTest passed 2/2. The admin import flow also created a synthetic prompt after confirmation. Restricted-role and interrupted-import recovery remain open. The disposable API 37 emulator captured a photo and uploaded it to the v0.14 lab, leaving no camera cache file. CameraSourceTest covers bounded reads, empty files and cleanup. Photo return after background process eviction passed on the disposable emulator, recorded in camera-restored.png. Account-switch and unsent-draft recovery remain open. Stop-generation changes preserve the streamed prefix, with four stop tests passing on the v0.14 lab including actual HTTP streaming. Visual stop interaction and other providers remain pending. Initial user-message lost-acknowledgement recovery passed two v0.14 lab tests with no replay, recorded in c2-chat-tests.txt. C2 remains open for recovery after process death and other server versions. Debug and release builds, JVM tests and lint passed in `combined-next-build.log`.
+
+The recovery-final-build run passed debug, release, 120 JVM tests and lint. The current batch adds guarded recovery for an uncertain initial message save, process-eviction camera recovery and prompt JSON import. C2 tests passed 2/2 on the v0.14 lab. The import fixture was verified and removed from the disposable server. Complete restricted-role tests, restart-persistent message recovery, and interrupted import recovery before promoting these rows.

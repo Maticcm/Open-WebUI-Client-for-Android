@@ -65,6 +65,23 @@ internal class ServerPromptLibrary(
         return tags.tagNames()
     }
 
+    override suspend fun canImport(): Boolean = api.getChatPermissions(server, token).importPrompts
+
+    override suspend fun importPrompt(draft: PromptDraft): WorkspacePrompt {
+        // Upstream JSON import sends these fields as supplied, dropping one leading slash.
+        // The editor's command rules are intentionally not applied to imported legacy data.
+        val command = draft.command.removePrefix("/")
+        val payload = buildJsonObject {
+            put("command", command)
+            put("name", draft.name)
+            put("content", draft.content)
+            putJsonArray("tags") { draft.tags.forEach { add(it) } }
+        }
+        val raw = api.request(server, path + "create", token, body = payload).objectValue()
+        if (raw.string("command") != command || raw.string("content") != draft.content) throw invalidResponse()
+        return raw.prompt()
+    }
+
     override suspend fun canExport(): Boolean = api.getChatPermissions(server, token).exportPrompts
 
     override suspend fun export(id: String): String {

@@ -39,4 +39,13 @@ class PromptLibraryTest {
         check(clone.draft.content == "{{city}}" && clone.draft.valid)
         check(!clone.draft.copy(command = "//trip").valid && !clone.draft.copy(command = "bad!").valid)
     }
+    @Test fun importParsesExportedFieldsAndRejectsBadRowsBeforeAnyWrites() {
+        val drafts = parsePromptImport("""[{"name":"Travel","command":"trip","content":"Plan {{city}}","tags":["旅","A & B"],"id":"ignored"}]""")
+        assertEquals(PromptDraft("Travel", "trip", "Plan {{city}}", listOf("旅", "A & B")), drafts.single())
+        assertFailsWith<IllegalArgumentException> { parsePromptImport("{}") }
+        assertFailsWith<IllegalArgumentException> { parsePromptImport("[]") }
+        assertEquals("custom command", parsePromptImport("""[{"name":"Legacy","command":"custom command","content":"x"}]""").single().command)
+        assertFailsWith<IllegalArgumentException> { parsePromptImport("""[{"name":"A","command":"x","content":"ok"},{"name":"Bad","content":"x"}]""") }
+        assertFailsWith<IllegalArgumentException> { parsePromptImport("""[{"name":"A","command":"x","content":"ok","tags":[3]}]""") }
+    }
 }

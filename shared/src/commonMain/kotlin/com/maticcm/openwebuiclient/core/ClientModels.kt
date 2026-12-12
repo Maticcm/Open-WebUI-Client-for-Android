@@ -15,7 +15,7 @@ data class ServerProfile(
     val defaultModelId: String? = null,
 )
 
-class Account(val token: String, val displayName: String)
+class Account(val token: String, val displayName: String, val captureSessionId: String? = null)
 data class ChatModel(
     val id: String,
     val name: String,
@@ -92,6 +92,7 @@ data class ClientState(
     val activeProfile: ServerProfile? = null,
     val accountName: String? = null,
     val sessionGeneration: Long = 0,
+    val captureSessionId: String? = null,
     val workspacePrompts: Boolean = false,
     val unsavedVoice: UnsavedVoice? = null,
     val models: List<ChatModel> = emptyList(),
@@ -102,6 +103,7 @@ data class ClientState(
     val foldersEnabled: Boolean = false,
     val conversation: Conversation? = null,
     val staleConversation: Boolean = false,
+    val pendingUserSave: Boolean = false,
     val draft: String = "",
     val chatEditAllowed: Boolean = false,
     val chatImportAllowed: Boolean = false,
@@ -131,6 +133,8 @@ sealed interface ClientAction {
     data class DiscardVoiceSave(val snapshot: UnsavedVoice) : ClientAction
     data object NewChat : ClientAction
     data object Send : ClientAction
+    data object CheckPendingUserSave : ClientAction
+    data object AllowPendingUserRetry : ClientAction
     data object Stop : ClientAction
     data object Regenerate : ClientAction
     data object OpenServers : ClientAction
@@ -173,7 +177,7 @@ sealed interface ClientAction {
 
 class ApiException(val status: Int?, message: String, val offline: Boolean = false) : Exception(message)
 
-data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false, val workspacePrompts: Boolean = false, val exportPrompts: Boolean = false)
+data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false, val workspacePrompts: Boolean = false, val exportPrompts: Boolean = false, val importPrompts: Boolean = false)
 
 interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
     suspend fun probe(server: ServerEndpoint): String

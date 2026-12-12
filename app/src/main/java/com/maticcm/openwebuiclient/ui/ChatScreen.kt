@@ -141,6 +141,17 @@ internal fun ChatScreen(
     val resting = welcome && emptyDraft && !(editorActive && keyboardVisible)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         ChatBar(state, onHistory, onNew = { onAction(ClientAction.NewChat) })
+        if (state.pendingUserSave) {
+            Column(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text("The server may have saved your message. Check history before trying again to avoid a duplicate.",
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    InkButton("Check history", { onAction(ClientAction.CheckPendingUserSave) }, enabled = !state.isBusy, filled = false)
+                    InkButton("Allow retry", { onAction(ClientAction.AllowPendingUserRetry) }, enabled = !state.isBusy, filled = false)
+                }
+            }
+        }
         if (state.staleConversation) {
             Row(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -234,7 +245,7 @@ internal fun ChatScreen(
                 onAction(ClientAction.Send)
             },
             onStop = { onAction(ClientAction.Stop) },
-            canSend = !state.staleConversation && state.selectedModel != null && !state.isBusy && state.attachmentsSupported,
+            canSend = !state.staleConversation && !state.pendingUserSave && state.selectedModel != null && !state.isBusy && state.attachmentsSupported,
             streaming = state.isStreaming,
             animate = state.reading.animateComposer,
             focusRequester = focusRequester,

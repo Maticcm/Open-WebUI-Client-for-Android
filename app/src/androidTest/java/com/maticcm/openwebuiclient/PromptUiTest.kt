@@ -20,6 +20,8 @@ class PromptUiTest {
         }
         override suspend fun detail(id: String) = source
         override suspend fun tags() = listOf("Travel")
+        override suspend fun canImport() = true
+        override suspend fun importPrompt(draft: PromptDraft): WorkspacePrompt = error("Unexpected import")
         override suspend fun canExport() = true
         override suspend fun export(id: String) = "[]"
         override suspend fun save(original: WorkspacePrompt?, draft: PromptDraft): WorkspacePrompt = error("Unexpected write")

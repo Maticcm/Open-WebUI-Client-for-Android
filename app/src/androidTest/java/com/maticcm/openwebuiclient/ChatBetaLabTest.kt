@@ -197,6 +197,87 @@ class ChatBetaLabTest {
         }
     }
 
+    @Test fun lostInitialSaveAcknowledgementFindsNewChatWithoutResending() = lostUserSave(false)
+
+    @Test fun lostUserSaveAcknowledgementFindsExistingChatWithoutResending() = lostUserSave(true)
+
+    private fun lostUserSave(existing: Boolean) {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        runBlocking(Dispatchers.Main) {
+            val profiles = store.load()
+            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(profile))
+            val api = OpenWebUiApi()
+            var chatId: String? = null
+            val other = api.saveConversation(profile.endpoint, session.token,
+                Conversation("", "Other recovery chat", listOf(ChatMessage(java.util.UUID.randomUUID().toString(), Role.USER, "Other")), modelId = fixtureId))
+            var writes = 0
+            var streams = 0
+            var blockHistory = false
+            if (existing) {
+                val base = Conversation("", "Save acknowledgement test", listOf(ChatMessage(java.util.UUID.randomUUID().toString(), Role.USER, "Earlier turn")), modelId = fixtureId)
+                chatId = api.saveConversation(profile.endpoint, session.token, base).id
+            }
+            val uncertain = object : OpenWebUiGateway by api {
+                override suspend fun saveConversation(server: ServerEndpoint, token: String, conversation: Conversation): Conversation {
+                    writes++
+                    val saved = api.saveConversation(server, token, conversation)
+                    chatId = saved.id
+                    throw ApiException(null, "Response lost after commit", offline = true)
+                }
+                override suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary> {
+                    if (blockHistory) throw ApiException(null, "History offline", offline = true)
+                    return api.getHistory(server, token)
+                }
+                override fun streamReply(server: ServerEndpoint, token: String, modelId: String, messages: List<ChatMessage>): Flow<ReplyEvent> = flow {
+                    streams++
+                    emit(ReplyEvent.Text("Unexpected generation"))
+                }
+            }
+            val model = ClientViewModel(uncertain, store)
+            try {
+                withTimeout(60_000) {
+                    model.state.first { !it.isBusy && it.models.isNotEmpty() }
+                    if (existing) {
+                        model.dispatch(ClientAction.OpenConversation(checkNotNull(chatId)))
+                        model.state.first { !it.isBusy && it.conversation?.id == chatId }
+                    }
+                    model.dispatch(ClientAction.SelectModel(fixtureId))
+                    model.dispatch(ClientAction.Draft(prompt))
+                    model.dispatch(ClientAction.Send)
+                    val uncertainState = model.state.first { !it.isBusy && it.pendingUserSave }
+                    check(uncertainState.draft == prompt && writes == 1 && streams == 0)
+                    model.dispatch(ClientAction.Send)
+                    check(writes == 1)
+                    model.dispatch(ClientAction.OpenConversation(other.id))
+                    model.state.first { !it.isBusy && it.conversation?.id == other.id }
+                    model.dispatch(ClientAction.Draft("Unrelated draft"))
+                    if (!existing) {
+                        blockHistory = true
+                        model.dispatch(ClientAction.CheckPendingUserSave)
+                        model.state.first { !it.isBusy && it.notice?.contains("Could not confirm") == true }
+                        check(model.state.value.pendingUserSave && model.state.value.draft == "Unrelated draft" && writes == 1)
+                        blockHistory = false
+                    }
+                    model.dispatch(ClientAction.CheckPendingUserSave)
+                    val recovered = model.state.first { !it.isBusy && !it.pendingUserSave }
+                    check(recovered.conversation?.id == chatId && recovered.draft.isEmpty())
+                    check(recovered.conversation?.messages?.lastOrNull()?.text == prompt)
+                    check(writes == 1 && streams == 0)
+                    model.dispatch(ClientAction.OpenConversation(other.id))
+                    val returned = model.state.first { !it.isBusy && it.conversation?.id == other.id }
+                    check(returned.draft == "Unrelated draft")
+                }
+            } finally {
+                chatId?.let { api.deleteConversation(profile.endpoint, session.token, it) }
+                api.deleteConversation(profile.endpoint, session.token, other.id)
+            }
+        }
+    }
+
     @Test fun lostReplyAcknowledgementKeepsTextAndReloadsWithoutResending() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))

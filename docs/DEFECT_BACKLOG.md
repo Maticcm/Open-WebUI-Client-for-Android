@@ -16,4 +16,6 @@ Track each unresolved gate separately from the historical review in [UI audit](U
 | C1 | P1 | Open | Select a sibling on two devices between read and write. The API lacks conditional cursor writes. Verify reconciliation without losing nodes. |
 | S1–S3 | P0/P1 | Narrow cases resolved | Shared input during dictation, folder persistence and offline retry have regression evidence in the UI audit. Retain the broader I1 and I3 gates. |
 
-| C2 | P1 | Open | If the first save of a new user turn commits but its response is lost, retrying Send can create a duplicate chat. Reproduce with a response-dropping proxy and add safe reconciliation before retry. |
+| C2 | P1 | Partial | Lost-acknowledgement recovery matches the exact user message without replay on new and existing chats. See c2-chat-tests.txt. The pending marker is in memory only, and other server versions remain unverified. |
+
+| W1 | P1 | Open | Interrupt a multi-prompt import or kill the process after a subset of server writes. Durable progress and safe resume are not implemented. Check the server before retrying. |

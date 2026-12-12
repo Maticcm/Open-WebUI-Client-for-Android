@@ -61,6 +61,12 @@ internal class ClientViewModel(
     private var generation = UUID.randomUUID().mostSignificantBits
     private var work: Job? = null
     private var stopRequested = false
+    private data class PendingUserSave(
+        val profileId: String, val owner: Account, val chatId: String?,
+        val user: ChatMessage, val modelId: String, val draft: String,
+        val files: List<ChatAttachment>,
+    )
+    private var pendingUserSave: PendingUserSave? = null
     val promptEditor = MutableStateFlow<PromptEditing?>(null)
     private val pendingReads = mutableMapOf<String, Job>()
     private val cache = com.maticcm.openwebuiclient.core.ConversationCache()
@@ -106,6 +112,14 @@ internal class ClientViewModel(
                 sessionRequest(owner) { service.page(filter, number) }
             override suspend fun detail(id: String) = sessionRequest(owner) { service.detail(id) }
             override suspend fun tags() = sessionRequest(owner) { service.tags() }
+            override suspend fun canImport() = sessionRequest(owner) {
+                gateway.getChatPermissions(current.activeProfile?.endpoint ?: throw CancellationException(), owner.token).importPrompts
+            }
+            override suspend fun importPrompt(draft: com.maticcm.openwebuiclient.core.PromptDraft) = sessionRequest(owner) {
+                if (!gateway.getChatPermissions(current.activeProfile?.endpoint ?: throw CancellationException(), owner.token).importPrompts)
+                    throw ApiException(403, "Prompt import is unavailable.")
+                service.importPrompt(draft)
+            }
             override suspend fun canExport() = sessionRequest(owner) {
                 gateway.getChatPermissions(current.activeProfile?.endpoint ?: throw CancellationException(), owner.token).exportPrompts
             }
@@ -223,6 +237,11 @@ internal class ClientViewModel(
                 publishUnsentVoice()
             }
             ClientAction.Send -> send()
+            ClientAction.CheckPendingUserSave -> checkPendingUserSave()
+            ClientAction.AllowPendingUserRetry -> if (!current.isBusy && pendingUserSave != null) {
+                pendingUserSave = null
+                update { it.copy(pendingUserSave = false, notice = "The previous message may already be in history. Check before sending again.") }
+            }
             ClientAction.Stop -> if (current.isStreaming) { stopRequested = true; work?.cancel() }
             ClientAction.Regenerate -> regenerate()
             ClientAction.OpenPrompts -> if (current.workspacePrompts) show(Destination.PROMPTS)
@@ -339,6 +358,7 @@ internal class ClientViewModel(
         reloadChatId = null
         drafts.clear()
         account = null
+        pendingUserSave = null
         promptEditor.value = null
         pendingReads.values.toList().forEach { it.cancel() }
         pendingReads.clear()
@@ -346,7 +366,7 @@ internal class ClientViewModel(
         generation++
         update {
             it.copy(
-                activeProfile = profile, accountName = null, sessionGeneration = generation, unsavedVoice = null, models = emptyList(),
+                activeProfile = profile, accountName = null, pendingUserSave = false, sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(),
                 selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false,
                 draft = if (switchingServers) "" else it.draft,
                 workspacePrompts = false, chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
@@ -378,7 +398,7 @@ internal class ClientViewModel(
     private fun revealChat(session: Account) {
         generation++
         update { it.copy(restoringSession = false, accountName = session.displayName,
-            sessionGeneration = generation, destination = Destination.CHAT) }
+            sessionGeneration = generation, captureSessionId = session.captureSessionId, destination = Destination.CHAT) }
     }
 
     private fun signIn(action: ClientAction.SignIn) {
@@ -387,7 +407,7 @@ internal class ClientViewModel(
         operate {
             val signedIn = gateway.signIn(profile.endpoint, action.email.trim(), action.password)
             store.saveSession(profile, signedIn)
-            enterSession(profile, signedIn)
+            enterSession(profile, checkNotNull(store.loadSession(profile)) { "Unable to restore the saved session." })
         }
     }
 
@@ -716,7 +736,7 @@ internal class ClientViewModel(
     private data class EditorDraft(val text: String = "", val files: List<ChatAttachment> = emptyList(), val modelId: String? = null)
 
     private fun send() {
-        if (current.staleConversation) return
+        if (current.staleConversation || pendingUserSave != null) return
         val prompt = current.draft.trim()
         val files = current.draftAttachments
         val model = current.selectedModel ?: return
@@ -736,6 +756,14 @@ internal class ClientViewModel(
             update { it.copy(isSending = true) }
             val saved = try {
                 gateway.saveConversation(profile.endpoint, session.token, requested).copy(modelId = model.id)
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                // A server error or lost response can occur after the write committed.
+                // Do not resend until the user either finds the exact message or accepts the risk.
+                if (failure is ApiException && failure.status in listOf(400, 401, 403, 404, 409, 413, 422)) throw failure
+                pendingUserSave = PendingUserSave(profile.id, session, previous?.id, user, model.id, prompt, files)
+                update { it.copy(pendingUserSave = true, notice = "Message save could not be confirmed.") }
+                return@authenticated
             } finally {
                 update { it.copy(isSending = false) }
             }
@@ -745,6 +773,64 @@ internal class ClientViewModel(
                     draftAttachments = it.draftAttachments.filterNot(files::contains), attachmentError = null)
             }
             generate(profile, session, saved, saved)
+        }
+    }
+
+    private fun checkPendingUserSave() {
+        val pending = pendingUserSave ?: return
+        if (current.activeProfile?.id != pending.profileId || account !== pending.owner) return
+        authenticated { profile, session ->
+            // /chats/new assigns its own ID. Search recent titles and compare the exact
+            // client-generated message ID, never message text alone. A missing match is
+            // inconclusive because history may be paged, delayed, or concurrently edited.
+            val found = try {
+                kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                    val ids = pending.chatId?.let(::listOf)
+                        ?: gateway.getHistory(profile.endpoint, session.token).take(40).map { it.id }
+                    var match: Conversation? = null
+                    for (id in ids) {
+                        val candidate = try {
+                            gateway.loadConversation(profile.endpoint, session.token, id)
+                        } catch (error: ApiException) {
+                            if (error.status == 404 || error.status == 403) continue
+                            throw error
+                        }
+                        if (candidate.messages.any { it.id == pending.user.id && it.role == Role.USER }) {
+                            match = candidate
+                            break
+                        }
+                    }
+                    match
+                }
+            } catch (error: ApiException) {
+                if (error.status == 401) throw error
+                null
+            }
+            if (found == null) {
+                update { it.copy(notice = "Could not confirm the message in recent history. It may still appear later.") }
+                return@authenticated
+            }
+            val activeId = current.conversation?.id
+            val source = if (activeId == pending.chatId) {
+                EditorDraft(current.draft, current.draftAttachments, current.selectedModel?.id)
+            } else drafts[pending.chatId] ?: EditorDraft()
+            val target = editorFor(found.id)
+            val cleared = source.copy(
+                text = source.text.takeUnless { it.trim() == pending.draft }.orEmpty(),
+                files = source.files.filterNot(pending.files::contains),
+            )
+            val recoveredEditor = if (pending.chatId == found.id) cleared else target
+            if (pending.chatId != found.id) drafts[pending.chatId] = cleared
+            pendingUserSave = null
+            remember(found.copy(modelId = found.modelId ?: pending.modelId))
+            update {
+                it.copy(pendingUserSave = false, draft = recoveredEditor.text,
+                    draftAttachments = recoveredEditor.files,
+                    selectedModel = it.models.find { model -> model.id == (recoveredEditor.modelId ?: found.modelId ?: pending.modelId) }
+                        ?: it.selectedModel,
+                    destination = Destination.CHAT,
+                    notice = "Message found in history.")
+            }
         }
     }
 
@@ -879,6 +965,7 @@ internal class ClientViewModel(
 
     private fun clearAccount(destination: Destination) {
         account = null
+        pendingUserSave = null
         promptEditor.value = null
         pendingReads.values.toList().forEach { it.cancel() }
         pendingReads.clear()
@@ -894,7 +981,7 @@ internal class ClientViewModel(
             persistPreference { store.saveReading(settings) }
         }
         update {
-            it.copy(accountName = null, sessionGeneration = generation, unsavedVoice = null, models = emptyList(), selectedModel = null,
+            it.copy(accountName = null, pendingUserSave = false, sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(), selectedModel = null,
                 history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, draft = "",
                 workspacePrompts = false, chatEditAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)

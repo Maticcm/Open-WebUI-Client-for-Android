@@ -75,6 +75,31 @@ class ServerPromptLibraryTest {
         repeat(3) { assertEquals("/prefix/api/v1/auths/", backend.takeRequest().path) }
     }
 
+    @Test fun importPermissionRequiresAdminOrAnExplicitWorkspaceGrant() = runBlocking {
+        backend.enqueue(MockResponse().setBody("""{"role":"user","permissions":{"workspace":{"prompts":true}}}"""))
+        backend.enqueue(MockResponse().setBody("""{"role":"user","permissions":{"workspace":{"prompts_import":true}}}"""))
+        backend.enqueue(MockResponse().setBody("""{"role":"admin"}"""))
+        assertFalse(library.canImport())
+        assertTrue(library.canImport())
+        assertTrue(library.canImport())
+        repeat(3) { assertEquals("/prefix/api/v1/auths/", backend.takeRequest().path) }
+    }
+
+    @Test fun importCreatesASeparatePromptWithExpectedFields() = runBlocking {
+        backend.enqueue(MockResponse().setBody(row))
+        val draft = PromptDraft("Travel", "trip", "Plan  {{city}}\n<literal>", listOf("旅", "A & B"))
+        assertEquals("one", library.importPrompt(draft).summary.id)
+        val request = backend.takeRequest()
+        assertEquals("/prefix/api/v1/prompts/create", request.path)
+        val body = Json.parseToJsonElement(request.body.readUtf8()).objectValue()
+        assertEquals("trip", body["command"]?.toString()?.trim('"'))
+        assertEquals(Json.parseToJsonElement("""["旅","A & B"]"""), body["tags"])
+        backend.enqueue(MockResponse().setBody(row.replace("\"trip\"", "\"custom command\"")))
+        library.importPrompt(draft.copy(command = "/custom command"))
+        val legacy = backend.takeRequest()
+        assertEquals("custom command", Json.parseToJsonElement(legacy.body.readUtf8()).objectValue()["command"]?.toString()?.trim('"'))
+    }
+
     @Test fun exportPreservesTheServerObjectInAnImportableArray() = runBlocking {
         backend.enqueue(MockResponse().setBody(row))
         val exported = Json.parseToJsonElement(library.export("one"))

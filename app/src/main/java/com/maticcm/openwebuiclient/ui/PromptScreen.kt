@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -62,6 +63,75 @@ internal fun PromptScreen(back: () -> Unit) {
     val filter = PromptFilter(query.trim(), tag, view, order, ascending)
     val color = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var importAllowed by remember(library) { mutableStateOf(false) }
+    var imported by remember { mutableStateOf<List<PromptDraft>?>(null) }
+    var importError by remember { mutableStateOf<String?>(null) }
+    var importing by remember { mutableStateOf(false) }
+    var completed by remember { mutableIntStateOf(0) }
+    var result by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(library) {
+        importAllowed = try { library?.canImport() == true } catch (_: ApiException) { false }
+    }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && uri.scheme == "content") scope.launch {
+            try {
+                val contents = withContext(Dispatchers.IO) {
+                    val input = context.contentResolver.openInputStream(uri) ?: throw IOException()
+                    input.use { stream ->
+                        val output = ByteArrayOutputStream()
+                        val buffer = ByteArray(16 * 1024)
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            if (output.size() + count > 16 * 1024 * 1024) throw IllegalArgumentException("The file exceeds 16 MB.")
+                            output.write(buffer, 0, count)
+                        }
+                        output.toString(Charsets.UTF_8.name())
+                    }
+                }
+                imported = parsePromptImport(contents)
+            } catch (failure: IllegalArgumentException) {
+                importError = failure.message ?: "This file cannot be imported."
+            } catch (_: IOException) {
+                importError = "The selected file could not be read."
+            } catch (_: SecurityException) {
+                importError = "Android could not access the selected file."
+            }
+        }
+    }
+    importError?.let { message ->
+        InkDialog("Could not import prompts", { importError = null }, "OK", { importError = null }) { Text(message) }
+    }
+    result?.let { message ->
+        InkDialog("Import finished", { result = null }, "OK", { result = null }) { Text(message) }
+    }
+    imported?.let { drafts ->
+        InkDialog("Import prompts?", { if (!importing) imported = null },
+            if (importing) "Importing…" else "Import", {
+                if (!importing && library != null) {
+                    importing = true
+                    completed = 0
+                    scope.launch {
+                        var failure: ApiException? = null
+                        for (draft in drafts) {
+                            try { library.importPrompt(draft); completed++ }
+                            catch (error: ApiException) { failure = error; break }
+                        }
+                        importing = false
+                        imported = null
+                        revision++
+                        result = if (failure == null) "Imported $completed ${if (completed == 1) "prompt" else "prompts"}."
+                        else if (failure.status == null) "$completed prompts imported. The next save could not be confirmed. Check Workspace before retrying."
+                        else "$completed prompts imported. Import stopped: ${failure.promptError()} Check Workspace before retrying."
+                    }
+                }
+            }, enabled = !importing, dismissible = !importing) {
+            Text(if (importing) "Imported $completed of ${drafts.size} prompts." else
+                "Create ${drafts.size} ${if (drafts.size == 1) "prompt" else "prompts"} on your server? Existing commands may stop the import. If interrupted, some prompts may already have been created. Check Workspace before retrying.")
+        }
+    }
     if (library != null && editing != null) {
         PromptEditor(library, editing, { editor.value = it }, close = { changed ->
             editor.value = null
@@ -76,6 +146,10 @@ internal fun PromptScreen(back: () -> Unit) {
     }
     Column(Modifier.fillMaxSize()) {
         ScreenBar("Workspace prompts", back) {
+            if (library != null && importAllowed) IconAction(Glyph.Attach, "Import prompts", {
+                try { importPicker.launch(arrayOf("application/json", "text/json")) }
+                catch (_: ActivityNotFoundException) { importError = "Android could not find a file picker." }
+            })
             if (library != null) IconAction(Glyph.Plus, "New prompt", { editor.value = PromptEditing(null) })
         }
         if (library == null) {

@@ -54,7 +54,9 @@ class MainActivity : ComponentActivity() {
                     com.maticcm.openwebuiclient.ui.LocalPromptEditor provides model.promptEditor,
                     com.maticcm.openwebuiclient.ui.LocalPromptLibrary provides prompts,
                 ) {
-                    OpenWebUiApp(state, model::dispatch)
+                    com.maticcm.openwebuiclient.ui.CameraCaptureHost(state, model::dispatch) {
+                        OpenWebUiApp(state, model::dispatch)
+                    }
                 }
             }
         }

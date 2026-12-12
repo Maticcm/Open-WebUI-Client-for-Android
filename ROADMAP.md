@@ -9,10 +9,10 @@ Beta 1 focuses on connecting a server and completing a text conversation. The [t
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 73/629 | 11.61% |
-| Multiplatform portability | 28/629 | 4.45% |
+| Automated test coverage | 74/629 | 11.76% |
+| Multiplatform portability | 29/629 | 4.61% |
 
-65 VERIFIED · 89 IMPLEMENTED · 14 PARTIAL · 459 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 89 IMPLEMENTED · 15 PARTIAL · 458 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -266,7 +266,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [x] Tag prompt · WORK-04.07 · verified
 - [ ] Share prompt · WORK-04.08 · missing
 - [ ] Restore prompt version · WORK-04.09 · missing
-- [ ] Import prompt · WORK-04.10 · missing
+- [ ] Import prompt · WORK-04.10 · partial
 - [ ] Export prompt · WORK-04.11 · implemented
 - [ ] Clone prompt · WORK-04.12 · missing
 - [ ] List skills · WORK-05.01 · missing

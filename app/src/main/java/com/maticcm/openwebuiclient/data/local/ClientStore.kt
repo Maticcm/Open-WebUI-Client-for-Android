@@ -85,7 +85,12 @@ class ClientStore(context: Context) {
         return withContext(Dispatchers.IO) {
             try {
                 val key = SessionKeys.get(create = false) ?: return@withContext null
-                SessionCipher.decrypt(Base64.decode(encoded, Base64.NO_WRAP), profile, key)
+                val decrypted = SessionCipher.decrypt(Base64.decode(encoded, Base64.NO_WRAP), profile, key)
+                // The fingerprint is derived from randomized ciphertext, never from the token.
+                // It changes on sign-in and remains stable while this encrypted session is restored.
+                val fingerprint = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(encoded.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+                Account(decrypted.token, decrypted.displayName, fingerprint)
             } catch (_: GeneralSecurityException) {
                 null
             } catch (_: ProviderException) {

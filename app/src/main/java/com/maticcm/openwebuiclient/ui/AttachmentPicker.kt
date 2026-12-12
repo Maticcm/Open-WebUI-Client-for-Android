@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +32,8 @@ import com.maticcm.openwebuiclient.core.AttachmentSource
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.MaxAttachmentBytes
+import com.maticcm.openwebuiclient.core.MaxDraftAttachments
+import com.maticcm.openwebuiclient.core.Destination
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.File
@@ -53,10 +58,9 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
     var pendingProfile by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSession by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingConversation by rememberSaveable { mutableStateOf<String?>(null) }
-    var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
     var open by rememberSaveable { mutableStateOf(false) }
     var unavailable by rememberSaveable { mutableStateOf(false) }
-    var photoLost by rememberSaveable { mutableStateOf(false) }
+    val camera = LocalCameraCapture.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
         val profile = pendingProfile
         pendingProfile = null
@@ -67,52 +71,10 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
         }
     }
 
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        val file = cameraPath?.let(::File)
-        cameraPath = null
-        val profile = pendingProfile
-        pendingProfile = null
-        if (success && file != null && profile != null && profile == state.activeProfile?.id &&
-            pendingSession == state.sessionGeneration && pendingConversation == state.conversation?.id) {
-            onAction(ClientAction.AttachFiles(profile, listOf(CameraSource(file))))
-        } else {
-            file?.delete()
-            if (success) photoLost = true
-        }
-    }
-
     fun rememberDestination() {
         pendingProfile = state.activeProfile?.id
         pendingSession = state.sessionGeneration
         pendingConversation = state.conversation?.id
-    }
-
-    fun launchCamera() {
-        open = false
-        rememberDestination()
-        try {
-            val directory = File(context.cacheDir, "camera").apply { mkdirs() }
-            directory.listFiles()?.filter { it.name.startsWith("capture-") && it.name.endsWith(".jpg") }?.forEach { it.delete() }
-            val file = File.createTempFile("capture-", ".jpg", directory)
-            cameraPath = file.absolutePath
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.camera-files", file)
-            camera.launch(uri)
-        } catch (_: ActivityNotFoundException) {
-            cameraPath?.let { File(it).delete() }
-            cameraPath = null
-            pendingProfile = null
-            unavailable = true
-        } catch (_: IOException) {
-            cameraPath?.let { File(it).delete() }
-            cameraPath = null
-            pendingProfile = null
-            unavailable = true
-        } catch (_: SecurityException) {
-            cameraPath?.let { File(it).delete() }
-            cameraPath = null
-            pendingProfile = null
-            unavailable = true
-        }
     }
 
     fun launch(types: Array<String>) {
@@ -136,15 +98,15 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
             MenuAction("Upload Files", { launch(DocumentTypes) }, Glyph.Attach)
             if (state.canAttachImages) {
                 MenuAction("Choose images", { launch(arrayOf("image/*")) }, Glyph.Image)
-                MenuAction("Take photo", { launchCamera() }, Glyph.Image)
+                MenuAction("Take photo", {
+                    open = false
+                    focus.clearFocus()
+                    keyboard?.hide()
+                    camera?.invoke()
+                }, Glyph.Image, enabled = camera != null)
             }
             Text("Files upload to your Open WebUI server.", Modifier.width(272.dp).padding(start = 38.dp, end = 12.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-    if (photoLost) {
-        InkDialog("Photo not attached", { photoLost = false }, "OK", { photoLost = false }) {
-            Text("The conversation or session changed while the camera was open. Please take the photo again.")
         }
     }
     if (unavailable) {
@@ -153,6 +115,115 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
         }
     }
 
+}
+
+private val LocalCameraCapture = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** Own the launcher above session-keyed destinations so Android can redeliver a pending result. */
+@Composable
+internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> Unit, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    var path by rememberSaveable { mutableStateOf<String?>(null) }
+    var owner by rememberSaveable { mutableStateOf<String?>(null) }
+    var profile by rememberSaveable { mutableStateOf<String?>(null) }
+    var chat by rememberSaveable { mutableStateOf<String?>(null) }
+    var status by rememberSaveable { mutableStateOf("") }
+    var unavailable by rememberSaveable { mutableStateOf(false) }
+    var blocked by rememberSaveable { mutableStateOf(false) }
+
+    fun clearCapture() {
+        path = null
+        owner = null
+        profile = null
+        chat = null
+        status = ""
+        blocked = false
+    }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        if (success && path != null) status = "ready"
+        else {
+            path?.let { File(it).delete() }
+            clearCapture()
+        }
+    }
+
+    LaunchedEffect(status, state.captureSessionId, state.activeProfile?.id, state.conversation?.id,
+        state.isBusy, state.restoringSession, state.destination, state.canAttachImages, state.draftAttachments.size) {
+        if (status != "ready" || state.restoringSession || state.isBusy || state.accountName == null) return@LaunchedEffect
+        if (owner == null || owner != state.captureSessionId || profile != state.activeProfile?.id) {
+            blocked = true
+            return@LaunchedEffect
+        }
+        if (state.destination != Destination.CHAT) return@LaunchedEffect
+        if (chat != state.conversation?.id) {
+            // Reopen the original saved conversation after a process restart. A new draft
+            // cannot be substituted for an existing chat.
+            if (chat != null && state.conversation == null) {
+                status = "opening"
+                onAction(ClientAction.OpenConversation(checkNotNull(chat)))
+            } else blocked = true
+            return@LaunchedEffect
+        }
+        if (!state.canAttachImages || state.draftAttachments.size >= MaxDraftAttachments) {
+            blocked = true
+            return@LaunchedEffect
+        }
+        val file = path?.let(::File)
+        if (file != null && file.isFile) {
+            val target = checkNotNull(profile)
+            clearCapture()
+            onAction(ClientAction.AttachFiles(target, listOf(CameraSource(file))))
+        } else {
+            clearCapture()
+            unavailable = true
+        }
+    }
+    LaunchedEffect(status, state.isBusy, state.conversation?.id) {
+        if (status == "opening" && !state.isBusy) {
+            if (state.conversation?.id == chat) status = "ready" else blocked = true
+        }
+    }
+
+    val capture: () -> Unit = {
+        if (path != null) {
+            blocked = true
+        } else if (state.captureSessionId == null || state.activeProfile == null) {
+            unavailable = true
+        } else {
+            try {
+                val directory = File(context.cacheDir, "camera").apply { mkdirs() }
+                val file = File.createTempFile("capture-", ".jpg", directory)
+                path = file.absolutePath
+                owner = state.captureSessionId
+                profile = state.activeProfile?.id
+                chat = state.conversation?.id
+                status = "capturing"
+                launcher.launch(FileProvider.getUriForFile(context, "${context.packageName}.camera-files", file))
+            } catch (_: ActivityNotFoundException) {
+                path?.let { File(it).delete() }; clearCapture(); unavailable = true
+            } catch (_: IOException) {
+                path?.let { File(it).delete() }; clearCapture(); unavailable = true
+            } catch (_: SecurityException) {
+                path?.let { File(it).delete() }; clearCapture(); unavailable = true
+            }
+        }
+    }
+    CompositionLocalProvider(LocalCameraCapture provides capture) { content() }
+    if (blocked || unavailable) OpenWebUiTheme(state.appearance, state.reading.typography.applicationFont) {
+        if (blocked) {
+            InkDialog("Photo waiting", { blocked = false }, "Discard photo", {
+                path?.let { File(it).delete() }; clearCapture()
+            }, destructive = true) {
+                Text("This photo belongs to its original signed-in session and conversation. Return there to attach it, or discard it.")
+            }
+        }
+        if (unavailable) {
+            InkDialog("Camera unavailable", { unavailable = false }, "OK", { unavailable = false }) {
+                Text("The camera could not be opened or the captured photo is unavailable.")
+            }
+        }
+    }
 }
 
 private class DocumentSource(private val resolver: ContentResolver, private val uri: Uri) : AttachmentSource {
