@@ -200,7 +200,8 @@ internal fun SheetHeading(title: String, onClose: () -> Unit) {
 @Composable
 internal fun InkDialog(
     title: String, onClose: () -> Unit, confirmLabel: String, onConfirm: () -> Unit,
-    enabled: Boolean = true, destructive: Boolean = false, dismissible: Boolean = true, content: @Composable ColumnScope.() -> Unit,
+    enabled: Boolean = true, destructive: Boolean = false, dismissible: Boolean = true,
+    showCancel: Boolean = true, content: @Composable ColumnScope.() -> Unit,
 ) {
     OverlayWindow(onClose, sheet = false, dismissible = dismissible) { dismiss ->
         Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
@@ -209,7 +210,7 @@ internal fun InkDialog(
             content()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                InkButton("Cancel", dismiss, enabled = dismissible, filled = false)
+                if (showCancel) InkButton("Cancel", dismiss, enabled = dismissible, filled = false)
                 InkButton(confirmLabel, onConfirm, Modifier.weight(1f), enabled = enabled, destructive = destructive)
             }
         }

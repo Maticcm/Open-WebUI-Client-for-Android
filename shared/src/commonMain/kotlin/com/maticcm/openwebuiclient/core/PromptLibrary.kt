@@ -9,6 +9,8 @@ import kotlinx.serialization.json.contentOrNull
 
 /** Workspace access for one authenticated session. Keep template contents in memory. */
 interface PromptLibrary {
+    /** Opaque identifier for the currently persisted session, not a credential. */
+    val importRecoveryOwner: String? get() = null
     suspend fun page(filter: PromptFilter = PromptFilter(), number: Int = 1): PromptPage
     suspend fun tags(): List<String>
     /** JSON array compatible with the upstream prompt importer. */

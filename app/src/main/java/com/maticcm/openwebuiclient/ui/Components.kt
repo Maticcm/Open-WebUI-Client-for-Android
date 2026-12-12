@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 
 internal enum class Glyph {
     Menu, Heart, Plus, Down, Back, Forward, Send, Stop, Copy, Share, Settings, Server, Search,
-    Check, Close, Refresh, Trash, SignOut, Link, Code, Write, More, Chat, Unread, File, Image, Attach,
+    Check, Close, Refresh, Trash, SignOut, Link, Code, Write, More, Chat, Unread, File, Image, Camera, Attach, Import,
     Pin, Archive, Unarchive, Folder, Sort, Clock, Fork, Mic, Muted, Wave, Speaker, Pause, Play, End,
 }
 
@@ -137,6 +137,15 @@ internal fun AppIcon(
                 rect(3, 4, 18, 16)
                 circle(9, 9, 1.3, true)
                 poly(4, 17, 9, 13, 12, 16, 16, 12, 20, 16)
+            }
+            Glyph.Camera -> {
+                poly(3, 8, 7, 8, 9, 5, 15, 5, 17, 8, 21, 8, 21, 19, 3, 19, 3, 8)
+                circle(12, 13, 3.2)
+            }
+            Glyph.Import -> {
+                line(12, 4, 12, 15)
+                poly(8, 11, 12, 15, 16, 11)
+                poly(5, 16, 5, 20, 19, 20, 19, 16)
             }
             Glyph.Attach -> {
                 val hook = Path().apply {

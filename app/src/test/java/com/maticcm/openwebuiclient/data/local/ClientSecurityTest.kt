@@ -60,4 +60,19 @@ class ClientSecurityTest {
             SessionCipher.decrypt(modified, profile, key)
         }
     }
+    @Test
+    fun pendingRecoveryIsEncryptedAndBoundToTheProfileAndSavedSession() {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val profile = ServerProfile("one", "Lab", ServerEndpoint("https://example.test"))
+        val pending = PendingUserSaveRecord("chat", "message", "Private draft", "  Private draft  ", "model", listOf(PendingAttachment("file", "notes.txt", "text/plain")))
+        val envelope = PendingUserSaveCipher.encrypt(pending, profile, "session-a", key)
+        assertFalse(envelope.decodeToString().contains("Private draft"))
+        assertEquals(pending, PendingUserSaveCipher.decrypt(envelope, profile, "session-a", key))
+        assertThrows(AEADBadTagException::class.java) { PendingUserSaveCipher.decrypt(envelope, profile, "session-b", key) }
+        assertThrows(AEADBadTagException::class.java) { PendingUserSaveCipher.decrypt(envelope, profile.copy(id = "other"), "session-a", key) }
+        assertThrows(AEADBadTagException::class.java) { PendingUserSaveCipher.decrypt(envelope, profile.copy(endpoint = ServerEndpoint("https://other.test")), "session-a", key) }
+        assertThrows(AEADBadTagException::class.java) {
+            PendingUserSaveCipher.decrypt(envelope.copyOf().apply { this[lastIndex] = (last().toInt() xor 1).toByte() }, profile, "session-a", key)
+        }
+    }
 }

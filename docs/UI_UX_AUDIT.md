@@ -228,3 +228,9 @@ Prompt export was exercised from the admin detail sheet on the disposable emulat
 The camera restored its pending result after background process eviction, reopened the original chat and uploaded the photo (camera-restored.png). Two C2 lab tests checked exact-message recovery and protected an unrelated draft after lost user-save acknowledgements. The C2 warning and camera recovery dialogs still need motion, dark-theme and accessibility review.
 
 The admin prompt import flow was tested on v0.14 using Android Documents and a confirmation dialog. The created prompt appeared in the Workspace list (prompt-import-result.png) and the server record was independently checked, then the synthetic record was removed. The import action uses an attachment glyph that could be clearer. Dark mode, interruption and restricted-role checks remain open.
+
+A follow-up camera capture restored synthetic unsent text after background process eviction, with the photo in the same composer (camera-draft-restored.png). A Compose test simulated a session change and confirmed the result waited for the original session. Existing draft attachments, real account switching and cancellation after process death remain open.
+
+Two additional C2 tests recreated the ViewModel after a lost acknowledgement and recovered the encrypted session-bound message record, retaining the exact draft whitespace. Evidence is c2-persistent-tests.txt. A real process kill during the write and the visual recovery flow remain open.
+
+A restricted v0.14 lab account was denied prompt import and export and then removed. A seeded partial-import journal survived app restart and displayed its status. The initial dialog showed redundant Cancel and OK buttons. The notice now uses only OK, verified after a fresh process restart in prompt-recovery-final.png. The import action now has a dedicated arrow icon (prompt-import-icon.png). This does not yet test a dropped import write.

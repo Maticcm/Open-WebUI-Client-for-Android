@@ -16,6 +16,6 @@ Track each unresolved gate separately from the historical review in [UI audit](U
 | C1 | P1 | Open | Select a sibling on two devices between read and write. The API lacks conditional cursor writes. Verify reconciliation without losing nodes. |
 | S1–S3 | P0/P1 | Narrow cases resolved | Shared input during dictation, folder persistence and offline retry have regression evidence in the UI audit. Retain the broader I1 and I3 gates. |
 
-| C2 | P1 | Partial | Lost-acknowledgement recovery matches the exact user message without replay on new and existing chats. See c2-chat-tests.txt. The pending marker is in memory only, and other server versions remain unverified. |
+| C2 | P1 | Partial | Lost-acknowledgement recovery persists an encrypted session-bound record and matches the exact user message without replay. Fresh-ViewModel v0.14 tests passed, see c2-persistent-tests.txt. Actual process kill during a write and other server versions remain unverified. |
 
-| W1 | P1 | Open | Interrupt a multi-prompt import or kill the process after a subset of server writes. Durable progress and safe resume are not implemented. Check the server before retrying. |
+| W1 | P1 | Partial | A session-bound journal records confirmed import counts and displays an interruption warning after restart. A seeded recovery test passed. Actual process kill during a server write and safe resume remain unverified. |

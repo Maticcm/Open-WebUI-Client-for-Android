@@ -212,6 +212,7 @@ class ChatBetaLabTest {
             val session = checkNotNull(store.loadSession(profile))
             val api = OpenWebUiApi()
             var chatId: String? = null
+            val originalDraft = "  $prompt  \n"
             val other = api.saveConversation(profile.endpoint, session.token,
                 Conversation("", "Other recovery chat", listOf(ChatMessage(java.util.UUID.randomUUID().toString(), Role.USER, "Other")), modelId = fixtureId))
             var writes = 0
@@ -237,7 +238,7 @@ class ChatBetaLabTest {
                     emit(ReplyEvent.Text("Unexpected generation"))
                 }
             }
-            val model = ClientViewModel(uncertain, store)
+            var model = ClientViewModel(uncertain, store)
             try {
                 withTimeout(60_000) {
                     model.state.first { !it.isBusy && it.models.isNotEmpty() }
@@ -246,10 +247,20 @@ class ChatBetaLabTest {
                         model.state.first { !it.isBusy && it.conversation?.id == chatId }
                     }
                     model.dispatch(ClientAction.SelectModel(fixtureId))
-                    model.dispatch(ClientAction.Draft(prompt))
+                    model.dispatch(ClientAction.Draft(originalDraft))
                     model.dispatch(ClientAction.Send)
                     val uncertainState = model.state.first { !it.isBusy && it.pendingUserSave }
-                    check(uncertainState.draft == prompt && writes == 1 && streams == 0)
+                    check(uncertainState.draft == originalDraft && writes == 1 && streams == 0)
+                    model.dispatch(ClientAction.Send)
+                    check(writes == 1)
+                    // A fresh ViewModel reloads the encrypted write-ahead record and original draft.
+                    model = ClientViewModel(uncertain, store)
+                    model.state.first { !it.isBusy && it.pendingUserSave }
+                    if (existing) {
+                        model.dispatch(ClientAction.OpenConversation(checkNotNull(chatId)))
+                        model.state.first { !it.isBusy && it.conversation?.id == chatId }
+                    }
+                    check(model.state.value.draft == originalDraft && writes == 1)
                     model.dispatch(ClientAction.Send)
                     check(writes == 1)
                     model.dispatch(ClientAction.OpenConversation(other.id))
@@ -274,6 +285,7 @@ class ChatBetaLabTest {
             } finally {
                 chatId?.let { api.deleteConversation(profile.endpoint, session.token, it) }
                 api.deleteConversation(profile.endpoint, session.token, other.id)
+                store.clearPendingUserSave(profile, session)
             }
         }
     }

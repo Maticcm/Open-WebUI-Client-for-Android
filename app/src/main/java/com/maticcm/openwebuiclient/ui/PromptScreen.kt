@@ -70,9 +70,29 @@ internal fun PromptScreen(back: () -> Unit) {
     var importError by remember { mutableStateOf<String?>(null) }
     var importing by remember { mutableStateOf(false) }
     var completed by remember { mutableIntStateOf(0) }
-    var result by remember { mutableStateOf<String?>(null) }
+    var result by remember(library) { mutableStateOf<String?>(null) }
+    var acknowledging by remember { mutableStateOf(false) }
+    val journal = remember(context) { PromptImportJournal(context) }
+    val recoveryOwner = library?.importRecoveryOwner
     LaunchedEffect(library) {
+        recoveryOwner?.let { owner ->
+            withContext(Dispatchers.IO) { journal.read(owner) }?.let { pending ->
+                result = if (pending.confirmed == pending.total)
+                    "A previous import was interrupted. All ${pending.total} prompts were confirmed. Check Workspace."
+                else "A previous import was interrupted. ${pending.confirmed} of ${pending.total} prompts were confirmed. Another prompt may also have been created. Check Workspace before retrying."
+            }
+        }
         importAllowed = try { library?.canImport() == true } catch (_: ApiException) { false }
+    }
+    fun acknowledgeImport() {
+        if (acknowledging) return
+        acknowledging = true
+        scope.launch {
+            val cleared = recoveryOwner == null || withContext(Dispatchers.IO) { journal.clear(recoveryOwner) }
+            if (cleared) result = null
+            else result = "Could not clear the recovery notice. Check device storage and try again."
+            acknowledging = false
+        }
     }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && uri.scheme == "content") scope.launch {
@@ -105,7 +125,8 @@ internal fun PromptScreen(back: () -> Unit) {
         InkDialog("Could not import prompts", { importError = null }, "OK", { importError = null }) { Text(message) }
     }
     result?.let { message ->
-        InkDialog("Import finished", { result = null }, "OK", { result = null }) { Text(message) }
+        InkDialog("Import status", ::acknowledgeImport, "OK", ::acknowledgeImport,
+            enabled = !acknowledging, dismissible = !acknowledging, showCancel = false) { Text(message) }
     }
     imported?.let { drafts ->
         InkDialog("Import prompts?", { if (!importing) imported = null },
@@ -114,15 +135,30 @@ internal fun PromptScreen(back: () -> Unit) {
                     importing = true
                     completed = 0
                     scope.launch {
+                        val owner = recoveryOwner
+                        if (owner == null || !withContext(Dispatchers.IO) { journal.save(owner, 0, drafts.size) }) {
+                            importing = false
+                            imported = null
+                            importError = "Import recovery is unavailable. Reopen this session and try again."
+                            return@launch
+                        }
                         var failure: ApiException? = null
+                        var journalFailed = false
                         for (draft in drafts) {
+                            if (!withContext(Dispatchers.IO) { journal.save(owner, completed, drafts.size) }) {
+                                journalFailed = true
+                                break
+                            }
                             try { library.importPrompt(draft); completed++ }
                             catch (error: ApiException) { failure = error; break }
                         }
+                        // Record the last confirmed write before showing a summary.
+                        if (!withContext(Dispatchers.IO) { journal.save(owner, completed, drafts.size) }) journalFailed = true
                         importing = false
                         imported = null
                         revision++
-                        result = if (failure == null) "Imported $completed ${if (completed == 1) "prompt" else "prompts"}."
+                        result = if (journalFailed) "$completed prompts confirmed. Recovery storage failed. Check Workspace before retrying."
+                        else if (failure == null) "Imported $completed ${if (completed == 1) "prompt" else "prompts"}."
                         else if (failure.status == null) "$completed prompts imported. The next save could not be confirmed. Check Workspace before retrying."
                         else "$completed prompts imported. Import stopped: ${failure.promptError()} Check Workspace before retrying."
                     }
@@ -146,7 +182,7 @@ internal fun PromptScreen(back: () -> Unit) {
     }
     Column(Modifier.fillMaxSize()) {
         ScreenBar("Workspace prompts", back) {
-            if (library != null && importAllowed) IconAction(Glyph.Attach, "Import prompts", {
+            if (library != null && importAllowed) IconAction(Glyph.Import, "Import prompts", {
                 try { importPicker.launch(arrayOf("application/json", "text/json")) }
                 catch (_: ActivityNotFoundException) { importError = "Android could not find a file picker." }
             })

@@ -103,7 +103,7 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
                     focus.clearFocus()
                     keyboard?.hide()
                     camera?.invoke()
-                }, Glyph.Image, enabled = camera != null)
+                }, Glyph.Camera, enabled = camera != null)
             }
             Text("Files upload to your Open WebUI server.", Modifier.width(272.dp).padding(start = 38.dp, end = 12.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -127,6 +127,8 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
     var owner by rememberSaveable { mutableStateOf<String?>(null) }
     var profile by rememberSaveable { mutableStateOf<String?>(null) }
     var chat by rememberSaveable { mutableStateOf<String?>(null) }
+    // Android preserves this private instance state while the external camera owns foreground.
+    var cameraDraft by rememberSaveable { mutableStateOf<String?>(null) }
     var status by rememberSaveable { mutableStateOf("") }
     var unavailable by rememberSaveable { mutableStateOf(false) }
     var blocked by rememberSaveable { mutableStateOf(false) }
@@ -136,6 +138,7 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
         owner = null
         profile = null
         chat = null
+        cameraDraft = null
         status = ""
         blocked = false
     }
@@ -144,13 +147,15 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
         if (success && path != null) status = "ready"
         else {
             path?.let { File(it).delete() }
-            clearCapture()
+            path = null
+            status = "canceled"
         }
     }
 
     LaunchedEffect(status, state.captureSessionId, state.activeProfile?.id, state.conversation?.id,
-        state.isBusy, state.restoringSession, state.destination, state.canAttachImages, state.draftAttachments.size) {
-        if (status != "ready" || state.restoringSession || state.isBusy || state.accountName == null) return@LaunchedEffect
+        state.isBusy, state.restoringSession, state.destination, state.canAttachImages, state.draftAttachments.size,
+        state.draft, state.pendingUserSave) {
+        if (status !in listOf("ready", "canceled") || state.restoringSession || state.isBusy || state.accountName == null) return@LaunchedEffect
         if (owner == null || owner != state.captureSessionId || profile != state.activeProfile?.id) {
             blocked = true
             return@LaunchedEffect
@@ -160,9 +165,19 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
             // Reopen the original saved conversation after a process restart. A new draft
             // cannot be substituted for an existing chat.
             if (chat != null && state.conversation == null) {
-                status = "opening"
+                status = if (status == "canceled") "opening-canceled" else "opening"
                 onAction(ClientAction.OpenConversation(checkNotNull(chat)))
             } else blocked = true
+            return@LaunchedEffect
+        }
+        val originalDraft = cameraDraft.orEmpty()
+        if (state.pendingUserSave || (state.draft.isNotEmpty() && state.draft != originalDraft)) {
+            blocked = true
+            return@LaunchedEffect
+        }
+        if (state.draft.isEmpty() && originalDraft.isNotEmpty()) onAction(ClientAction.Draft(originalDraft))
+        if (status == "canceled") {
+            clearCapture()
             return@LaunchedEffect
         }
         if (!state.canAttachImages || state.draftAttachments.size >= MaxDraftAttachments) {
@@ -180,13 +195,14 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
         }
     }
     LaunchedEffect(status, state.isBusy, state.conversation?.id) {
-        if (status == "opening" && !state.isBusy) {
-            if (state.conversation?.id == chat) status = "ready" else blocked = true
+        if (status in listOf("opening", "opening-canceled") && !state.isBusy) {
+            if (state.conversation?.id == chat) status = if (status == "opening") "ready" else "canceled"
+            else blocked = true
         }
     }
 
     val capture: () -> Unit = {
-        if (path != null) {
+        if (status.isNotEmpty()) {
             blocked = true
         } else if (state.captureSessionId == null || state.activeProfile == null) {
             unavailable = true
@@ -198,6 +214,7 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
                 owner = state.captureSessionId
                 profile = state.activeProfile?.id
                 chat = state.conversation?.id
+                cameraDraft = state.draft
                 status = "capturing"
                 launcher.launch(FileProvider.getUriForFile(context, "${context.packageName}.camera-files", file))
             } catch (_: ActivityNotFoundException) {
@@ -212,10 +229,10 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
     CompositionLocalProvider(LocalCameraCapture provides capture) { content() }
     if (blocked || unavailable) OpenWebUiTheme(state.appearance, state.reading.typography.applicationFont) {
         if (blocked) {
-            InkDialog("Photo waiting", { blocked = false }, "Discard photo", {
+            InkDialog("Camera draft waiting", { blocked = false }, "Discard", {
                 path?.let { File(it).delete() }; clearCapture()
             }, destructive = true) {
-                Text("This photo belongs to its original signed-in session and conversation. Return there to attach it, or discard it.")
+                Text("Your camera draft belongs to its original signed-in session and conversation. Return there to restore it, or discard it.")
             }
         }
         if (unavailable) {

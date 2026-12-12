@@ -232,8 +232,8 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | WORK-04.07 | Tag prompt | V | V | P | Prompts | K | create-prompt.mp4 and prompt-created.json, Writing tag survived edit |
 | WORK-04.08 | Share prompt | M | M | - | - | - | No native flow |
 | WORK-04.09 | Restore prompt version | M | M | - | - | - | No native flow |
-| WORK-04.10 | Import prompt | P | P | - | PromptUi | K | Admin v0.14 import verified in prompt-import-server-check.txt and prompt-import-result.png. Restricted accounts and interrupted-import recovery remain open |
-| WORK-04.11 | Export prompt | I | I | - | Prompts | - | Admin v0.14 device export, prompt-export-live.json and prompt-export-ui-tests.txt. Restricted accounts and motion remain open |
+| WORK-04.10 | Import prompt | P | P | - | PromptUi | K | Admin import and restricted account denial tested on v0.14. Seeded interruption notice survives restart. Actual interrupted writes remain open |
+| WORK-04.11 | Export prompt | I | I | - | Prompts | - | Admin v0.14 device export and restricted account denial tested. Motion and other versions remain open |
 | WORK-04.12 | Clone prompt | M | M | - | - | - | No native flow |
 | WORK-05.01 | List skills | M | M | - | - | - | No native flow |
 | WORK-05.02 | Create skill | M | M | - | - | - | No native flow |
@@ -332,7 +332,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | MEDIA-01.07 | Check effective upload permission | I | - | - | API | - | See family |
 | MEDIA-02.01 | Choose raster from documents | I | I | - | - | - | See family |
 | MEDIA-02.02 | Dedicated photo picker | M | M | - | - | - | No native flow |
-| MEDIA-02.03 | Camera capture | P | P | - | Camera | - | Camera launch, upload and process restoration on disposable API 37, camera-test.png and camera-restored.png. Account-switch, draft and physical device checks remain open |
+| MEDIA-02.03 | Camera capture | P | P | - | Camera | - | Camera launch, upload and text restoration on disposable API 37, camera-draft-restored.png. Real account switching, draft attachments and physical devices remain open |
 | MEDIA-02.04 | Submit vision input | P | P | - | API | - | See family |
 | MEDIA-02.05 | Audio understanding | M | M | - | - | - | No native flow |
 | MEDIA-03.01 | Poll processing | V | V | - | API | - | Ollama document marker, MEDIA-03 |

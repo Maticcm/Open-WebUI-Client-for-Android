@@ -62,7 +62,10 @@ class ClientStore(context: Context) {
 
         store.edit { preferences ->
             preferences.profiles().forEach { old ->
-                if (profilesById[old.id]?.endpoint != old.endpoint) preferences.remove(sessionKey(old.id))
+                if (profilesById[old.id]?.endpoint != old.endpoint) {
+                    preferences.remove(sessionKey(old.id))
+                    preferences.remove(pendingUserSaveKey(old.id))
+                }
             }
             preferences[PROFILES] = json.encodeToString(profileList, profiles)
             if (activeId == null) preferences.remove(ACTIVE) else preferences[ACTIVE] = activeId
@@ -88,8 +91,7 @@ class ClientStore(context: Context) {
                 val decrypted = SessionCipher.decrypt(Base64.decode(encoded, Base64.NO_WRAP), profile, key)
                 // The fingerprint is derived from randomized ciphertext, never from the token.
                 // It changes on sign-in and remains stable while this encrypted session is restored.
-                val fingerprint = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(encoded.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+                val fingerprint = sessionFingerprint(encoded)
                 Account(decrypted.token, decrypted.displayName, fingerprint)
             } catch (_: GeneralSecurityException) {
                 null
@@ -116,6 +118,49 @@ class ClientStore(context: Context) {
             }
             val key = sessionKey(profile.id)
             if (encrypted == null) preferences.remove(key) else preferences[key] = encrypted
+            // A new encrypted session is a new security boundary even for the same profile.
+            preferences.remove(pendingUserSaveKey(profile.id))
+        }
+    }
+
+    internal suspend fun savePendingUserSave(profile: ServerProfile, account: Account, pending: PendingUserSaveRecord) {
+        val session = requireNotNull(account.captureSessionId) { "No saved account identity for pending message." }
+        val encrypted = withContext(Dispatchers.IO) {
+            val key = checkNotNull(SessionKeys.get(create = true))
+            Base64.encodeToString(PendingUserSaveCipher.encrypt(pending, profile, session, key), Base64.NO_WRAP)
+        }
+        store.edit { preferences ->
+            val encoded = preferences[sessionKey(profile.id)]
+            check(preferences.containsProfile(profile) && encoded != null && sessionFingerprint(encoded) == session) {
+                "The signed-in account changed while saving the message."
+            }
+            check(preferences[pendingUserSaveKey(profile.id)] == null) {
+                "A previous message is awaiting recovery."
+            }
+            preferences[pendingUserSaveKey(profile.id)] = encrypted
+        }
+    }
+
+    internal suspend fun loadPendingUserSave(profile: ServerProfile, account: Account): PendingUserSaveRecord? {
+        val session = requireNotNull(account.captureSessionId)
+        val snapshot = store.data.first()
+        val encoded = snapshot[sessionKey(profile.id)] ?: return null
+        if (!snapshot.containsProfile(profile) || sessionFingerprint(encoded) != session) return null
+        val pending = snapshot[pendingUserSaveKey(profile.id)] ?: return null
+        return withContext(Dispatchers.IO) {
+            val key = checkNotNull(SessionKeys.get(create = false))
+            PendingUserSaveCipher.decrypt(Base64.decode(pending, Base64.NO_WRAP), profile, session, key)
+        }
+    }
+
+    internal suspend fun clearPendingUserSave(profile: ServerProfile, account: Account) {
+        val session = requireNotNull(account.captureSessionId)
+        store.edit { preferences ->
+            val encoded = preferences[sessionKey(profile.id)]
+            check(preferences.containsProfile(profile) && encoded != null && sessionFingerprint(encoded) == session) {
+                "The signed-in account changed while clearing the pending message."
+            }
+            preferences.remove(pendingUserSaveKey(profile.id))
         }
     }
 }
@@ -129,6 +174,9 @@ private val json = Json { ignoreUnknownKeys = true }
 private val profileList = ListSerializer(ServerProfile.serializer())
 
 private fun sessionKey(id: String) = stringPreferencesKey("session:$id")
+private fun pendingUserSaveKey(id: String) = stringPreferencesKey("pending-user-save:$id")
+private fun sessionFingerprint(encoded: String): String = java.security.MessageDigest.getInstance("SHA-256")
+    .digest(encoded.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
 private fun Preferences.profiles(): List<ServerProfile> =
     this[PROFILES]?.let { json.decodeFromString(profileList, it) }.orEmpty()
