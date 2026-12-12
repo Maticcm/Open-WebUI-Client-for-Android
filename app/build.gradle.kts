@@ -51,6 +51,8 @@ dependencies {
     implementation(libs.compose.preview)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.json)
+    implementation(libs.ratex.android)
+    implementation(libs.androidx.webkit)
     debugImplementation(libs.compose.tooling)
     debugImplementation(libs.compose.test.manifest)
 

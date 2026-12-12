@@ -19,3 +19,10 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+-keep class io.ratex.** { *; }
+-dontwarn io.ratex.**
+
+-keepclassmembers class com.maticcm.openwebuiclient.ui.MermaidJsBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}

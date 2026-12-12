@@ -22,9 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -38,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -47,25 +50,20 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maticcm.openwebuiclient.R
 import com.maticcm.openwebuiclient.core.ColumnAlignment
+import com.maticcm.openwebuiclient.core.InlineSegment
 import com.maticcm.openwebuiclient.core.MarkdownBlock as Block
 import com.maticcm.openwebuiclient.core.ReadingPreferences
+import com.maticcm.openwebuiclient.core.parseInlineSegments
 import com.maticcm.openwebuiclient.core.parseMarkdown
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -73,50 +71,9 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val inlineTokens = Regex(
-    "`([^`\\n]+)`|\\*\\*([^*\\n]+)\\*\\*|__([^_\\n]+)__|" +
-        "\\*([^*\\n]+)\\*|_([^_\\n]+)_|\\[([^\\[\\]\\n]+)]\\((https?://[^\\s)]+)\\)|~~([^~\\n]+)~~",
-)
-
 @Composable
-private fun inlineMarkdown(text: String, accent: Color, codeBackground: Color, codeFont: FontFamily): AnnotatedString =
-    remember(text, accent, codeBackground, codeFont) {
-        if (text.none { it == '*' || it == '_' || it == '`' || it == '[' || it == '~' }) AnnotatedString(text)
-        else formatInline(text, accent, codeBackground, codeFont)
-    }
-
-private fun formatInline(text: String, accent: Color, codeBackground: Color, codeFont: FontFamily): AnnotatedString =
-    buildAnnotatedString {
-        var index = 0
-        for (match in inlineTokens.findAll(text)) {
-            append(text.substring(index, match.range.first))
-            val groups = match.groupValues
-            when {
-                groups[1].isNotEmpty() -> withStyle(
-                    SpanStyle(fontFamily = codeFont, background = codeBackground),
-                ) { append(groups[1]) }
-                groups[2].isNotEmpty() || groups[3].isNotEmpty() ->
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                        append(groups[2].ifEmpty { groups[3] })
-                    }
-                groups[4].isNotEmpty() || groups[5].isNotEmpty() ->
-                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                        append(groups[4].ifEmpty { groups[5] })
-                    }
-                groups[8].isNotEmpty() -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
-                    append(groups[8])
-                }
-                groups[7].isNotEmpty() -> withLink(
-                    LinkAnnotation.Url(
-                        url = groups[7],
-                        styles = TextLinkStyles(style = SpanStyle(color = accent, textDecoration = TextDecoration.Underline)),
-                    ),
-                ) { append(groups[6]) }
-            }
-            index = match.range.last + 1
-        }
-        append(text.substring(index))
-    }
+private fun inlineSegments(text: String): List<InlineSegment> =
+    remember(text) { parseInlineSegments(text) }
 
 @Composable
 private fun markdownBlocks(text: String, streaming: Boolean): List<Block> {
@@ -149,7 +106,13 @@ internal fun Markdown(
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val codeFont = reading.typography.codeFont.family
-    SelectionContainer(modifier) {
+    val resolvedContentColor = if (LocalContentColor.current == Color.Black && colors.background.luminance() < 0.5f) {
+        colors.onSurface
+    } else {
+        LocalContentColor.current
+    }
+    CompositionLocalProvider(LocalContentColor provides resolvedContentColor) {
+        SelectionContainer(modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(if (reading.compactSpacing) 8.dp else 12.dp)) {
             blocks.forEach { block ->
                 when (block) {
@@ -159,10 +122,14 @@ internal fun Markdown(
                             1 -> typography.titleLarge
                             else -> typography.titleMedium
                         }
-                        Text(
-                            text = inlineMarkdown(block.body, colors.primary, colors.surfaceContainerHigh, codeFont),
-                            modifier = if (block.level > 0) Modifier.semantics { heading() } else Modifier,
+                        InlineMathText(
+                            segments = inlineSegments(block.body),
                             style = style.forReading(reading),
+                            accent = colors.primary,
+                            codeBackground = colors.surfaceContainerHigh,
+                            codeFont = codeFont,
+                            reading = reading,
+                            modifier = if (block.level > 0) Modifier.semantics { heading() } else Modifier,
                         )
                     }
                     is Block.Item -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -186,20 +153,34 @@ internal fun Markdown(
                                 if (checked) AppIcon(Glyph.Check, color = colors.surface, size = size * .9f)
                             }
                         }
-                        Text(inlineMarkdown(block.body, colors.primary, colors.surfaceContainerHigh, codeFont),
-                            style = typography.bodyLarge.forReading(reading))
+                        InlineMathText(
+                            segments = inlineSegments(block.body),
+                            style = style,
+                            accent = colors.primary,
+                            codeBackground = colors.surfaceContainerHigh,
+                            codeFont = codeFont,
+                            reading = reading,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                    is Block.Quote -> Text(
-                        text = inlineMarkdown(block.body, colors.primary, colors.surfaceContainerHigh, codeFont),
-                        modifier = Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(12.dp),
-                        color = colors.onSurfaceVariant,
+                    is Block.Quote -> InlineMathText(
+                        segments = inlineSegments(block.body),
                         style = typography.bodyLarge.forReading(reading).copy(fontStyle = FontStyle.Italic),
+                        accent = colors.primary,
+                        codeBackground = colors.surfaceContainerHigh,
+                        codeFont = codeFont,
+                        reading = reading,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().background(colors.surfaceContainerLow).padding(12.dp),
                     )
+                    is Block.Math -> MathBlock(block.latex, block.closed, streaming, reading)
+                    is Block.Mermaid -> MermaidBlock(block.source, block.closed, streaming, reading)
                     is Block.Code -> CodeBlock(block.source, block.language, reading)
                     is Block.Table -> TableBlock(block, reading)
                     Block.Rule -> HorizontalDivider(color = colors.outlineVariant)
                 }
             }
+        }
         }
     }
 }
@@ -342,17 +323,21 @@ private fun TableBlock(table: Block.Table, reading: ReadingPreferences) {
                 ) {
                     repeat(columns) { column ->
                         val cell = cells.getOrElse(column) { "" }
-                        Text(
-                            inlineMarkdown(cell, colors.primary, colors.surfaceContainerHigh, reading.typography.codeFont.family),
-                            Modifier.width(cellWidth).padding(horizontal = 12.dp, vertical = 8.dp),
+                        InlineMathText(
+                            segments = inlineSegments(cell),
+                            style = (if (index == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium)
+                                .forReading(reading),
+                            accent = colors.primary,
+                            codeBackground = colors.surfaceContainerHigh,
+                            codeFont = reading.typography.codeFont.family,
+                            reading = reading,
                             textAlign = when (table.alignments[column]) {
                                 ColumnAlignment.START -> TextAlign.Start
                                 ColumnAlignment.LEFT -> TextAlign.Left
                                 ColumnAlignment.CENTER -> TextAlign.Center
                                 ColumnAlignment.RIGHT -> TextAlign.Right
                             },
-                            style = (if (index == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium)
-                                .forReading(reading),
+                            modifier = Modifier.width(cellWidth).padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
                 }

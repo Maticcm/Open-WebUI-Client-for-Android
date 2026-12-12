@@ -36,8 +36,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal enum class Glyph {
-    Menu, Heart, Plus, Down, Back, Forward, Send, Stop, Copy, Share, Settings, Server, Search,
-    Check, Close, Refresh, Trash, SignOut, Link, Code, Write, More, Chat, Unread, File, Image, Camera, Attach, Import,
+    Menu, Heart, Plus, Minus, Down, Back, Forward, Send, Stop, Copy, Share, Settings, Server, Search,
+    Check, Close, Refresh, Trash, SignOut, Link, Code, Expand, Write, More, Chat, Unread, File, Image, Camera, Attach, Import,
     Pin, Archive, Unarchive, Folder, Sort, Clock, Fork, Mic, Muted, Wave, Speaker, Pause, Play, End,
 }
 
@@ -176,6 +176,7 @@ internal fun AppIcon(
                 line(5, 12, 19, 12)
                 line(12, 5, 12, 19)
             }
+            Glyph.Minus -> line(5, 12, 19, 12)
             Glyph.Down -> poly(6, 9, 12, 15, 18, 9)
             Glyph.Back -> {
                 poly(12, 5, 5, 12, 12, 19)
@@ -241,6 +242,12 @@ internal fun AppIcon(
                 poly(8, 6, 3, 12, 8, 18)
                 poly(16, 6, 21, 12, 16, 18)
                 line(14, 5, 10, 19)
+            }
+            Glyph.Expand -> {
+                poly(4, 9, 4, 4, 9, 4)
+                poly(15, 4, 20, 4, 20, 9)
+                poly(20, 15, 20, 20, 15, 20)
+                poly(9, 20, 4, 20, 4, 15)
             }
             Glyph.Write -> {
                 poly(4, 15, 4, 20, 9, 20, 20, 9, 15, 4, 4, 15)
