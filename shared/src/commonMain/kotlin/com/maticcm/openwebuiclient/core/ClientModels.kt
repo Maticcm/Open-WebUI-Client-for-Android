@@ -152,11 +152,13 @@ sealed interface ClientAction {
 
 class ApiException(val status: Int?, message: String, val offline: Boolean = false) : Exception(message)
 
+data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false)
+
 interface OpenWebUiGateway {
     suspend fun probe(server: ServerEndpoint): String
     suspend fun signIn(server: ServerEndpoint, email: String, password: String): Account
     suspend fun getModels(server: ServerEndpoint, token: String): List<ChatModel>
-    suspend fun canUploadFiles(server: ServerEndpoint, token: String): Boolean
+    suspend fun getChatPermissions(server: ServerEndpoint, token: String): ChatPermissions
     suspend fun uploadAttachment(
         server: ServerEndpoint,
         token: String,
@@ -172,6 +174,8 @@ interface OpenWebUiGateway {
     suspend fun setConversationPinned(server: ServerEndpoint, token: String, id: String, pinned: Boolean): ConversationSummary
     suspend fun setConversationArchived(server: ServerEndpoint, token: String, id: String, archived: Boolean): ConversationSummary
     suspend fun loadConversation(server: ServerEndpoint, token: String, id: String): Conversation
+    suspend fun duplicateConversation(server: ServerEndpoint, token: String, id: String): Conversation
+    suspend fun forkConversation(server: ServerEndpoint, token: String, id: String, messageId: String): Conversation
     suspend fun saveConversation(server: ServerEndpoint, token: String, conversation: Conversation): Conversation
     fun streamReply(
         server: ServerEndpoint,
