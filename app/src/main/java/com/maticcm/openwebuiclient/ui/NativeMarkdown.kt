@@ -1,6 +1,10 @@
 package com.maticcm.openwebuiclient.ui
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,18 +21,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -40,110 +50,33 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maticcm.openwebuiclient.R
+import com.maticcm.openwebuiclient.core.ColumnAlignment
+import com.maticcm.openwebuiclient.core.MarkdownBlock as Block
 import com.maticcm.openwebuiclient.core.ReadingPreferences
+import com.maticcm.openwebuiclient.core.parseMarkdown
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private sealed interface Block {
-    data class Text(val body: String, val level: Int = 0) : Block
-    data class Item(val marker: String, val body: String) : Block
-    data class Quote(val body: String) : Block
-    data class Code(val language: String, val source: String) : Block
-    data class Table(val rows: List<List<String>>) : Block
-    data object Rule : Block
-}
-
-private val headingLine = Regex("^(#{1,6})\\s+(.+)$")
-private val itemLine = Regex("^\\s*([-*+]|\\d{1,8}[.)])\\s+(.+)$")
-private val tableDivider = Regex("^:?-{3,}:?$")
-private val separatorLine = Regex("^ {0,3}([-*_])(?:[ \\t]*\\1){2,}[ \\t]*$")
-
-private fun tableCells(line: String): List<String> =
-    line.trim().removePrefix("|").removeSuffix("|").split('|').map(String::trim)
-
-private fun parseMarkdown(content: String): List<Block> = buildList {
-    val lines = content.lineSequence().toList()
-    var index = 0
-    val paragraph = mutableListOf<String>()
-    fun flushParagraph() {
-        if (paragraph.isNotEmpty()) {
-            add(Block.Text(paragraph.joinToString(" ")))
-            paragraph.clear()
-        }
-    }
-
-    while (index < lines.size) {
-        val line = lines[index]
-        val trimmed = line.trim()
-        val heading = headingLine.matchEntire(trimmed)
-        val item = itemLine.matchEntire(line)
-        val delimiter = when {
-            trimmed.startsWith("```") -> "```"
-            trimmed.startsWith("~~~") -> "~~~"
-            else -> null
-        }
-        when {
-            delimiter != null -> {
-                flushParagraph()
-                val code = mutableListOf<String>()
-                val language = trimmed.drop(3).trim()
-                index++
-                while (index < lines.size && !lines[index].trim().startsWith(delimiter)) {
-                    code += lines[index++]
-                }
-                add(Block.Code(language, code.joinToString("\n")))
-            }
-            trimmed.isBlank() -> flushParagraph()
-            heading != null -> {
-                flushParagraph()
-                add(Block.Text(heading.groupValues[2], heading.groupValues[1].length))
-            }
-            separatorLine.matches(line) -> {
-                flushParagraph()
-                add(Block.Rule)
-            }
-            item != null -> {
-                flushParagraph()
-                val marker = item.groupValues[1].takeIf { it.first().isDigit() } ?: "•"
-                add(Block.Item(marker, item.groupValues[2]))
-            }
-            trimmed.startsWith(">") -> {
-                flushParagraph()
-                add(Block.Quote(trimmed.drop(1).trimStart()))
-            }
-            line.contains('|') && index + 1 < lines.size &&
-                tableCells(lines[index + 1]).all(tableDivider::matches) -> {
-                flushParagraph()
-                val rows = mutableListOf(tableCells(line))
-                index += 2
-                while (index < lines.size && lines[index].contains('|')) rows += tableCells(lines[index++])
-                add(Block.Table(rows))
-                continue
-            }
-            else -> paragraph += trimmed
-        }
-        index++
-    }
-    flushParagraph()
-}
-
 private val inlineTokens = Regex(
     "`([^`\\n]+)`|\\*\\*([^*\\n]+)\\*\\*|__([^_\\n]+)__|" +
-        "\\*([^*\\n]+)\\*|_([^_\\n]+)_|\\[([^\\]\\n]+)]\\((https?://[^\\s)]+)\\)",
+        "\\*([^*\\n]+)\\*|_([^_\\n]+)_|\\[([^\\[\\]\\n]+)]\\((https?://[^\\s)]+)\\)|~~([^~\\n]+)~~",
 )
 
 @Composable
 private fun inlineMarkdown(text: String, accent: Color, codeBackground: Color, codeFont: FontFamily): AnnotatedString =
     remember(text, accent, codeBackground, codeFont) {
-        if (text.none { it == '*' || it == '_' || it == '`' || it == '[' }) AnnotatedString(text)
+        if (text.none { it == '*' || it == '_' || it == '`' || it == '[' || it == '~' }) AnnotatedString(text)
         else formatInline(text, accent, codeBackground, codeFont)
     }
 
@@ -165,6 +98,9 @@ private fun formatInline(text: String, accent: Color, codeBackground: Color, cod
                     withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
                         append(groups[4].ifEmpty { groups[5] })
                     }
+                groups[8].isNotEmpty() -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
+                    append(groups[8])
+                }
                 groups[7].isNotEmpty() -> withLink(
                     LinkAnnotation.Url(
                         url = groups[7],
@@ -225,7 +161,18 @@ internal fun Markdown(
                         )
                     }
                     is Block.Item -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(block.marker, color = colors.primary, style = typography.bodyLarge.forReading(reading))
+                        val marker = when (block.checked) {
+                            true -> "☑"
+                            false -> "☐"
+                            null -> block.marker
+                        }
+                        val checked = block.checked
+                        val description = if (checked == true) "Completed task" else "Open task"
+                        Text(marker, color = colors.primary, style = typography.bodyLarge.forReading(reading),
+                            modifier = if (checked == null) Modifier else Modifier.clearAndSetSemantics {
+                                contentDescription = description
+                            })
+
                         Text(inlineMarkdown(block.body, colors.primary, colors.surfaceContainerHigh, codeFont),
                             style = typography.bodyLarge.forReading(reading))
                     }
@@ -236,7 +183,7 @@ internal fun Markdown(
                         style = typography.bodyLarge.forReading(reading).copy(fontStyle = FontStyle.Italic),
                     )
                     is Block.Code -> CodeBlock(block.source, block.language, reading)
-                    is Block.Table -> TableBlock(block.rows, reading)
+                    is Block.Table -> TableBlock(block, reading)
                     Block.Rule -> HorizontalDivider(color = colors.outlineVariant)
                 }
             }
@@ -264,7 +211,9 @@ private fun CodeBlock(source: String, language: String, reading: ReadingPreferen
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(language.ifBlank { "Code" }, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            Text(language.ifBlank { "Code" }, modifier = Modifier.weight(1f), maxLines = 1,
+                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            SaveCodeAction(source)
             IconAction(Glyph.Copy, "Copy code", {
                 scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Code", source))) }
             })
@@ -274,6 +223,50 @@ private fun CodeBlock(source: String, language: String, reading: ReadingPreferen
                 .forReading(reading, applyTypeface = false))
         }
     }
+}
+
+// Keep the exact user-selected snapshot in memory only. A later streaming update or
+// recreated activity must never silently substitute a different response at this URI.
+@Composable
+private fun SaveCodeAction(source: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<String?>(null) }
+    fun status(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        val snapshot = pending
+        pending = null
+        if (uri != null) {
+            if (snapshot == null || uri.scheme != "content") {
+                status("Could not save code. Try again.")
+            } else scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    try {
+                        val output = context.contentResolver.openOutputStream(uri, "wt") ?: return@withContext false
+                        output.bufferedWriter(Charsets.UTF_8).use { it.write(snapshot) }
+                        true
+                    } catch (_: IOException) {
+                        false
+                    } catch (_: SecurityException) {
+                        false
+                    } catch (_: IllegalArgumentException) {
+                        false
+                    }
+                }
+                status(if (saved) "Code saved" else "Could not write to this location.")
+            }
+        }
+    }
+    // A fixed .txt name keeps arbitrary model-supplied language metadata out of the filename.
+    IconAction(Glyph.Share, "Save code", {
+        pending = source
+        try {
+            launcher.launch("code.txt")
+        } catch (_: ActivityNotFoundException) {
+            pending = null
+            status("No document picker is available.")
+        }
+    }, modifier = Modifier.scale(1f, -1f), enabled = source.isNotEmpty() && pending == null)
 }
 
 private val codeKeywords = mapOf(
@@ -287,7 +280,7 @@ private val codeKeywords = mapOf(
 
 private val codeAliases = mapOf("kt" to "kotlin", "js" to "javascript", "ts" to "typescript", "py" to "python")
 
-private const val CodeTokenPattern = """"(?:\\[^\n]|[^"\\\n])*"|'(?:\\[^\n]|[^'\\\n])*'|\b[\p{L}_][\p{L}\p{N}_]*\b|\b\d+(?:\.\d+)?\b"""
+private const val CodeTokenPattern = """"(?:\\[^\n]|[^"\\\n])*+"|'(?:\\[^\n]|[^'\\\n])*+'|\b[\p{L}_][\p{L}\p{N}_]*\b|\b\d+(?:\.\d+)?\b"""
 private val slashCommentTokens = Regex("""//[^\n]*|""" + CodeTokenPattern)
 private val hashCommentTokens = Regex("""#[^\n]*|""" + CodeTokenPattern)
 private val jsonTokens = Regex(CodeTokenPattern)
@@ -319,9 +312,10 @@ private fun highlightCode(source: String, language: String, keyword: Color, lite
 }
 
 @Composable
-private fun TableBlock(rows: List<List<String>>, reading: ReadingPreferences) {
+private fun TableBlock(table: Block.Table, reading: ReadingPreferences) {
+    val rows = table.rows
     val colors = MaterialTheme.colorScheme
-    val columns = rows.maxOf { it.size }
+    val columns = table.alignments.size
     Column(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
             .background(colors.surfaceContainerLow).horizontalScroll(rememberScrollState()),
@@ -335,6 +329,12 @@ private fun TableBlock(rows: List<List<String>>, reading: ReadingPreferences) {
                     Text(
                         inlineMarkdown(cell, colors.primary, colors.surfaceContainerHigh, reading.typography.codeFont.family),
                         Modifier.width(136.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                        textAlign = when (table.alignments[column]) {
+                            ColumnAlignment.START -> TextAlign.Start
+                            ColumnAlignment.LEFT -> TextAlign.Left
+                            ColumnAlignment.CENTER -> TextAlign.Center
+                            ColumnAlignment.RIGHT -> TextAlign.Right
+                        },
                         style = (if (index == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium)
                             .forReading(reading),
                     )
