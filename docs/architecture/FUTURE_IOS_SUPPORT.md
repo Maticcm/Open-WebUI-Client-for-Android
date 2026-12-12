@@ -16,11 +16,14 @@ The default SDK lookup missed the installed Swift bundle. Pointing `XCROSS_CONFI
 |---|---|---|
 | Android and JVM | Both shared compilations and Android debug assembly succeeded in the Windows build. | `android-build-excerpt.log` |
 | `xcross compose doctor` | Toolchain checks passed. Direct deployment still lacks `pymobiledevice3`. | `doctor-final.txt` |
-| `xcross compose build --framework --verbose` | Gradle ran `:shared:compileKotlinIosArm64` successfully. The Kotlin library manifest identifies `ios_arm64`. | `compile.log`, `klib-manifest.txt` |
+| Kotlin/Native | Gradle ran `:shared:compileKotlinIosArm64` successfully. The Kotlin library manifest identifies `ios_arm64`. The first framework attempt then failed because the linker package lacked `llvm-libtool-darwin`. | `missing-libtool.log`, `klib-manifest.txt` |
+| `xcross compose build --framework --verbose` | Adding Ubuntu's `llvm-21` package beside LLD in the private toolchain enabled a successful debug static framework build. LLVM inspection found ARM64 Mach-O objects, iOS build metadata and shared branch selector symbols. | `compile.log`, `framework-inspection.txt` |
 | `xcross compose build --framework --target-platform simulator` | xcross rejected the Linux host and requires macOS for this target. | `simulator.log` |
 | Release IPA with Kotlin entry | xcross rejected the missing `ComposeUIViewController` entry in `shared/src/iosMain`. There is no Swift host either. No IPA was produced. | `ipa-probe.log` |
 
 Local evidence is in `D:\Tools\Android-Codex\evidence\ios-20261212`. The source digest list in `commonMain.sha256` identifies the exact probe inputs while other Android and search work continued in parallel.
+
+The archived `OpenWebUIShared.framework/OpenWebUIShared` matched the WSL build byte for byte. Its SHA-256 is `4d69ad4f50e0c9f942a240718eaa2433edfc457acc615afc7e009a19b711a35e`. This verifies compilation and archive generation only. Application linking, launch, signing and hardware behavior remain unverified.
 
 ## What an iPhone client still needs
 
