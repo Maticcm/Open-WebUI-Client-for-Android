@@ -173,7 +173,7 @@ sealed interface ClientAction {
 
 class ApiException(val status: Int?, message: String, val offline: Boolean = false) : Exception(message)
 
-data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false, val workspacePrompts: Boolean = false)
+data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false, val workspacePrompts: Boolean = false, val exportPrompts: Boolean = false)
 
 interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
     suspend fun probe(server: ServerEndpoint): String

@@ -20,8 +20,26 @@ class PromptUiTest {
         }
         override suspend fun detail(id: String) = source
         override suspend fun tags() = listOf("Travel")
+        override suspend fun canExport() = true
+        override suspend fun export(id: String) = "[]"
         override suspend fun save(original: WorkspacePrompt?, draft: PromptDraft): WorkspacePrompt = error("Unexpected write")
         override suspend fun delete(original: WorkspacePrompt) = error("Unexpected delete")
+    }
+
+    @Test fun aFailedExportPermissionCheckDoesNotHideThePrompt() {
+        val offline = object : PromptLibrary by library {
+            override suspend fun canExport(): Boolean = throw ApiException(null, "Offline", offline = true)
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalPromptLibrary provides offline) {
+                OpenWebUiTheme(Appearance.LIGHT) { Surface { PromptScreen {} } }
+            }
+        }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Journey").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Journey").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Visit {{city}}").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Visit {{city}}").assertIsDisplayed()
+        compose.onNodeWithText("Export prompt").assertDoesNotExist()
     }
 
     @Test fun readOnlyResultCanBeClonedButNeverEditedOrDeleted() {
@@ -39,6 +57,7 @@ class PromptUiTest {
         compose.onNodeWithText("Visit {{city}}").assertIsDisplayed()
         compose.onNodeWithText("Edit prompt").assertDoesNotExist()
         compose.onNodeWithText("Delete prompt").assertDoesNotExist()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Export prompt").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Clone prompt").performClick()
         compose.onNodeWithContentDescription("Command").assertTextEquals("/trip-clone")
         compose.onNodeWithContentDescription("Command").performTextReplacement("bad command")

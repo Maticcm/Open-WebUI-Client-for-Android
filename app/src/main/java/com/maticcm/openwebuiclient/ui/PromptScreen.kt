@@ -1,6 +1,14 @@
 package com.maticcm.openwebuiclient.ui
 
 import android.content.ClipData
+import android.content.ActivityNotFoundException
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -223,9 +231,41 @@ private fun PromptDetail(
     var deleteError by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var exporting by remember { mutableStateOf(false) }
+    var exportAllowed by remember(id) { mutableStateOf(false) }
+    var snapshot by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val contents = snapshot
+        snapshot = null
+        if (uri != null) {
+            scope.launch {
+                val saved = if (contents == null || uri.scheme != "content") false else withContext(Dispatchers.IO) {
+                    try {
+                        val output = context.contentResolver.openOutputStream(uri, "wt") ?: return@withContext false
+                        output.bufferedWriter(Charsets.UTF_8).use { it.write(contents) }
+                        true
+                    } catch (_: IOException) { false }
+                    catch (_: SecurityException) { false }
+                    catch (_: IllegalArgumentException) { false }
+                }
+                Toast.makeText(context, if (saved) "Prompt exported" else "Could not save prompt. Try again.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     LaunchedEffect(id, retry) {
         error = null
-        try { detail = library.detail(id) } catch (failure: ApiException) { error = failure.promptError() }
+        exportAllowed = false
+        try {
+            detail = library.detail(id)
+        } catch (failure: ApiException) {
+            error = failure.promptError()
+            return@LaunchedEffect
+        }
+        // A temporary failure in the optional export permission check should not
+        // hide a prompt that was already loaded successfully.
+        try { exportAllowed = library.canExport() }
+        catch (_: ApiException) { exportAllowed = false }
     }
     val target = detail
     if (confirm && target != null) {
@@ -267,6 +307,23 @@ private fun PromptDetail(
                         MenuAction("Copy prompt", {
                             scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Prompt", item.content))) }
                         }, Glyph.Copy)
+                        if (exportAllowed) MenuAction(if (exporting) "Preparing export…" else "Export prompt", {
+                            if (!exporting) {
+                                exporting = true
+                                scope.launch {
+                                    try {
+                                        snapshot = library.export(id)
+                                        try { picker.launch("prompt-export.json") }
+                                        catch (_: ActivityNotFoundException) {
+                                            snapshot = null
+                                            Toast.makeText(context, "No document picker is available.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    } catch (failure: ApiException) {
+                                        Toast.makeText(context, failure.promptError(), Toast.LENGTH_SHORT).show()
+                                    } finally { exporting = false }
+                                }
+                            }
+                        }, Glyph.Share)
                         MenuAction("Clone prompt", { edit(PromptEditing.copyOf(item)) }, Glyph.Fork)
                         if (item.summary.writable) {
                             MenuAction("Edit prompt", { edit(PromptEditing(item)) }, Glyph.Write)

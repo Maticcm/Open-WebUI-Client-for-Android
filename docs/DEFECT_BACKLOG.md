@@ -15,3 +15,5 @@ Track each unresolved gate separately from the historical review in [UI audit](U
 | S5 | P2 | Partial | Keep the sidebar open past midnight and change time zone. DST tests pass. Live transition remains unverified. |
 | C1 | P1 | Open | Select a sibling on two devices between read and write. The API lacks conditional cursor writes. Verify reconciliation without losing nodes. |
 | S1–S3 | P0/P1 | Narrow cases resolved | Shared input during dictation, folder persistence and offline retry have regression evidence in the UI audit. Retain the broader I1 and I3 gates. |
+
+| C2 | P1 | Open | If the first save of a new user turn commits but its response is lost, retrying Send can create a duplicate chat. Reproduce with a response-dropping proxy and add safe reconciliation before retry. |

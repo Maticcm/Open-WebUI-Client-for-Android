@@ -4,6 +4,9 @@ package com.maticcm.openwebuiclient.core
 interface PromptLibrary {
     suspend fun page(filter: PromptFilter = PromptFilter(), number: Int = 1): PromptPage
     suspend fun tags(): List<String>
+    /** JSON array compatible with the upstream prompt importer. */
+    suspend fun canExport(): Boolean
+    suspend fun export(id: String): String
     suspend fun detail(id: String): WorkspacePrompt
     suspend fun save(original: WorkspacePrompt?, draft: PromptDraft): WorkspacePrompt
     suspend fun delete(original: WorkspacePrompt)

@@ -73,7 +73,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-03.04 | Reconnect incomplete reply | M | M | - | - | - | No native flow |
 | CHAT-03.05 | Deduplicate socket events | M | M | - | - | - | No native flow |
 | CHAT-03.06 | Handle socket completion | M | M | - | - | - | No native flow |
-| CHAT-04.01 | Cancel client stream | I | I | - | API | - | See family |
+| CHAT-04.01 | Cancel client stream | I | I | - | ChatBeta | - | Four v0.14 lab stop tests including real stream, chat-stop-tests.txt. UI and external providers remain open |
 | CHAT-04.02 | Cancel backend task | M | M | - | - | - | No native flow |
 | CHAT-04.03 | Cancel background run | M | M | - | - | - | No native flow |
 | CHAT-05.01 | List unfinished tasks | M | M | - | - | - | No native flow |
@@ -233,7 +233,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | WORK-04.08 | Share prompt | M | M | - | - | - | No native flow |
 | WORK-04.09 | Restore prompt version | M | M | - | - | - | No native flow |
 | WORK-04.10 | Import prompt | M | M | - | - | - | No native flow |
-| WORK-04.11 | Export prompt | M | M | - | - | - | No native flow |
+| WORK-04.11 | Export prompt | I | I | - | Prompts | - | Admin v0.14 device export, prompt-export-live.json and prompt-export-ui-tests.txt. Restricted accounts and motion remain open |
 | WORK-04.12 | Clone prompt | M | M | - | - | - | No native flow |
 | WORK-05.01 | List skills | M | M | - | - | - | No native flow |
 | WORK-05.02 | Create skill | M | M | - | - | - | No native flow |
@@ -332,7 +332,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | MEDIA-01.07 | Check effective upload permission | I | - | - | API | - | See family |
 | MEDIA-02.01 | Choose raster from documents | I | I | - | - | - | See family |
 | MEDIA-02.02 | Dedicated photo picker | M | M | - | - | - | No native flow |
-| MEDIA-02.03 | Camera capture | M | M | - | - | - | No native flow |
+| MEDIA-02.03 | Camera capture | P | P | - | Camera | - | Camera launch and upload on disposable API 37, camera-test.png. Process death and physical devices remain open |
 | MEDIA-02.04 | Submit vision input | P | P | - | API | - | See family |
 | MEDIA-02.05 | Audio understanding | M | M | - | - | - | No native flow |
 | MEDIA-03.01 | Poll processing | V | V | - | API | - | Ollama document marker, MEDIA-03 |

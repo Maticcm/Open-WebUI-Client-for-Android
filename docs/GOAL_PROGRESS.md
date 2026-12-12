@@ -7,14 +7,14 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 153/629 | 24.32% |
+| Functional implementation | 154/629 | 24.48% |
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 71/629 | 11.29% |
+| Automated test coverage | 73/629 | 11.61% |
 | Multiplatform portability | 28/629 | 4.45% |
 
-65 VERIFIED · 88 IMPLEMENTED · 13 PARTIAL · 461 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 89 IMPLEMENTED · 14 PARTIAL · 459 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
@@ -38,3 +38,7 @@ The v0.14 lab has realtime disabled. Interactive MCP apps need safe native alter
 ## Beta 1 checkpoint
 
 Android source 4f73837 passed the release build and the lost-acknowledgement regression. A signed V2 update retained the session and reopened the saved Qwen3 conversation. Next, reproduce community reports against native Android, expand device and accessibility coverage, and verify voice interruptions. Keep historical audit findings separate from current results.
+
+## Current development checkpoint
+
+After Beta 1, prompt export and photo capture are in development. Admin prompt export produced a one-element JSON file on the v0.14 lab, and PromptUiTest passed 2/2. Restricted-role verification remains open. The disposable API 37 emulator captured a photo and uploaded it to the v0.14 lab, leaving no camera cache file. CameraSourceTest covers bounded reads, empty files and cleanup. Process death during camera capture remains open. Stop-generation changes preserve the streamed prefix, with four stop tests passing on the v0.14 lab including actual HTTP streaming. Visual stop interaction and other providers remain pending. The initial user-message save can still duplicate a new chat after a lost acknowledgement, tracked as C2. Debug and release builds, JVM tests and lint passed in `combined-next-build.log`.

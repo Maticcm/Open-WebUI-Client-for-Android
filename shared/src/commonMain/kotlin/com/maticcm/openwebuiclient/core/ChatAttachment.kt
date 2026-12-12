@@ -8,6 +8,7 @@ class AttachmentInput(val name: String, val contentType: String, val bytes: Byte
 
 fun interface AttachmentSource {
     suspend fun read(): AttachmentInput
+    fun dispose() {}
 }
 
 enum class AttachmentStage { UPLOADING, PROCESSING }

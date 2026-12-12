@@ -65,6 +65,25 @@ class ServerPromptLibraryTest {
         assertEquals("2", url.queryParameter("page"))
     }
 
+    @Test fun exportPermissionRequiresAdminOrAnExplicitWorkspaceGrant() = runBlocking {
+        backend.enqueue(MockResponse().setBody("""{"role":"user","permissions":{"workspace":{"prompts":true}}}"""))
+        backend.enqueue(MockResponse().setBody("""{"role":"user","permissions":{"workspace":{"prompts_export":true}}}"""))
+        backend.enqueue(MockResponse().setBody("""{"role":"admin"}"""))
+        assertFalse(library.canExport())
+        assertTrue(library.canExport())
+        assertTrue(library.canExport())
+        repeat(3) { assertEquals("/prefix/api/v1/auths/", backend.takeRequest().path) }
+    }
+
+    @Test fun exportPreservesTheServerObjectInAnImportableArray() = runBlocking {
+        backend.enqueue(MockResponse().setBody(row))
+        val exported = Json.parseToJsonElement(library.export("one"))
+        assertEquals(Json.parseToJsonElement("[" + row + "]"), exported)
+        assertEquals("/prefix/api/v1/prompts/id/one", backend.takeRequest().path)
+        backend.enqueue(MockResponse().setBody(row))
+        assertTrue(runCatching { library.export("other") }.exceptionOrNull() is ApiException)
+    }
+
     @Test fun defaultsAndTagsMatchTheWorkspaceWithoutRequiringWriteAccess() = runBlocking {
         backend.enqueue(MockResponse().setBody("""{"items":[{"id":"a","name":"A","command":"/a",
             "content":"","tags":null,"user":null,"write_access":null,"is_active":null}],"total":1}"""))

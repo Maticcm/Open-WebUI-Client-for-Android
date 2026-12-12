@@ -5,14 +5,14 @@ Beta 1 focuses on connecting a server and completing a text conversation. The [t
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 153/629 | 24.32% |
+| Functional implementation | 154/629 | 24.48% |
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 71/629 | 11.29% |
+| Automated test coverage | 73/629 | 11.61% |
 | Multiplatform portability | 28/629 | 4.45% |
 
-65 VERIFIED · 88 IMPLEMENTED · 13 PARTIAL · 461 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 89 IMPLEMENTED · 14 PARTIAL · 459 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -267,7 +267,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Share prompt · WORK-04.08 · missing
 - [ ] Restore prompt version · WORK-04.09 · missing
 - [ ] Import prompt · WORK-04.10 · missing
-- [ ] Export prompt · WORK-04.11 · missing
+- [ ] Export prompt · WORK-04.11 · implemented
 - [ ] Clone prompt · WORK-04.12 · missing
 - [ ] List skills · WORK-05.01 · missing
 - [ ] Create skill · WORK-05.02 · missing
@@ -366,7 +366,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Check effective upload permission · MEDIA-01.07 · implemented
 - [ ] Choose raster from documents · MEDIA-02.01 · implemented
 - [ ] Dedicated photo picker · MEDIA-02.02 · missing
-- [ ] Camera capture · MEDIA-02.03 · missing
+- [ ] Camera capture · MEDIA-02.03 · partial
 - [ ] Submit vision input · MEDIA-02.04 · partial
 - [ ] Audio understanding · MEDIA-02.05 · missing
 - [x] Poll processing · MEDIA-03.01 · verified

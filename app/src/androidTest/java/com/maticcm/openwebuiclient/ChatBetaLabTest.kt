@@ -102,6 +102,101 @@ class ChatBetaLabTest {
         check(read.messages.last().modelId == fixtureId)
     }
 
+    @Test fun stoppedReplyKeepsPartialTextInServerHistory() = stoppedReply(false)
+
+    @Test fun stoppedReplyRetainsTextWhenSaveAcknowledgementIsLost() = stoppedReply(true)
+
+    @Test fun stoppedReasoningKeepsPartialThoughtInServerHistory() = stoppedReply(false, reasoningOnly = true)
+
+    private fun stoppedReply(loseAcknowledgement: Boolean, reasoningOnly: Boolean = false) {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        runBlocking(Dispatchers.Main) {
+            val profiles = store.load()
+            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(profile))
+            val api = OpenWebUiApi()
+            var chatId: String? = null
+            var writes = 0
+            val slow = object : OpenWebUiGateway by api {
+                override suspend fun saveConversation(server: ServerEndpoint, token: String, conversation: Conversation): Conversation {
+                    val saved = api.saveConversation(server, token, conversation).also { chatId = it.id }
+                    if (++writes == 2 && loseAcknowledgement) throw ApiException(null, "Acknowledgement lost", offline = true)
+                    return saved
+                }
+                override fun streamReply(server: ServerEndpoint, token: String, modelId: String, messages: List<ChatMessage>) = flow {
+                    if (reasoningOnly) emit(ReplyEvent.Reasoning("A partial thought"))
+                    else emit(ReplyEvent.Text("A partial answer"))
+                    awaitCancellation()
+                }
+            }
+            val model = ClientViewModel(slow, store)
+            try {
+                withTimeout(60_000) {
+                    model.state.first { !it.isBusy && it.models.isNotEmpty() }
+                    model.dispatch(ClientAction.SelectModel(fixtureId))
+                    model.dispatch(ClientAction.Draft(prompt))
+                    model.dispatch(ClientAction.Send)
+                    model.state.first {
+                        val reply = it.conversation?.messages?.lastOrNull()
+                        it.isStreaming && if (reasoningOnly) reply?.reasoning == "A partial thought" else reply?.text == "A partial answer"
+                    }
+                    model.dispatch(ClientAction.Stop)
+                    val stopped = model.state.first { !it.isBusy }
+                    val reply = stopped.conversation?.messages?.lastOrNull()
+                    if (reasoningOnly) check(reply?.reasoning == "A partial thought")
+                    else check(reply?.text == "A partial answer")
+                    check(stopped.staleConversation == loseAcknowledgement)
+                    check(stopped.conversation?.unconfirmedReply == loseAcknowledgement)
+                    check(writes == 2)
+                    val reloaded = api.loadConversation(profile.endpoint, session.token, checkNotNull(chatId))
+                    if (reasoningOnly) check(reloaded.messages.last().reasoning == "A partial thought")
+                    else check(reloaded.messages.last().text == "A partial answer")
+                }
+            } finally {
+                chatId?.let { api.deleteConversation(profile.endpoint, session.token, it) }
+            }
+        }
+    }
+
+    @Test fun stopActualStreamingResponseAndReloadPartial() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        runBlocking(Dispatchers.Main) {
+            val profiles = store.load()
+            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(profile))
+            val api = OpenWebUiApi()
+            var chatId: String? = null
+            val tracking = object : OpenWebUiGateway by api {
+                override suspend fun saveConversation(server: ServerEndpoint, token: String, conversation: Conversation): Conversation =
+                    api.saveConversation(server, token, conversation).also { chatId = it.id }
+            }
+            val model = ClientViewModel(tracking, store)
+            try {
+                withTimeout(60_000) {
+                    model.state.first { !it.isBusy && it.models.isNotEmpty() }
+                    model.dispatch(ClientAction.SelectModel(fixtureId))
+                    model.dispatch(ClientAction.Draft(prompt))
+                    model.dispatch(ClientAction.Send)
+                    model.state.first { it.isStreaming && it.conversation?.messages?.lastOrNull()?.text?.isNotEmpty() == true }
+                    model.dispatch(ClientAction.Stop)
+                    val stopped = model.state.first { !it.isBusy }
+                    val partial = checkNotNull(stopped.conversation?.messages?.lastOrNull()?.text)
+                    check(partial.isNotBlank() && partial.length < 200)
+                    check(!stopped.staleConversation)
+                    check(api.loadConversation(profile.endpoint, session.token, checkNotNull(chatId)).messages.last().text == partial)
+                }
+            } finally {
+                chatId?.let { api.deleteConversation(profile.endpoint, session.token, it) }
+            }
+        }
+    }
+
     @Test fun lostReplyAcknowledgementKeepsTextAndReloadsWithoutResending() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))

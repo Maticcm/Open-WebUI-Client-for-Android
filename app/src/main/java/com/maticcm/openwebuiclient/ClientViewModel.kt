@@ -42,6 +42,9 @@ import java.util.UUID
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -57,6 +60,7 @@ internal class ClientViewModel(
     private var account: Account? = null
     private var generation = UUID.randomUUID().mostSignificantBits
     private var work: Job? = null
+    private var stopRequested = false
     val promptEditor = MutableStateFlow<PromptEditing?>(null)
     private val pendingReads = mutableMapOf<String, Job>()
     private val cache = com.maticcm.openwebuiclient.core.ConversationCache()
@@ -102,6 +106,14 @@ internal class ClientViewModel(
                 sessionRequest(owner) { service.page(filter, number) }
             override suspend fun detail(id: String) = sessionRequest(owner) { service.detail(id) }
             override suspend fun tags() = sessionRequest(owner) { service.tags() }
+            override suspend fun canExport() = sessionRequest(owner) {
+                gateway.getChatPermissions(current.activeProfile?.endpoint ?: throw CancellationException(), owner.token).exportPrompts
+            }
+            override suspend fun export(id: String) = sessionRequest(owner) {
+                if (!gateway.getChatPermissions(current.activeProfile?.endpoint ?: throw CancellationException(), owner.token).exportPrompts)
+                    throw ApiException(403, "Prompt export is unavailable.")
+                service.export(id)
+            }
 
             // Workspace writes may return 401 for a revoked grant on a still-valid session.
             private suspend fun <T> write(block: suspend () -> T) = sessionRequest(owner) {
@@ -211,7 +223,7 @@ internal class ClientViewModel(
                 publishUnsentVoice()
             }
             ClientAction.Send -> send()
-            ClientAction.Stop -> if (current.isStreaming) work?.cancel()
+            ClientAction.Stop -> if (current.isStreaming) { stopRequested = true; work?.cancel() }
             ClientAction.Regenerate -> regenerate()
             ClientAction.OpenPrompts -> if (current.workspacePrompts) show(Destination.PROMPTS)
             ClientAction.OpenServers -> show(Destination.SERVERS)
@@ -644,40 +656,49 @@ internal class ClientViewModel(
     }
 
     private fun attachFiles(action: ClientAction.AttachFiles) {
-        if (action.profileId != current.activeProfile?.id || !current.canAttachFiles || action.sources.isEmpty()) return
+        if (action.profileId != current.activeProfile?.id || account == null || !current.canAttachFiles ||
+            action.sources.isEmpty() || work?.isCompleted == false) {
+            action.sources.forEach { it.dispose() }
+            return
+        }
         val space = MaxDraftAttachments - current.draftAttachments.size
         if (space <= 0) {
             update { it.copy(attachmentError = "You can attach up to $MaxDraftAttachments files per message.") }
+            action.sources.forEach { it.dispose() }
             return
         }
         authenticated { profile, session ->
-            update { it.copy(attachmentError = null) }
-            var failure: String? = null
-            for (source in action.sources.take(space)) {
-                var name: String? = null
-                try {
-                    val file = source.read()
-                    name = file.name
-                    if (file.contentType.startsWith("image/") &&
-                        (!current.canAttachImages || !isRasterAttachmentType(file.contentType))
-                    ) throw ApiException(null, "This model or server does not support the selected image.")
-                    update { it.copy(attachmentProgress = AttachmentProgress(file.name, AttachmentStage.UPLOADING)) }
-                    val saved = gateway.uploadAttachment(profile.endpoint, session.token, file) {
-                        update { it.copy(attachmentProgress = AttachmentProgress(file.name, AttachmentStage.PROCESSING)) }
+            try {
+                update { it.copy(attachmentError = null) }
+                var failure: String? = null
+                for (source in action.sources.take(space)) {
+                    var name: String? = null
+                    try {
+                        val file = source.read()
+                        name = file.name
+                        if (file.contentType.startsWith("image/") &&
+                            (!current.canAttachImages || !isRasterAttachmentType(file.contentType))
+                        ) throw ApiException(null, "This model or server does not support the selected image.")
+                        update { it.copy(attachmentProgress = AttachmentProgress(file.name, AttachmentStage.UPLOADING)) }
+                        val saved = gateway.uploadAttachment(profile.endpoint, session.token, file) {
+                            update { it.copy(attachmentProgress = AttachmentProgress(file.name, AttachmentStage.PROCESSING)) }
+                        }
+                        update { it.copy(draftAttachments = it.draftAttachments + saved) }
+                    } catch (error: ApiException) {
+                        if (error.status == 401) throw error
+                        if (failure == null) {
+                            failure = listOfNotNull(name, error.message, "Choose the file again to retry.").joinToString(" ")
+                        }
+                    } finally {
+                        update { it.copy(attachmentProgress = null) }
                     }
-                    update { it.copy(draftAttachments = it.draftAttachments + saved) }
-                } catch (error: ApiException) {
-                    if (error.status == 401) throw error
-                    if (failure == null) {
-                        failure = listOfNotNull(name, error.message, "Choose the file again to retry.").joinToString(" ")
-                    }
-                } finally {
-                    update { it.copy(attachmentProgress = null) }
                 }
+                val limit = "You can attach up to $MaxDraftAttachments files per message."
+                    .takeIf { action.sources.size > space }
+                update { it.copy(attachmentError = failure ?: limit) }
+            } finally {
+                action.sources.forEach { it.dispose() }
             }
-            val limit = "You can attach up to $MaxDraftAttachments files per message."
-                .takeIf { action.sources.size > space }
-            update { it.copy(attachmentError = failure ?: limit) }
         }
     }
 
@@ -764,7 +785,29 @@ internal class ClientViewModel(
             )
             remember(final)
         } catch (cancelled: CancellationException) {
-            update { it.copy(conversation = previous, notice = "Generation stopped. The prompt is saved in history.") }
+            update { it.copy(isStreaming = false) }
+            if (stopRequested && (response.isNotEmpty() || reasoning.isNotEmpty() || citations.isNotEmpty())) {
+                // The direct streaming API has no server-side message to restore. Persist the
+                // displayed prefix once, after cancelling the response body. Never retry a
+                // failed write because the server may have committed it already.
+                withContext(NonCancellable) {
+                    try {
+                        val stopped = withTimeout(15_000) {
+                            gateway.saveConversation(profile.endpoint, session.token, branch.withReply(message()))
+                        }
+                        remember(stopped)
+                        update { it.copy(notice = "Generation stopped. The partial response was saved.") }
+                    } catch (failure: Exception) {
+                        cache.remove(branch.id)
+                        reloadChatId = branch.id
+                        update { it.copy(conversation = branch.withReply(message()).copy(unconfirmedReply = true),
+                            staleConversation = true, notice = "Could not confirm the partial response was saved. Copy it or reload this chat.") }
+                    }
+                }
+            } else {
+                update { it.copy(conversation = previous, notice = "Generation stopped. The prompt is saved in history.") }
+            }
+            stopRequested = false
             throw cancelled
         } catch (error: Exception) {
             if (awaitingSave && error is ApiException && error.status !in listOf(401, 403, 404)) {

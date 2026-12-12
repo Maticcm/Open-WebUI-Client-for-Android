@@ -218,3 +218,9 @@ The v0.14 owner created Morning notes with Writing and changed its content. A se
 ## Beta 1 release checks
 
 The recorded onboarding run against Open WebUI 0.14.0 covered address validation, HTTP consent, password errors, appearance, session restoration and recovery from revocation. Landscape, 200% font scale and disabled animation checks supplemented the normal portrait flow. ChatBetaLabTest covered streaming and recovery without replay. On the disposable API 37 emulator the final signed APK cold-started in 617 ms and reopened a saved conversation. This single launch is not a frame pacing benchmark. V1.2 rejected the update because its signer differs.
+
+## Post-beta camera and streaming checks
+
+On the disposable API 37 emulator, the system camera returned a photo that uploaded to the v0.14 lab and appeared in the composer. `D:/Tools/Android-Codex/evidence/camera-test.png` records the resulting state. The cache file was removed after upload. The light composer is readable, but the camera action still needs dark mode, cancellation and process-death review. Four `ChatBetaLabTest` stop tests passed on the same lab, including an actual streamed reply and partial-response reload. See `chat-stop-tests.txt` in the upstream-reference evidence directory. These tests do not establish provider-side cancellation or visual interaction quality.
+
+Prompt export was exercised from the admin detail sheet on the disposable emulator. The Android document picker saved a one-element JSON array with the expected content, recorded as `prompt-export-live.json`. The reviewed light-mode sheet aligns icons and labels on a common baseline (`prompt-export-review.png`). Dark mode, motion and a real restricted account still require verification.

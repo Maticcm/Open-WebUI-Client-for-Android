@@ -65,6 +65,15 @@ internal class ServerPromptLibrary(
         return tags.tagNames()
     }
 
+    override suspend fun canExport(): Boolean = api.getChatPermissions(server, token).exportPrompts
+
+    override suspend fun export(id: String): String {
+        require(id.isNotBlank())
+        val raw = api.request(server, path + listOf("id", id), token).objectValue()
+        if (raw.prompt().summary.id != id) throw invalidResponse()
+        return JsonArray(listOf(raw)).toString()
+    }
+
     private suspend fun checkCurrent(original: WorkspacePrompt): JsonObject {
         if (!original.summary.writable) throw ApiException(403, "Read-only prompt.")
         val raw = api.request(server, path + listOf("id", original.summary.id), token).objectValue()
