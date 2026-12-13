@@ -5,6 +5,9 @@ import com.maticcm.openwebuiclient.ClientViewModel
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.Destination
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import com.maticcm.openwebuiclient.data.local.PendingUserSaveRecord
@@ -133,20 +136,42 @@ class BrowserSessionLiveLabTest {
                         .exceptionOrNull() is ApiException)
                     store.saveUnsent(profile, renewed, drafts + UnsentText(null, "welcome after refresh"))
                     store.saveProfiles(original.profiles + profile, profile.id)
+                    var finalRecord = latest.record
                     withContext(Dispatchers.Main) {
-                        val model = ClientViewModel(api, reopened)
+                        var now = System.currentTimeMillis() / 1000
+                        val sessions = BrowserSessionRepository(reopened, api) { now }
+                        val model = ClientViewModel(api, reopened, sessions)
                         val ready = withTimeout(20_000) {
                             model.state.first { !it.isBusy && it.activeProfile == profile }
                         }
                         check(ready.destination == Destination.CHAT && ready.captureSessionId == record.ownerId)
                         check(ready.draft == "welcome after refresh" && !ready.pendingUserSave)
+                        now = latest.record.accessExpiresAt - 30
+                        val renewal = launch { model.maintainBrowserSession() }
+                        try {
+                            withTimeout(10_000) {
+                                while (true) {
+                                    val snapshot = checkNotNull(store.browserSession(profile))
+                                    if (snapshot.revision == 6L) {
+                                        finalRecord = snapshot.record
+                                        break
+                                    }
+                                    delay(25)
+                                }
+                            }
+                            check(finalRecord.refreshToken != latest.record.refreshToken)
+                            check(model.state.value.sessionGeneration == ready.sessionGeneration)
+                            check(model.state.value.draft == ready.draft && model.state.value.history == ready.history)
+                        } finally {
+                            renewal.cancelAndJoin()
+                        }
                         model.dispatch(ClientAction.SignOut)
                         withTimeout(15_000) {
                             model.state.first { !it.isBusy && it.destination == Destination.SIGN_IN && it.draft.isEmpty() }
                         }
                     }
                     val denied = runCatching {
-                        api.refreshBrowserSession(server, sessionId, latest.record.refreshToken, UUID.randomUUID().toString())
+                        api.refreshBrowserSession(server, sessionId, finalRecord.refreshToken, UUID.randomUUID().toString())
                     }.exceptionOrNull()
                     check(denied is ApiException && denied.status == 401)
                     revoked = true

@@ -31,8 +31,11 @@ internal fun JsonObject.canViewWorkspacePrompts(): Boolean = when (string("role"
 internal class ServerPromptLibrary(
     private val api: OpenWebUiApi,
     private val server: ServerEndpoint,
-    private val token: String,
+    private val currentToken: () -> String,
 ) : PromptLibrary {
+    constructor(api: OpenWebUiApi, server: ServerEndpoint, token: String) : this(api, server, { token })
+    private val token get() = currentToken()
+
     private val path = listOf("api", "v1", "prompts")
 
     override suspend fun page(filter: PromptFilter, number: Int): PromptPage {

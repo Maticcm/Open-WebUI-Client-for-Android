@@ -129,7 +129,7 @@ internal class ClientViewModel(
         if (!current.workspacePrompts) return null
         val api = gateway as? com.maticcm.openwebuiclient.data.network.OpenWebUiApi ?: return null
         val service = com.maticcm.openwebuiclient.data.network.ServerPromptLibrary(
-            api, current.activeProfile?.endpoint ?: return null, owner.token,
+            api, current.activeProfile?.endpoint ?: return null, { owner.token },
         )
         return object : PromptLibrary {
             override val importRecoveryOwner: String? = owner.captureSessionId
@@ -188,8 +188,10 @@ internal class ClientViewModel(
 
     fun voiceService(): com.maticcm.openwebuiclient.core.VoiceService? {
         val api = gateway as? com.maticcm.openwebuiclient.data.network.OpenWebUiApi ?: return null
-        return com.maticcm.openwebuiclient.data.network.ServerVoice(api, current.activeProfile?.endpoint ?: return null,
-            account?.token ?: return null)
+        val owner = account ?: return null
+        return com.maticcm.openwebuiclient.data.network.ServerVoice(api, current.activeProfile?.endpoint ?: return null) {
+            owner.token
+        }
     }
 
     fun saveVoiceTurn(prompt: String, response: String, model: String) {
@@ -424,6 +426,7 @@ internal class ClientViewModel(
         reloadChatId = null
         draftsReady = false
         drafts.clear()
+        browserSessions?.release(account)
         account = null
         pendingUserSave = null
         pendingUserSaveEnvelope = null
@@ -646,6 +649,34 @@ internal class ClientViewModel(
 
     /** One account socket while resumed, including the welcome screen. Split signals before
      * conflating so a burst of sidebar events cannot displace an open-chat invalidation. */
+    internal suspend fun maintainBrowserSession() {
+        val sessions = browserSessions ?: return
+        state.map { it.sessionGeneration.takeIf { _ -> it.accountName != null } }
+            .distinctUntilChanged().collectLatest { generationId ->
+                if (generationId == null) return@collectLatest
+                val profile = current.activeProfile ?: return@collectLatest
+                val owner = account ?: return@collectLatest
+                var backoff = 1_000L
+                while (owner === account) {
+                    val wait = try {
+                        val next = sessions.renew(profile, owner) ?: return@collectLatest
+                        backoff = 1_000L
+                        next
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        if (error is ApiException && error.status == 401) {
+                            while (owner === account && work?.isCompleted == false) work?.join()
+                            if (owner === account) authenticated { _, _ -> throw error }
+                            return@collectLatest
+                        }
+                        backoff.also { backoff = (backoff * 2).coerceAtMost(30_000L) }
+                    }
+                    kotlinx.coroutines.delay(wait)
+                }
+            }
+    }
+
     internal suspend fun watchVisibleConversation() {
         state.map { snapshot ->
             snapshot.sessionGeneration.takeIf { snapshot.destination == Destination.CHAT && snapshot.accountName != null }
@@ -663,9 +694,11 @@ internal class ClientViewModel(
                             if (it.destination == Destination.CHAT && it.sessionGeneration == generationId)
                                 it.conversation?.id?.takeIf(String::isNotBlank) else null
                         }.distinctUntilChanged()
-                        source.changes(profile.endpoint, session.token, room).collect { change ->
-                            if (change.history) sidebar.trySend(Unit)
-                            current.visibleChat()?.id?.takeIf(change::affects)?.let { transcript.trySend(it) }
+                        session.access.collectLatest { token ->
+                            source.changes(profile.endpoint, token, room).collect { change ->
+                                if (change.history) sidebar.trySend(Unit)
+                                current.visibleChat()?.id?.takeIf(change::affects)?.let { transcript.trySend(it) }
+                            }
                         }
                     }
                     launch { refreshSidebarOnChange(profile, session, sidebar) }
@@ -1434,6 +1467,7 @@ internal class ClientViewModel(
     }
 
     private fun clearAccount(destination: Destination) {
+        browserSessions?.release(account)
         account = null
         pendingUserSave = null
         pendingUserSaveEnvelope = null

@@ -14,8 +14,11 @@ import okhttp3.RequestBody.Companion.toRequestBody
 internal class ServerVoice(
     private val api: OpenWebUiApi,
     private val server: ServerEndpoint,
-    private val token: String,
+    private val currentToken: () -> String,
 ) : VoiceService {
+    constructor(api: OpenWebUiApi, server: ServerEndpoint, token: String) : this(api, server, { token })
+    private val token get() = currentToken()
+
     private val audio = listOf("api", "v1", "audio")
     private suspend fun get(vararg path: String) = api.request(server, path.toList(), token).objectValue()
     private suspend fun optional(vararg path: String) = try {

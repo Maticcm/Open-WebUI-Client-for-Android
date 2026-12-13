@@ -41,7 +41,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) receiveSharedText(intent)
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) { model.watchVisibleConversation() }
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                launch { model.maintainBrowserSession() }
+                model.watchVisibleConversation()
+            }
         }
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
