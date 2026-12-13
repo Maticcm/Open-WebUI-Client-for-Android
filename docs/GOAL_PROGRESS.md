@@ -12,16 +12,16 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | UI completion | 65/632 | 10.28% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 86/632 | 13.61% |
-| Multiplatform portability | 36/632 | 5.70% |
+| Multiplatform portability | 38/632 | 6.01% |
 
-65 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 449 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 94 IMPLEMENTED · 24 PARTIAL · 447 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
 
-- Android foreground synchronization passed ten checks on the Pixel 10 API 37 lab. ChatBetaLabTest.followsRealBackgroundRunToCompletion started a real Open WebUI 0.14.0 run from a separate Socket.IO connection using the slow fixture. The app observed one active run, then zero, and matched section 20 and the full answer to server history with the draft intact. foregroundPicksUpRemoteReplyWithoutLosingDraft verified a second client write during ActivityScenario backgrounding. A controlled status failure and a suspended request tested backoff and navigation cancellation. These reads do not subscribe idle chats to socket updates.
+- Android foreground synchronization passed ten checks on the Pixel 10 API 37 lab. ChatBetaLabTest.followsRealBackgroundRunToCompletion started a real Open WebUI 0.14.0 run from a separate Socket.IO connection using the slow fixture. The app observed one active run, then zero, and matched section 20 and the full answer to server history with the draft intact. foregroundPicksUpRemoteReplyWithoutLosingDraft verified a second client write during ActivityScenario backgrounding. A controlled status failure and a suspended request tested backoff and navigation cancellation. The subsequent ten-test run also verified a delayed message edit on the idle foreground chat with no navigation. ChatChangesTest checks terminal event filtering and mismatched chat IDs. ChatReadSocketTest covers reconnect and cancellation. The app reloads server history instead of appending socket deltas. Sidebar and shared-room invalidation remain open.
 
 - Shared streaming decoder (150028a) now handles text, reasoning, source metadata, JSON fallback and interrupted event streams. Android debug and test packages built. JVM and Android unit tests passed. On the disposable Pixel 10 with Open WebUI 0.14.0, ChatBetaLabTest.stopActualStreamingResponseAndReloadPartial stopped a live fixture stream and reloaded the partial text. Keep CHAT-04.02 open. The ordinary client stream has no server run ID and a chat-wide stop can affect other devices. The [iPhone lab](PLATFORMS.md) also passed streaming, Stop, draft recovery and retry. On Android the interrupted demo now ends after one text delta without a finish marker. Five Pixel 10 API 37 checks passed against the local lab and Compose, including recovery without duplicate writes or generation. A separate force-stop and new PID verified encrypted recovery in the same saved session. See [reproduction steps](INTERRUPTED_REPLY.md). A deliberate kill during a live stream also recovered a matching prefix in a new PID. Live-run resumption and the time before the first checkpoint remain open.
 

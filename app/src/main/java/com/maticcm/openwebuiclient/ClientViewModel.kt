@@ -55,6 +55,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.produceIn
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.channels.Channel
+import com.maticcm.openwebuiclient.core.ChatChanges
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -591,53 +595,76 @@ internal class ClientViewModel(
     internal suspend fun watchVisibleConversation() {
         var resumedId = current.visibleChat()?.id
         state.map { snapshot ->
-            snapshot.visibleChat()?.let { Triple(snapshot.sessionGeneration, it.id, (snapshot.activeServerRuns ?: 0) > 0) }
+            snapshot.visibleChat()?.let { snapshot.sessionGeneration to it.id }
         }.distinctUntilChanged().collectLatest { key ->
             val refresh = resumedId != null && resumedId == key?.second
             resumedId = null
             if (key == null) return@collectLatest
             val profile = current.activeProfile ?: return@collectLatest
             val session = account ?: return@collectLatest
-            var wait = if (refresh) 0L else 2_500L
-            if (!key.third && !refresh) return@collectLatest
-            do {
-                kotlinx.coroutines.delay(wait)
-                val before = current.visibleChat() ?: return@collectLatest
-                if (before.id != key.second || current.sessionGeneration != key.first || session !== account) return@collectLatest
-                fun stillVisible() = current.visibleChat() === before && session === account &&
-                    current.sessionGeneration == key.first
+            kotlinx.coroutines.coroutineScope {
+                val changes = (gateway as? ChatChanges)?.changes(profile.endpoint, session.token, key.second)
+                    ?.buffer(Channel.CONFLATED)?.produceIn(this)
+                var wait = if (refresh) 0L else 2_500L
                 try {
-                    val result = kotlinx.coroutines.withTimeoutOrNull(12_000) {
-                        val runs = try {
-                            gateway.activeRuns(profile.endpoint, session.token, before.id)
-                        } catch (failure: ApiException) {
-                            if (failure.status == 401) throw failure
-                            null
+                    while (true) {
+                        if (wait > 0) {
+                            if ((current.activeServerRuns ?: 0) > 0) {
+                                kotlinx.coroutines.delay(wait)
+                            } else {
+                                if (changes?.receiveCatching()?.getOrNull() == null) break
+                                // Fold adjacent completion and active-state events into a single read.
+                                kotlinx.coroutines.delay(250)
+                                changes.tryReceive()
+                            }
                         }
-                        val remote = gateway.loadConversation(profile.endpoint, session.token, before.id)
-                        check(remote.id == before.id)
-                        remote to runs
+                        wait = reconcileVisibleChat(profile, session, key.first, key.second, wait) ?: break
                     }
-                    if (!stillVisible()) return@collectLatest
-                    if (result != null) {
-                        val (remote, runs) = result
-                        if (before != remote) remember(remote)
-                        // Never unlock a known active run when the status request failed.
-                        if (runs != null) update { it.copy(activeServerRuns = runs) }
-                    }
-                    wait = if (result?.second == null) (wait * 2).coerceIn(5_000L, 30_000L) else 2_500L
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    if (!stillVisible()) return@collectLatest
-                    if (failure is ApiException && failure.status in listOf(401, 403, 404)) {
-                        // Reuse the normal access-loss path, including session expiry handling.
-                        open(before.id, force = true)
-                        return@collectLatest
-                    }
-                    wait = (wait * 2).coerceIn(5_000L, 30_000L)
+                } finally {
+                    changes?.cancel()
                 }
-            } while (key.third && (current.activeServerRuns ?: 0) > 0)
+            }
+        }
+    }
+
+    /** Returns the next active-run polling interval, or null if this observer is obsolete. */
+    private suspend fun reconcileVisibleChat(
+        profile: ServerProfile, session: Account, generationId: Long, chatId: String, wait: Long,
+    ): Long? {
+        val before = current.visibleChat() ?: return null
+        if (before.id != chatId || current.sessionGeneration != generationId || session !== account) return null
+        fun stillVisible() = current.visibleChat() === before && session === account &&
+            current.sessionGeneration == generationId
+        try {
+            val result = kotlinx.coroutines.withTimeoutOrNull(12_000) {
+                val runs = try {
+                    gateway.activeRuns(profile.endpoint, session.token, before.id)
+                } catch (failure: ApiException) {
+                    if (failure.status == 401) throw failure
+                    null
+                }
+                val remote = gateway.loadConversation(profile.endpoint, session.token, before.id)
+                check(remote.id == before.id)
+                remote to runs
+            }
+            if (!stillVisible()) return null
+            if (result != null) {
+                val (remote, runs) = result
+                if (before != remote) remember(remote)
+                // Never unlock a known active run when the status request failed.
+                if (runs != null) update { it.copy(activeServerRuns = runs) }
+            }
+            return if (result?.second == null) (wait * 2).coerceIn(5_000L, 30_000L) else 2_500L
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (!stillVisible()) return null
+            if (failure is ApiException && failure.status in listOf(401, 403, 404)) {
+                // Reuse the normal access-loss path, including session expiry handling.
+                open(before.id, force = true)
+                return null
+            }
+            return (wait * 2).coerceIn(5_000L, 30_000L)
         }
     }
 

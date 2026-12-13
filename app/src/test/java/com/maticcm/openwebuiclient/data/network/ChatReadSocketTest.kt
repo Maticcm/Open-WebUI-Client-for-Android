@@ -6,6 +6,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.Response
@@ -25,6 +26,41 @@ class ChatReadSocketTest {
 
     @Before fun start() = backend.start()
     @After fun stop() = backend.shutdown()
+
+    @Test fun changeFeedReconcilesOnReconnectAndStopsOnCancellation() = runBlocking {
+        val sockets = CopyOnWriteArrayList<WebSocket>()
+        val disconnected = CompletableDeferred<Unit>()
+        repeat(2) {
+            backend.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    sockets.add(webSocket)
+                    webSocket.send("""0{"sid":"engine"}""")
+                }
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    if (text.startsWith("40")) webSocket.send("""40{"sid":"namespace"}""")
+                }
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (sockets.size == 2 && sockets.last() === webSocket) disconnected.complete(Unit)
+                }
+            }))
+        }
+        val events = api.changes(endpoint(), "session", "a").produceIn(this)
+        try {
+            withTimeout(8_000) {
+                events.receive()
+                sockets.first().close(1001, "Restart")
+                events.receive()
+                assertEquals(2, sockets.size)
+                sockets.last().send("""42["events",{"chat_id":"a","data":{"type":"chat:reload"}}]""")
+                events.receive()
+                events.cancel()
+                disconnected.await()
+            }
+            assertEquals(2, backend.requestCount)
+        } finally {
+            events.cancel()
+        }
+    }
 
     @Test fun onlyMatchingServerConfirmationCompletesRead() = runBlocking {
         val received = CopyOnWriteArrayList<String>()

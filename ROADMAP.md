@@ -75,9 +75,9 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | UI completion | 65/632 | 10.28% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 86/632 | 13.61% |
-| Multiplatform portability | 36/632 | 5.70% |
+| Multiplatform portability | 38/632 | 6.01% |
 
-65 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 449 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 94 IMPLEMENTED · 24 PARTIAL · 447 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -170,8 +170,8 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Handle nonstreamed reply · CHAT-03.02 · implemented
 - [ ] Detect truncated stream · CHAT-03.03 · implemented
 - [ ] Reconnect incomplete reply · CHAT-03.04 · partial
-- [ ] Deduplicate socket events · CHAT-03.05 · missing
-- [ ] Handle socket completion · CHAT-03.06 · missing
+- [ ] Deduplicate socket events · CHAT-03.05 · partial
+- [ ] Handle socket completion · CHAT-03.06 · partial
 - [ ] Cancel client stream · CHAT-04.01 · implemented
 - [ ] Cancel backend task · CHAT-04.02 · missing
 - [ ] Cancel background run · CHAT-04.03 · missing

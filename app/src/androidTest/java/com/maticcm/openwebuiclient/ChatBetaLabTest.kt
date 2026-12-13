@@ -167,6 +167,16 @@ class ChatBetaLabTest {
                 scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
                 compose.waitUntil(10_000) { model.state.value.conversation?.messages?.lastOrNull()?.id == response.id }
                 await(hasText(response.text)).assertIsDisplayed()
+                // Let the resume and initial subscription reads settle before editing.
+                runBlocking { delay(1_500) }
+                val edited = "Edited while the chat stayed open"
+                runBlocking {
+                    OpenWebUiApi().request(server, listOf("api", "v1", "chats", chat.id, "messages", response.id),
+                        session.token, body = buildJsonObject { put("content", edited) })
+                }
+                compose.waitUntil(8_000) { model.state.value.conversation?.messages?.lastOrNull()?.text == edited }
+                await(hasText(edited)).assertIsDisplayed()
+                check(model.state.value.conversation?.messages?.size == 2)
                 check(model.state.value.draft == "Keep this draft")
                 check(runBlocking { api.loadConversation(server, session.token, chat.id) }.messages.size == 2)
             }

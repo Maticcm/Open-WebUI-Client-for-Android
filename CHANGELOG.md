@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Android refreshes the open chat when you return and follows replies running on another device without replacing your draft.
+- Android updates the open chat when another client edits a message, refreshes when you return and follows replies running on another device without replacing your draft.
 
 - Reopen a chat after a connection loss or Android process termination to copy the last saved portion of the reply. Reload discards the local copy.
 
