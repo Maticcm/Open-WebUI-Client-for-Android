@@ -79,3 +79,9 @@ Change one client behavior at a time and repeat on the same AVD. Keep the contro
 ### Pixel 10 paired search build
 
 The d6c5c23 release with remote search installed over the earlier build reported a cold launch of 409 ms. The same runner on the same AVD with recording off produced 7/243 janky frames (2.88%), p50 10 ms, p90 25 ms, p95 26 ms and p99 48 ms. See perf-20261212/primary-search/journey.pftrace. The prior release measured 9/204, p95 29 ms and p99 40 ms. Both passed this run. The higher tail and the different frame counts warrant repeats. No causal speedup is established. This capture preceded the 9ec09d6 dismissal change. I5 remains open.
+
+### Pixel 10 current repeat
+
+Five untraced runs of the current release build on the disposable API 37 Pixel 10 missed the proposed 5% jank budget: 21/243 (8.64%), 22/246 (8.94%), 20/268 (7.46%), 20/242 (8.26%) and 21/265 (7.92%). Their p95 values were 25, 28, 28, 19 and 22 ms, respectively. Evidence is under `D:/Tools/Android-Codex/evidence/perf-20261213/resume-sample-*`. These are not paired with the older baseline and do not establish which change caused the difference.
+
+A separate traced run reported 7/244 gfxinfo janky frames (2.87%), so the traced and untraced results differ materially. Perfetto reported one app-deadline miss among 325 client surface frames, and 143 UI frames labeled buffer stuffing; these populations are different from gfxinfo. Three main-thread `doFrame` slices of 21.23, 36.66 and 42.55 ms occurred around opening the drawer and focusing search. RenderThread buffer swap and dequeue waits also appeared. See `resume-trace/analysis.txt` and `steps.tsv` in the same evidence directory. The trace does not identify a specific Compose call as the cause. Repeat paired samples under controlled host load and inspect the search/IME transition before changing animation or layout behavior. I5 remains open.
