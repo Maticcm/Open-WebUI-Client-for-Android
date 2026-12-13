@@ -1,5 +1,15 @@
 # Apple targets and remaining iOS work
 
+## Ownership and synchronization
+
+Make shared changes on main, including tests. Keep iOS-specific configuration, Swift, Darwin and Compose host code inside iosApp on ios. Never edit synchronized files there. The Gradle catalog, wrapper, root build configuration, shared build script and common source sets (including resources and tests) are owned by main. See the [exact allowlist](../../tools/sync_core.py). Update the workflow triggers when extending it.
+
+The [sync workflow](../../.github/workflows/sync-core.yml) starts from the ios tip. It checks the previous .core-revision (initially the branch point 421b30d), rejects divergent edits and stale source revisions, then restores only tracked paths from the triggering main commit. The staged diff against main must be empty for these paths. Android runs JVM tests, unit tests and debug assembly. Apple runners build the device framework and run simulator tests against the candidate, including the iPhone module once present.
+
+An isolated write job reproduces the tested Git tree, checks the original ios tip, and pushes a fast-forward commit recording the source and run URL. No builds run with write permissions. A moving target, failed check or divergent path stops integration. Inspect the failed job, preserve conflicting work on a separate branch, submit common edits through main and rerun **Sync shared core** from main after resolving the difference. Never force-push. Check .core-revision and the job summary for the last integrated source. Legacy is excluded.
+
+The experiment below predates the dedicated iPhone host. See [platform evidence](../PLATFORMS.md) for current status.
+
 ## What is shared
 
 The Android conversation screen uses `BranchSelector` from the shared Compose source set. It draws its arrows using the layout direction, announces the current branch and exposes previous and next actions. Its caller supplies the text style, color and persistence callback. An unavailable callback disables both actions while keeping the selection visible.

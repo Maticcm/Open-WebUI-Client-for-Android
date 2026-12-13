@@ -46,6 +46,8 @@ You need Android 7.0 or later and a reachable Open WebUI server with password lo
 
 ## Development status
 
+The counts below cover Android. Track [iPhone progress](docs/PLATFORMS.md) separately or check the [latest core sync](https://github.com/Maticcm/OpenWebUI-Mobile/actions/workflows/sync-core.yml).
+
 <!-- core-metrics:start -->
 **Core beta: 33/37 implemented; 21/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
@@ -86,7 +88,7 @@ Open pull requests against `main`. Include tests and screenshots when relevant. 
 
 ## Known limitations
 
-OIDC-only login, realtime voice, advanced collaboration and full administration are outside the verified beta scope. iOS is planned, but no iOS app has been verified. See the [roadmap](ROADMAP.md) for current gaps.
+OIDC-only login, realtime voice, advanced collaboration and full administration are outside the verified beta scope. The [experimental iPhone client](https://github.com/Maticcm/OpenWebUI-Mobile/tree/ios/iosApp) is in development. No physical iPhone test has passed yet. See the [roadmap](ROADMAP.md) for current gaps.
 
 ## License and attribution
 

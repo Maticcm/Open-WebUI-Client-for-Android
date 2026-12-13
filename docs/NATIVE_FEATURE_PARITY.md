@@ -1,5 +1,7 @@
 # Native feature parity
 
+These counts cover Android. The [iOS checklist](PLATFORMS.md) requires independent runtime evidence.
+
 This inventory maps the Open WebUI website's user and administrator workflows to the Android client. The initial inventory used Android commit `261daa0` on local `v2.0`. The separate acceptance ledger includes the later sidebar and voice audit, Markdown changes and native copy contracts. Entries distinguish an upstream route's source presence, Android integration, and tests. The release tag and source pin are the API authority for version-specific contracts. [Official features index](https://docs.openwebui.com/features/) · [Official API reference](https://docs.openwebui.com/reference/api/)
 
 ## Acceptance ledger · 12 December 2026

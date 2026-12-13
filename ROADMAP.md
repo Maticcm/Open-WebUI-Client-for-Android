@@ -2,6 +2,10 @@
 
 Beta 1 focuses on connecting a server and completing a text conversation. The [technical matrix](docs/NATIVE_FEATURE_PARITY.md) defines the acceptance criteria. The [ledger](docs/NATIVE_REQUIREMENTS.md) records the evidence for each check.
 
+## Parallel development
+
+Android remains the release baseline. On iPhone the first milestone is a signed-device test of launch, HTTPS sign-in, model selection and a temporary conversation. Next come session recovery, streamed replies and server history, then attachments, appearance and voice. See the [platform checklist](docs/PLATFORMS.md).
+
 ## Core beta priorities
 
 The next milestone focuses on reliable sign-in, chat, attachments, voice and appearance. Advanced workspace, administration, collaboration and full upstream parity remain longer-term work. Counts distinguish implemented behavior from verified journeys.

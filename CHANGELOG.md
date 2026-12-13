@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Ignore delayed Android audio-focus events after starting another voice call.
+- Share password request formatting and model decoding between Android and iPhone.
+- Add a tested-core sync workflow for the experimental iOS branch.
+
 - Delete individual messages with confirmation and server-repaired conversation history.
 
 - Restore the previous speakerphone setting after voice calls on older Android versions.
