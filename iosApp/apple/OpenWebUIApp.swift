@@ -1,4 +1,4 @@
-import OpenWebUI
+import OWUI
 import SwiftUI
 import UIKit
 
