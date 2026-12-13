@@ -962,6 +962,10 @@ internal class ClientViewModel(
         val state = current
         val source = state.conversation ?: return
         if (!state.chatEditAllowed || state.staleConversation || state.isBusy || (state.activeServerRuns ?: 0) > 0 || source.id != action.id) return
+        if (!action.matches(source)) {
+            update { it.copy(notice = "This message changed. Review the latest version before saving.") }
+            return
+        }
         val revision = source.reviseTurn(action.messageId, action.text, identifier(), state.selectedModel?.id) ?: return
         authenticated { profile, session ->
             val saved = try {
@@ -969,8 +973,18 @@ internal class ClientViewModel(
             } catch (failure: ApiException) {
                 reloadChatId = source.id
                 cache.remove(source.id)
+                if (failure.status == 409) {
+                    // Reconcile without replaying a possibly committed edit.
+                    val latest = gateway.loadConversation(profile.endpoint, session.token, source.id)
+                    if (latest.id == source.id && session === account && current.conversation?.id == source.id) {
+                        remember(latest)
+                        reloadChatId = null
+                        throw ApiException(409, "Conversation refreshed. Check the latest messages before saving again.")
+                    }
+                }
                 throw failure
             }
+            update { it.copy(savedEditCount = it.savedEditCount + 1) }
             remember(saved)
             if (revision.role == Role.USER) {
                 generate(profile, session, saved.copy(modelId = revision.modelId), saved)

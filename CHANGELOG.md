@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- If a message changes while you edit it, compare the latest text with your draft before saving. If the message disappears from the branch, you can still copy your draft.
+
 - During dictation, choose **Recording options → Attach recording** to upload a WAV file to your server and keep the message as a draft. This requires file upload access and server support for processing audio files. If upload fails, retry or discard the recording before leaving the chat. The retry copy stays in memory only.
 
 - When dictation exceeds the message limit, Android keeps your draft and offers to copy the full transcript. It also checks for changes to the conversation and attachments before sending automatically.

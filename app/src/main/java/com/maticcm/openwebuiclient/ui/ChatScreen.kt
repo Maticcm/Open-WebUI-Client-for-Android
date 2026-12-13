@@ -126,22 +126,18 @@ internal fun ChatScreen(
             InkButton("Discard recording", discard, filled = false, destructive = true)
         }
     }
-    var revisionId by rememberSaveable(chat?.id) { mutableStateOf<String?>(null) }
+    var revisionId by rememberSaveable(chat?.id, state.sessionGeneration, state.savedEditCount) { mutableStateOf<String?>(null) }
     var deletingId by rememberSaveable(chat?.id) { mutableStateOf<String?>(null) }
     val canEdit = state.chatEditAllowed && chat?.supportsBranchEdits == true && !state.staleConversation &&
         voice?.recording != true && voice?.transcribing != true && (state.activeServerRuns ?: 0) == 0 && state.selectedModel != null
     if (chat != null && revisionId != null) {
-        val original = chat.messages.find { it.id == revisionId }
-        if (original == null) {
-            LaunchedEffect(revisionId) { revisionId = null }
-        } else {
-            TurnEditor(original, state.isBusy, canEdit, state.notice,
-                onClose = { revisionId = null },
-                onSave = { text ->
-                    voice?.stopPlayback()
-                    onAction(ClientAction.EditTurn(chat.id, original.id, text))
-                })
-        }
+        val id = checkNotNull(revisionId)
+        TurnEditor(id, chat.messages.find { it.id == id }, state.isBusy, canEdit, state.notice,
+            onClose = { revisionId = null },
+            onSave = { text, base, role ->
+                voice?.stopPlayback()
+                onAction(ClientAction.EditTurn(chat.id, id, text, base, role))
+            })
     }
     if (chat != null && deletingId != null) {
         val target = chat.messages.find { it.id == deletingId }
@@ -584,21 +580,53 @@ internal fun UserReply(
 
 @Composable
 private fun TurnEditor(
-    original: ChatMessage, busy: Boolean, canEdit: Boolean, notice: String?,
-    onClose: () -> Unit, onSave: (String) -> Unit,
+    id: String, original: ChatMessage?, busy: Boolean, canEdit: Boolean, notice: String?,
+    onClose: () -> Unit, onSave: (String, String, Role) -> Unit,
 ) {
-    var text by rememberSaveable(original.id) { mutableStateOf(original.text) }
-    var attempted by rememberSaveable(original.id) { mutableStateOf(false) }
-    val prompt = original.role == Role.USER
+    var base by rememberSaveable(id) { mutableStateOf(original?.text.orEmpty()) }
+    val role = rememberSaveable(id) { original?.role ?: Role.USER }
+    var text by rememberSaveable(id) { mutableStateOf(base) }
+    var attempted by rememberSaveable(id) { mutableStateOf(false) }
+    val prompt = role == Role.USER
+    val latest = original?.takeIf { it.role == role && it.attachments.isEmpty() }?.text
+    val conflict = latest != base
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     InkDialog(
         title = if (prompt) "Edit message" else "Edit response",
         onClose = onClose,
-        confirmLabel = if (busy) "Saving…" else if (prompt) "Send" else "Save copy",
-        onConfirm = { attempted = true; onSave(text) },
-        enabled = canEdit && !busy && text.isNotBlank() && text != original.text,
+        confirmLabel = if (latest == null) "Copy draft" else if (busy) "Saving…" else if (prompt) "Send" else "Save copy",
+        onConfirm = {
+            if (latest == null) {
+                scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Draft", text)))
+                    onClose()
+                }
+            } else {
+                attempted = true
+                onSave(text, base, role)
+            }
+        },
+        enabled = text.isNotBlank() && (latest == null || (canEdit && !busy && !conflict && text != base)),
+        dismissible = !busy && !conflict,
+        showCancel = !conflict,
     ) {
         InkField(text, { if (!busy && it.length <= 12_000) text = it },
             if (prompt) "Message" else "Response", Modifier.fillMaxWidth(), lines = 7)
+        if (conflict) {
+            if (latest == null) {
+                Text("This message is no longer editable on this branch. Copy your draft to keep it.",
+                    style = MaterialTheme.typography.bodyMedium)
+                InkButton("Discard draft", onClose, filled = false, destructive = true)
+            } else {
+                Text("Updated on another device", style = MaterialTheme.typography.titleSmall)
+                Text(latest, style = MaterialTheme.typography.bodyMedium)
+                InkButton("Keep my edit", { base = latest; attempted = false }, enabled = !busy)
+                InkButton("Use latest text", { base = latest; text = latest; attempted = false },
+                    filled = false, enabled = !busy)
+            }
+            return@InkDialog
+        }
         val problem = notice.takeIf { attempted && !busy }
         Text(problem ?: if (prompt) "Send as a new branch. You can return to the original message."
             else "The original response will stay available.",

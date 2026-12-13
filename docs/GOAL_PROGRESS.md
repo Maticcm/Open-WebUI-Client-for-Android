@@ -7,19 +7,21 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 165/632 | 26.11% |
+| Functional implementation | 166/632 | 26.27% |
 | Verified feature parity | 67/632 | 10.60% |
 | UI completion | 66/632 | 10.44% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 91/632 | 14.40% |
-| Multiplatform portability | 40/632 | 6.33% |
+| Automated test coverage | 92/632 | 14.56% |
+| Multiplatform portability | 41/632 | 6.49% |
 
-67 VERIFIED · 98 IMPLEMENTED · 22 PARTIAL · 443 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+67 VERIFIED · 99 IMPLEMENTED · 22 PARTIAL · 442 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
+
+- CHAT-02.06 needs live two-device checks for in-place edits, changed branches, and a 409 during save. Confirm no write is retried automatically and both versions remain accessible.
 
 - MEDIA-07.09 added recording attachments in 9fc9024. Android CI 49177864378 passed shared and mock upload tests and compiled the device test. Verify the recording menu, attachment chip, server processing and draft removal on a disposable device. Failed uploads now offer manual retry or discard while the original chat and session remain active. Exercise both actions on device before marking verified.
 
