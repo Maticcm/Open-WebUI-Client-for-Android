@@ -37,9 +37,47 @@ class CameraRecoveryUiTest {
             options: ActivityOptionsCompat?,
         ) {
             captureCode = requestCode
-            captureUri = input as Uri
+            captureUri = input as? Uri
         }
         fun complete() { dispatchResult(captureCode, Activity.RESULT_OK, Intent()) }
+    }
+
+    @Test fun documentResultCannotCrossAccountsWithSameGeneration() {
+        val registry = CameraRegistry()
+        val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = registry }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val profile = ServerProfile("fixture", "Fixture", ServerEndpoint("https://test.invalid"))
+        val model = ChatModel("model", "Model", vision = true)
+        var state by mutableStateOf(ClientState(activeProfile = profile, accountName = "Alice",
+            captureSessionId = "alice-session", selectedModel = model, fileUploadAllowed = true,
+            destination = Destination.CHAT))
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                OpenWebUiTheme(Appearance.LIGHT) {
+                    CameraCaptureHost(state, { actions += it }) { AttachmentMenu(state) { actions += it } }
+                }
+            }
+        }
+        fun chooseDocument() {
+            compose.onNodeWithContentDescription("Attach files").performClick()
+            compose.onNodeWithText("Upload Files").performClick()
+        }
+        fun deliver() = compose.runOnIdle {
+            assertTrue(registry.dispatchResult(registry.captureCode, Activity.RESULT_OK,
+                Intent().setData(Uri.parse("content://fixture/document/1"))))
+        }
+        chooseDocument()
+        compose.runOnIdle { state = state.copy(accountName = "Bob", captureSessionId = "bob-session") }
+        compose.waitForIdle()
+        deliver()
+        compose.runOnIdle { assertTrue(actions.none { it is ClientAction.AttachFiles }) }
+        chooseDocument()
+        deliver()
+        compose.runOnIdle {
+            val result = actions.filterIsInstance<ClientAction.AttachFiles>().single()
+            assertTrue(result.captureSessionId == "bob-session")
+        }
     }
 
     @Test fun resultWaitsForOriginalAccountBeforeAttaching() {

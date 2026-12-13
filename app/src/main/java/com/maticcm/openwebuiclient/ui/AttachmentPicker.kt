@@ -57,24 +57,30 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var pendingProfile by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingSession by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingOwner by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingConversation by rememberSaveable { mutableStateOf<String?>(null) }
     var open by rememberSaveable { mutableStateOf(false) }
     var unavailable by rememberSaveable { mutableStateOf(false) }
     val camera = LocalCameraCapture.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
         val profile = pendingProfile
+        val owner = pendingOwner
+        val chat = pendingConversation
         pendingProfile = null
-        if (profile != null && profile == state.activeProfile?.id && pendingSession == state.sessionGeneration &&
-            pendingConversation == state.conversation?.id && files.isNotEmpty()) {
+        pendingOwner = null
+        pendingConversation = null
+        if (profile != null && profile == state.activeProfile?.id && owner != null &&
+            owner == state.captureSessionId && chat == state.conversation?.id && files.isNotEmpty()) {
             val resolver = context.contentResolver
-            onAction(ClientAction.AttachFiles(profile, files.distinct().map { uri -> DocumentSource(resolver, uri) }))
+            onAction(ClientAction.AttachFiles(
+                profile, files.distinct().map { uri -> DocumentSource(resolver, uri) }, owner, chat,
+            ))
         }
     }
 
     fun rememberDestination() {
         pendingProfile = state.activeProfile?.id
-        pendingSession = state.sessionGeneration
+        pendingOwner = state.captureSessionId
         pendingConversation = state.conversation?.id
     }
 
