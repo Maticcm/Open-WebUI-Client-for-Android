@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tap the progress label in a running chat to see active replies or tasks. Expand an entry to see its server ID. The list closes when the last task finishes.
+
 - If a message changes while you edit it, compare the latest text with your draft before saving. If the message disappears from the branch, you can still copy your draft.
 
 - During dictation, choose **Recording options → Attach recording** to upload a WAV file to your server and keep the message as a draft. This requires file upload access and server support for processing audio files. If upload fails, retry or discard the recording before leaving the chat. The retry copy stays in memory only.

@@ -854,6 +854,15 @@ internal class ClientViewModel(
         authenticated { profile, session ->
             val now = android.os.SystemClock.elapsedRealtime()
             var stale = false
+            suspend fun readRuns() = try {
+                kotlinx.coroutines.withTimeoutOrNull(5_000) { gateway.activeRuns(profile.endpoint, session.token, id) }
+            } catch (failure: ApiException) {
+                if (failure.status == 401) throw failure
+                null
+            }
+            // Read status first for a running chat so its final history is fetched after completion.
+            val refreshingRun = current.serverRuns?.let { it.chatId == id && it.ids.isNotEmpty() } == true
+            val priorRuns = if (refreshingRun) readRuns() else null
             val conversation = try {
                 gateway.loadConversation(profile.endpoint, session.token, id).also {
                     cache.put(it, now)
@@ -869,10 +878,11 @@ internal class ClientViewModel(
                 stale = true
                 cache.get(id, android.os.SystemClock.elapsedRealtime()) ?: throw failure
             }
-            val runs = if (stale) null else try {
-                kotlinx.coroutines.withTimeoutOrNull(5_000) { gateway.activeRuns(profile.endpoint, session.token, id) }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
+            val runs = when {
+                stale -> null
+                refreshingRun -> priorRuns
+                else -> readRuns()
+            }
             val discardId = current.conversation?.takeIf { it.id == id && it.unconfirmedReply }
                 ?.messages?.lastOrNull()?.id
             val recovered = if (stale) null else recoveryOrNull {

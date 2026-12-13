@@ -99,6 +99,8 @@ import com.maticcm.openwebuiclient.core.canAttachRecording
 import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.ReadingPreferences
 import com.maticcm.openwebuiclient.core.Role
+import com.maticcm.openwebuiclient.core.RunProtocol
+import com.maticcm.openwebuiclient.core.ServerRuns
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -191,9 +193,9 @@ internal fun ChatScreen(
                             style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                Text("Reply in progress",
-                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                if (runs != null && runs.chatId == chat.id) {
+                    RunningWork(runs, state.sessionGeneration, Modifier.weight(1f))
+                }
                 InkButton("Refresh", { onAction(ClientAction.RefreshConversation(chat.id)) },
                     enabled = !state.isBusy, filled = false)
                 InkButton("Stop", { confirmStop = true }, enabled = !state.isBusy, filled = false)
@@ -572,6 +574,57 @@ internal fun UserReply(
                 files.forEach { FileLabel(it, Modifier.fillMaxWidth()) }
                 if (text.isNotBlank()) SelectionContainer {
                     Text(text, style = MaterialTheme.typography.bodyLarge.forReading(reading))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunningWork(runs: ServerRuns, generation: Long, modifier: Modifier) {
+    var show by remember(generation, runs.chatId, runs.protocol) { mutableStateOf(false) }
+    val tasks = runs.protocol == RunProtocol.TASKS
+    val count = runs.ids.size
+    val label = when {
+        tasks -> if (count == 1) "1 task running" else "$count tasks running"
+        count == 1 -> "Reply in progress"
+        else -> "$count replies in progress"
+    }
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.heightIn(min = Layout.touchTarget)
+        .clickable(role = SemanticRole.Button, onClickLabel = "Show running work") { show = true }
+        .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant)
+        AppIcon(Glyph.Down, color = colors.onSurfaceVariant, size = 14.dp)
+    }
+    if (!show) return
+    val ids = remember(runs.ids) { runs.ids.sorted() }
+    val close = { show = false }
+    InkSheet(close) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            SheetHeading(if (tasks) "Running tasks" else "Running replies", close)
+            Text(label, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            LazyColumn(Modifier.heightIn(max = 420.dp).padding(vertical = 8.dp)) {
+                itemsIndexed(ids, key = { _, id -> id }) { index, id ->
+                    var expanded by remember(id) { mutableStateOf(false) }
+                    Column(Modifier.fillMaxWidth().animateContentSize()
+                        .clickable(role = SemanticRole.Button,
+                            onClickLabel = if (expanded) "Hide server ID" else "Show server ID") { expanded = !expanded }
+                        .padding(vertical = 6.dp)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (tasks) "Task ${index + 1}" else "Reply ${index + 1}",
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            if (!expanded) Text(id.takeLast(8), Modifier.padding(end = 8.dp),
+                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            AppIcon(if (expanded) Glyph.Down else Glyph.Forward, color = colors.onSurfaceVariant, size = 16.dp)
+                        }
+                        if (expanded) Text(id, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                 }
             }
         }

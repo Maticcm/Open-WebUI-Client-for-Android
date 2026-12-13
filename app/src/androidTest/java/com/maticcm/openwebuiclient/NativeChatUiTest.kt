@@ -133,6 +133,29 @@ class NativeChatUiTest {
         compose.runOnIdle { assertEquals(listOf(ClientAction.OpenConversation("chat")), actions) }
     }
 
+    @Test fun runningListTracksChangesAndClosesWhenTheLastTaskFinishes() {
+        val chat = com.maticcm.openwebuiclient.core.Conversation("c", "Chat", listOf(
+            com.maticcm.openwebuiclient.core.ChatMessage("q", com.maticcm.openwebuiclient.core.Role.USER, "Question")))
+        val tasks = com.maticcm.openwebuiclient.core.ServerRuns("c", setOf("second", "first"),
+            com.maticcm.openwebuiclient.core.RunProtocol.TASKS)
+        val model = ChatModel("m", "Model")
+        var state by mutableStateOf(ClientState(destination = Destination.CHAT, conversation = chat,
+            selectedModel = model, models = listOf(model), serverRuns = tasks, draft = "Keep this"))
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent { OpenWebUiApp(state) { actions.add(it) } }
+        compose.onNodeWithText("2 tasks running").performClick()
+        compose.onNodeWithText("Task 1").performClick()
+        compose.onNodeWithText("first").assertExists()
+        compose.runOnIdle { state = state.copy(serverRuns = tasks.copy(ids = setOf("second"))) }
+        compose.onNodeWithText("first").assertDoesNotExist()
+        compose.onNodeWithText("Task 1").performClick()
+        compose.onNodeWithText("second").assertExists()
+        compose.runOnIdle { state = state.copy(serverRuns = tasks.copy(ids = emptySet())) }
+        compose.onNodeWithText("Running tasks").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Send message").assertIsEnabled()
+        compose.runOnIdle { assertEquals(emptyList<ClientAction>(), actions) }
+    }
+
     @Test fun activeServerRunKeepsDraftAndOffersRefresh() {
         val message = com.maticcm.openwebuiclient.core.ChatMessage("q", com.maticcm.openwebuiclient.core.Role.USER, "Question")
         val model = ChatModel("m", "Model")

@@ -538,6 +538,12 @@ class ChatBetaLabTest {
             val gateway = object : OpenWebUiGateway by api {
                 override suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): ServerRuns {
                     val observed = api.activeRuns(server, token, chatId)
+                    if (!automatic && !running) {
+                        // Complete on another client just as the refresh discovers no active runs.
+                        val reply = ChatMessage(java.util.UUID.randomUUID().toString(), Role.ASSISTANT,
+                            "Finished during refresh", modelId = fixtureId)
+                        api.saveConversation(server, token, chat.copy(messages = chat.messages + reply))
+                    }
                     if (automatic && ++polls == 2) {
                         checking.complete(Unit)
                         if (leave) {
@@ -582,6 +588,8 @@ class ChatBetaLabTest {
                         if (automatic) {
                             check(done.conversation?.messages?.last()?.text == "Finished elsewhere")
                             check(polls >= 3)
+                        } else {
+                            check(done.conversation?.messages?.last()?.text == "Finished during refresh")
                         }
                         check(done.draft == "Keep this draft" && writes == 0)
                     } finally {
