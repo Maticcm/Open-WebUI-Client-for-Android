@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Queue text while a reply streams on this device. Reorder or remove follow-ups before they send together. A stop or a new draft pauses sending. Queued text stays in memory for this session only.
+
 - Reopened chats distinguish partial and interrupted replies. An empty interrupted reply offers a manual retry once the server confirms the run has stopped. Background tasks no longer block a reply marked complete.
 
 - Tap the progress label in a running chat to see active replies or tasks. Expand an entry to see its server ID. The list closes when the last task finishes.

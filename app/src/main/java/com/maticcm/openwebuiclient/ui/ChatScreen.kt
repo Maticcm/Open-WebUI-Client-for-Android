@@ -101,6 +101,8 @@ import com.maticcm.openwebuiclient.core.ReadingPreferences
 import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.RunProtocol
 import com.maticcm.openwebuiclient.core.ServerRuns
+import com.maticcm.openwebuiclient.core.chatQueue
+import androidx.compose.ui.draw.rotate
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -295,6 +297,9 @@ internal fun ChatScreen(
                 InkButton("Switch draft", { onAction(ClientAction.SwitchDraft) }, filled = false,
                     enabled = !state.isBusy && voice?.recording != true && voice?.transcribing != true)
             }
+        }
+        if (chat != null && (state.queuedTurns.isNotEmpty() || state.isStreaming)) {
+            FollowUpQueue(state, onAction)
         }
         Composer(
             placeholder = if (messages.isEmpty()) "How can I help you today?" else "Send a Message",
@@ -867,6 +872,54 @@ private fun SourceList(sources: List<Citation>) {
         }
     }
     if (openError) Text("Could not open this source.", color = MaterialTheme.colorScheme.error)
+}
+
+@Composable
+private fun FollowUpQueue(state: ClientState, dispatch: (ClientAction) -> Unit) {
+    val items = state.chatQueue
+    val canAdd = state.isStreaming && state.draft.isNotBlank() && state.draftAttachments.isEmpty()
+    var open by remember(state.sessionGeneration, state.conversation?.id) { mutableStateOf(false) }
+    if (items.isEmpty()) LaunchedEffect(Unit) { open = false }
+    if (items.isEmpty() && !canAdd) return
+    val active = state.isStreaming && items.all { it.replyId == state.conversation?.messages?.lastOrNull()?.id &&
+        it.modelId == state.selectedModel?.id }
+    Row(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (items.isNotEmpty()) {
+            val label = if (active) "${items.size} queued" else "${items.size} paused"
+            InkButton(label, { open = true }, leading = Glyph.Clock, filled = false)
+        }
+        Spacer(Modifier.weight(1f))
+        if (canAdd) InkButton("Queue", { dispatch(ClientAction.QueueDraft) }, leading = Glyph.Plus, filled = false)
+    }
+    if (!open || items.isEmpty()) return
+    val close = { open = false }
+    InkSheet(close) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            SheetHeading("Follow-ups", close)
+            Text(if (active) "These send together after the reply finishes if the composer is empty."
+                else "Automatic sending paused. Move a follow-up back to the empty composer to review it.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Stored in this session only.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyColumn(Modifier.heightIn(max = 420.dp).padding(vertical = 8.dp)) {
+                itemsIndexed(items, key = { _, turn -> turn.id }) { index, turn ->
+                    Row(Modifier.fillMaxWidth().animateItem().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(turn.text, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodyMedium)
+                        IconAction(Glyph.Down, "Move follow-up ${index + 1} earlier",
+                            { dispatch(ClientAction.MoveQueuedEarlier(turn.id)) }, Modifier.rotate(180f), enabled = index > 0)
+                        IconAction(Glyph.Write, "Edit follow-up ${index + 1}", {
+                            dispatch(ClientAction.RestoreQueued(turn.id))
+                            close()
+                        }, enabled = state.draft.isEmpty() && state.draftAttachments.isEmpty() && !state.pendingUserSave)
+                        IconAction(Glyph.Trash, "Remove follow-up ${index + 1}", { dispatch(ClientAction.RemoveQueued(turn.id)) })
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

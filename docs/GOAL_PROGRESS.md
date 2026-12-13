@@ -7,19 +7,21 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 168/632 | 26.58% |
+| Functional implementation | 169/632 | 26.74% |
 | Verified feature parity | 67/632 | 10.60% |
 | UI completion | 66/632 | 10.44% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 93/632 | 14.72% |
-| Multiplatform portability | 42/632 | 6.65% |
+| Automated test coverage | 97/632 | 15.35% |
+| Multiplatform portability | 46/632 | 7.28% |
 
-67 VERIFIED · 101 IMPLEMENTED · 21 PARTIAL · 441 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+67 VERIFIED · 102 IMPLEMENTED · 24 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
+
+- CHAT-06 local text queue needs live checks for ordering, cancellation, save failure, a competing draft and an exactly-once combined follow-up. The server queue remains separate.
 
 - CHAT-05.03 needs a live reopen during generation, an interrupted reply with no active run, and a finished assistant message with title work still running. Check partial text and confirm no automatic resend.
 

@@ -9,6 +9,11 @@ import com.maticcm.openwebuiclient.core.InterruptedReply
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.canStopRuns
 import com.maticcm.openwebuiclient.core.forReply
+import com.maticcm.openwebuiclient.core.queueDraft
+import com.maticcm.openwebuiclient.core.removeQueued
+import com.maticcm.openwebuiclient.core.moveQueuedEarlier
+import com.maticcm.openwebuiclient.core.restoreQueued
+import com.maticcm.openwebuiclient.core.consumeQueue
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.TitleSuggestion
 import com.maticcm.openwebuiclient.core.AttachmentProgress
@@ -280,6 +285,17 @@ internal class ClientViewModel(
                 voiceTurns.discard()
                 publishUnsentVoice()
             }
+            ClientAction.QueueDraft -> {
+                val id = identifier()
+                update { state ->
+                    val queued = state.queueDraft(id)
+                    if (queued === state) state.copy(notice = "Couldn’t queue this message. Your draft is unchanged.")
+                    else queued
+                }
+            }
+            is ClientAction.MoveQueuedEarlier -> update { it.moveQueuedEarlier(action.id) }
+            is ClientAction.RemoveQueued -> update { it.removeQueued(action.id) }
+            is ClientAction.RestoreQueued -> update { it.restoreQueued(action.id) }
             ClientAction.Send -> send()
             ClientAction.CheckPendingUserSave -> checkPendingUserSave()
             ClientAction.AllowPendingUserRetry -> if (!current.isBusy && current.pendingUserSave) {
@@ -1429,6 +1445,18 @@ internal class ClientViewModel(
             )
             remember(final)
             clearCheckpoint()
+            if (current.queuedTurns.isNotEmpty()) {
+                val owner = kotlinx.coroutines.currentCoroutineContext()[Job]
+                viewModelScope.launch {
+                    owner?.join()
+                    if (session !== account || work?.isCompleted == false || current.conversation !== final) return@launch
+                    val ready = current.consumeQueue(reply.id)
+                    if (ready !== current) {
+                        update { ready }
+                        send()
+                    }
+                }
+            }
         } catch (cancelled: CancellationException) {
             update { it.copy(isStreaming = false) }
             if (stopRequested && (response.isNotEmpty() || reasoning.isNotEmpty() || citations.isNotEmpty())) {
@@ -1674,7 +1702,9 @@ internal class ClientViewModel(
     private inline fun update(transform: (ClientState) -> ClientState) {
         val before = current
         mutableState.update { state ->
-            val next = transform(state)
+            val changed = transform(state)
+            val next = if (changed.sessionGeneration != state.sessionGeneration) changed.copy(queuedTurns = emptyList())
+                else changed
             if (next.recordingUploadFailed && (next.attachmentError == null || recordingRetry?.matches(next) != true))
                 next.copy(recordingUploadFailed = false, attachmentError = null)
             else next

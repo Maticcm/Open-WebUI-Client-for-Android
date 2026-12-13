@@ -79,10 +79,10 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-05.01 | List unfinished tasks | I | I | - | API | - | NativeChatUiTest covers changing task membership and automatic dismissal. OpenWebUiApiTest covers both ID formats. Live list and refresh race verification pending. |
 | CHAT-05.02 | Rejoin active generation | M | M | - | - | - | No native flow |
 | CHAT-05.03 | Restore unfinished messages | I | I | - | API | K | OpenWebUiApiTest restores partial text and completion flags. ConversationBranchTest separates finished replies from background work. NativeChatUiTest covers pending, interrupted and retry states. Live recovery pending. |
-| CHAT-06.01 | Queue turn | M | M | - | - | - | No native flow |
-| CHAT-06.02 | Reorder queue | M | M | - | - | - | No native flow |
-| CHAT-06.03 | Retry pending turn | M | M | - | - | - | No native flow |
-| CHAT-06.04 | Remove queued turn | M | M | - | - | - | No native flow |
+| CHAT-06.01 | Queue turn | P | P | - | Branch | K | Session-only text queue for local streams. Server queue and files pending. |
+| CHAT-06.02 | Reorder queue | I | I | - | Branch | K | ConversationBranchTest verifies local ordering before combined submission. Device review pending. |
+| CHAT-06.03 | Retry pending turn | P | P | - | Branch | K | Paused local text can return to the composer. Dedicated pending-server retry remains open. |
+| CHAT-06.04 | Remove queued turn | P | P | - | Branch | K | Local removal covered. Server pending-message deletion remains open. |
 | CHAT-07.01 | Edit user text | V | V | P | Branch | K | edit-prompt.mp4 and native-edit-user-saved, new text branch only |
 | CHAT-07.02 | Edit assistant text | V | V | - | Branch | K | native-edit-assistant-saved, save as copy only |
 | CHAT-07.03 | Delete message | P | P | - | ChatBeta | - | v0.14 server branch repair and UI confirmation passed, message-delete-final-lab.txt and message-delete-light.png. Other versions, shared accounts and concurrent edits remain open |

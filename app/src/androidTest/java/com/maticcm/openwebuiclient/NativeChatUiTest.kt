@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.maticcm.openwebuiclient.core.ChatModel
+import com.maticcm.openwebuiclient.core.queueDraft
+import com.maticcm.openwebuiclient.core.restoreQueued
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.Destination
@@ -177,6 +179,31 @@ class NativeChatUiTest {
         compose.onNodeWithText("Response interrupted").assertExists()
         compose.onNodeWithText("Retry response").performClick()
         compose.runOnIdle { assertEquals(listOf(ClientAction.Regenerate), actions) }
+    }
+
+    @Test fun followUpQueuePreservesStopAndRestoresTextForEditing() {
+        val chat = com.maticcm.openwebuiclient.core.Conversation("c", "Chat", listOf(
+            com.maticcm.openwebuiclient.core.ChatMessage("a", com.maticcm.openwebuiclient.core.Role.ASSISTANT, "Partial")))
+        val model = ChatModel("m", "Model")
+        var state by mutableStateOf(ClientState(destination = Destination.CHAT, conversation = chat,
+            selectedModel = model, models = listOf(model), isStreaming = true, isBusy = true, draft = "Follow up"))
+        compose.setContent {
+            OpenWebUiApp(state) { action ->
+                state = when (action) {
+                    ClientAction.QueueDraft -> state.queueDraft("entry")
+                    is ClientAction.RestoreQueued -> state.restoreQueued(action.id)
+                    else -> error("Unexpected action $action")
+                }
+            }
+        }
+        compose.onNodeWithText("Queue").performClick()
+        compose.onNodeWithContentDescription("Stop generation").assertIsEnabled()
+        compose.onNodeWithText("1 queued").performClick()
+        compose.onNodeWithContentDescription("Edit follow-up 1").performClick()
+        compose.runOnIdle {
+            assertEquals("Follow up", state.draft)
+            assertEquals(0, state.queuedTurns.size)
+        }
     }
 
     @Test fun activeServerRunKeepsDraftAndOffersRefresh() {

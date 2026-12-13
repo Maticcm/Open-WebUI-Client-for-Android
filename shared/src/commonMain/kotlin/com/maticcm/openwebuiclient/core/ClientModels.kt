@@ -129,6 +129,7 @@ data class ClientState(
     val staleConversation: Boolean = false,
     val serverRuns: ServerRuns? = null,
     val pendingUserSave: Boolean = false,
+    val queuedTurns: List<QueuedTurn> = emptyList(),
     val draft: String = "",
     val alternateDrafts: List<EditorDraft> = emptyList(),
     val savedEditCount: Long = 0,
@@ -184,6 +185,10 @@ sealed interface ClientAction {
     data object SignOut : ClientAction
     data object DismissNotice : ClientAction
     data object CancelUpload : ClientAction
+    data object QueueDraft : ClientAction
+    data class MoveQueuedEarlier(val id: String) : ClientAction
+    data class RemoveQueued(val id: String) : ClientAction
+    data class RestoreQueued(val id: String) : ClientAction
     data object RetryRecording : ClientAction
     data object DismissAttachmentError : ClientAction
     data class Draft(val text: String) : ClientAction
