@@ -282,6 +282,7 @@ class ChatBetaLabTest {
             val profile = profiles.profiles.single { it.id == profiles.activeId }
             check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
             val session = checkNotNull(store.loadSession(profile))
+            check(store.loadPendingUserSaveEnvelope(profile, session) == null) { "An existing recovery record must be resolved before running this fixture." }
             val api = OpenWebUiApi()
             var chatId: String? = null
             val originalDraft = "  $prompt  \n"
@@ -357,7 +358,7 @@ class ChatBetaLabTest {
             } finally {
                 chatId?.let { api.deleteConversation(profile.endpoint, session.token, it) }
                 api.deleteConversation(profile.endpoint, session.token, other.id)
-                store.clearPendingUserSave(profile, session)
+                store.loadPendingUserSaveEnvelope(profile, session)?.let { store.clearPendingUserSave(profile, session, it) }
             }
         }
     }

@@ -71,6 +71,7 @@ internal class ClientViewModel(
         val files: List<ChatAttachment>,
     )
     private var pendingUserSave: PendingUserSave? = null
+    private var pendingUserSaveEnvelope: String? = null
     val promptEditor = MutableStateFlow<PromptEditing?>(null)
     private val pendingReads = mutableMapOf<String, Job>()
     private val cache = com.maticcm.openwebuiclient.core.ConversationCache()
@@ -248,8 +249,10 @@ internal class ClientViewModel(
             ClientAction.CheckPendingUserSave -> checkPendingUserSave()
             ClientAction.AllowPendingUserRetry -> if (!current.isBusy && current.pendingUserSave) {
                 authenticated { profile, session ->
-                    store.clearPendingUserSave(profile, session)
+                    val envelope = checkNotNull(pendingUserSaveEnvelope) { "The recovery record is unavailable. Check history before retrying." }
+                    store.clearPendingUserSave(profile, session, envelope)
                     pendingUserSave = null
+                    pendingUserSaveEnvelope = null
                     update { it.copy(pendingUserSave = false, notice = "The previous message may already be in history. Check before sending again.") }
                 }
             }
@@ -389,6 +392,7 @@ internal class ClientViewModel(
         drafts.clear()
         account = null
         pendingUserSave = null
+        pendingUserSaveEnvelope = null
         promptEditor.value = null
         pendingReads.values.toList().forEach { it.cancel() }
         pendingReads.clear()
@@ -884,8 +888,9 @@ internal class ClientViewModel(
             val pending = PendingUserSave(profile.id, session, previous?.id, user, model.id, current.draft, files)
             // Commit the recovery record before the server request. A process kill at any
             // later point must not turn an ambiguous server write into a blind replay.
-            store.savePendingUserSave(profile, session, pending.record())
+            val envelope = store.savePendingUserSave(profile, session, pending.record())
             pendingUserSave = pending
+            pendingUserSaveEnvelope = envelope
             update { it.copy(isSending = true, pendingUserSave = true) }
             val saved = try {
                 gateway.saveConversation(profile.endpoint, session.token, requested).copy(modelId = model.id)
@@ -894,8 +899,9 @@ internal class ClientViewModel(
                 // A server error or lost response can occur after the write committed.
                 // Do not resend until the user either finds the exact message or accepts the risk.
                 if (failure is ApiException && failure.status in listOf(400, 401, 403, 404, 409, 413, 422)) {
-                    store.clearPendingUserSave(profile, session)
+                    store.clearPendingUserSave(profile, session, envelope)
                     pendingUserSave = null
+                    pendingUserSaveEnvelope = null
                     update { it.copy(pendingUserSave = false) }
                     throw failure
                 }
@@ -906,13 +912,14 @@ internal class ClientViewModel(
             }
             // If cleanup fails, keep the write-ahead record and draft for reconciliation.
             try {
-                store.clearPendingUserSave(profile, session)
+                store.clearPendingUserSave(profile, session, envelope)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 update { it.copy(notice = "Message was saved, but local recovery could not be cleared. Check history.") }
                 return@authenticated
             }
             pendingUserSave = null
+            pendingUserSaveEnvelope = null
             remember(saved)
             update {
                 it.copy(pendingUserSave = false, draft = it.draft.takeUnless { draft -> draft.trim() == prompt }.orEmpty(),
@@ -928,6 +935,7 @@ internal class ClientViewModel(
             return
         }
         if (current.activeProfile?.id != pending.profileId || account !== pending.owner) return
+        val envelope = pendingUserSaveEnvelope ?: return
         authenticated { profile, session ->
             // /chats/new assigns its own ID. Search recent titles and compare the exact
             // client-generated message ID, never message text alone. A missing match is
@@ -959,6 +967,8 @@ internal class ClientViewModel(
                 update { it.copy(notice = "Could not confirm the message in recent history. It may still appear later.") }
                 return@authenticated
             }
+            // Do not alter drafts if another operation replaced this recovery record.
+            store.clearPendingUserSave(profile, session, envelope)
             val activeId = current.conversation?.id
             val source = if (activeId == pending.chatId) {
                 EditorDraft(current.draft, current.draftAttachments, current.selectedModel?.id)
@@ -970,8 +980,8 @@ internal class ClientViewModel(
             )
             val recoveredEditor = if (pending.chatId == found.id) cleared else target
             if (pending.chatId != found.id) drafts[pending.chatId] = cleared
-            store.clearPendingUserSave(profile, session)
             pendingUserSave = null
+            pendingUserSaveEnvelope = null
             remember(found.copy(modelId = found.modelId ?: pending.modelId))
             update {
                 it.copy(pendingUserSave = false, draft = recoveredEditor.text,
@@ -991,12 +1001,14 @@ internal class ClientViewModel(
 
     private suspend fun restorePendingUserSave(profile: ServerProfile, session: Account) {
         val record = try {
-            store.loadPendingUserSave(profile, session)
+            val envelope = store.loadPendingUserSaveEnvelope(profile, session) ?: return
+            pendingUserSaveEnvelope = envelope
+            store.decryptPendingUserSave(profile, session, envelope)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             update { it.copy(pendingUserSave = true, notice = "Saved message recovery is unavailable. Check history before allowing retry.") }
             return
-        } ?: return
+        }
         val files = record.files.map { ChatAttachment(it.id, it.name, it.contentType) }
         val user = ChatMessage(record.messageId, Role.USER, record.text, attachments = files)
         pendingUserSave = PendingUserSave(profile.id, session, record.chatId, user, record.modelId, record.draft, files)
@@ -1145,6 +1157,7 @@ internal class ClientViewModel(
     private fun clearAccount(destination: Destination) {
         account = null
         pendingUserSave = null
+        pendingUserSaveEnvelope = null
         promptEditor.value = null
         pendingReads.values.toList().forEach { it.cancel() }
         pendingReads.clear()

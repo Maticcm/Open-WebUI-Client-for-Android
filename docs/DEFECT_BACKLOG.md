@@ -16,7 +16,7 @@ Track each unresolved gate separately from the historical review in [UI audit](U
 | C1 | P1 | Open | Select a sibling on two devices between read and write. The API lacks conditional cursor writes. Verify reconciliation without losing nodes. |
 | S1–S3 | P0/P1 | Narrow cases resolved | Shared input during dictation, folder persistence and offline retry have regression evidence in the UI audit. Retain the broader I1 and I3 gates. |
 
-| C2 | P1 | Partial | Lost-acknowledgement recovery persists an encrypted session-bound record and matches the exact user message without replay. Fresh-ViewModel v0.14 tests passed, see c2-persistent-tests.txt. A forced process kill after a committed v0.14 write recovered without replay, c2-kill-clean-stage2.txt. Other server versions and failure timings remain unverified. |
+| C2 | P1 | Partial | Lost-acknowledgement recovery persists an encrypted session-bound record and matches the exact user message without replay. Clearing now compares the exact encrypted record inside the storage transaction so an older completion cannot remove a newer one. API 37 tests cover replacement and stale cleanup (`pending-cas-race.txt`) and both new and existing chat recovery against v0.14 (`pending-cas-recovery.txt`). A forced process kill after a committed v0.14 write also recovered without replay, `c2-kill-clean-stage2.txt`. Other server versions, cross-process races and failure timings remain unverified. Evidence files are under `D:/Tools/Android-Codex/evidence/verify-current/`. |
 
 | W1 | P1 | Partial | A session-bound journal records confirmed import counts and displays an interruption warning after restart. A seeded recovery test passed. Actual process kill during a server write and safe resume remain unverified. |
 

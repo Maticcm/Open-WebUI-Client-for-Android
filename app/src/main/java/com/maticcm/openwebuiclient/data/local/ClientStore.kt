@@ -123,7 +123,7 @@ class ClientStore(context: Context) {
         }
     }
 
-    internal suspend fun savePendingUserSave(profile: ServerProfile, account: Account, pending: PendingUserSaveRecord) {
+    internal suspend fun savePendingUserSave(profile: ServerProfile, account: Account, pending: PendingUserSaveRecord): String {
         val session = requireNotNull(account.captureSessionId) { "No saved account identity for pending message." }
         val encrypted = withContext(Dispatchers.IO) {
             val key = checkNotNull(SessionKeys.get(create = true))
@@ -139,26 +139,37 @@ class ClientStore(context: Context) {
             }
             preferences[pendingUserSaveKey(profile.id)] = encrypted
         }
+        return encrypted
     }
 
-    internal suspend fun loadPendingUserSave(profile: ServerProfile, account: Account): PendingUserSaveRecord? {
+    internal suspend fun loadPendingUserSaveEnvelope(profile: ServerProfile, account: Account): String? {
         val session = requireNotNull(account.captureSessionId)
         val snapshot = store.data.first()
         val encoded = snapshot[sessionKey(profile.id)] ?: return null
         if (!snapshot.containsProfile(profile) || sessionFingerprint(encoded) != session) return null
-        val pending = snapshot[pendingUserSaveKey(profile.id)] ?: return null
+        return snapshot[pendingUserSaveKey(profile.id)]
+    }
+
+    internal suspend fun decryptPendingUserSave(profile: ServerProfile, account: Account, pending: String): PendingUserSaveRecord {
+        val session = requireNotNull(account.captureSessionId)
         return withContext(Dispatchers.IO) {
             val key = checkNotNull(SessionKeys.get(create = false))
             PendingUserSaveCipher.decrypt(Base64.decode(pending, Base64.NO_WRAP), profile, session, key)
         }
     }
 
-    internal suspend fun clearPendingUserSave(profile: ServerProfile, account: Account) {
+    internal suspend fun loadPendingUserSave(profile: ServerProfile, account: Account): PendingUserSaveRecord? =
+        loadPendingUserSaveEnvelope(profile, account)?.let { decryptPendingUserSave(profile, account, it) }
+
+    internal suspend fun clearPendingUserSave(profile: ServerProfile, account: Account, expectedEnvelope: String) {
         val session = requireNotNull(account.captureSessionId)
         store.edit { preferences ->
             val encoded = preferences[sessionKey(profile.id)]
             check(preferences.containsProfile(profile) && encoded != null && sessionFingerprint(encoded) == session) {
                 "The signed-in account changed while clearing the pending message."
+            }
+            check(preferences[pendingUserSaveKey(profile.id)] == expectedEnvelope) {
+                "The pending message changed while it was being checked."
             }
             preferences.remove(pendingUserSaveKey(profile.id))
         }

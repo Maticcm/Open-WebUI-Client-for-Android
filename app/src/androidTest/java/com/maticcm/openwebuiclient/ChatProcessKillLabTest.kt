@@ -100,7 +100,7 @@ class ChatProcessKillLabTest {
                 }
             } finally {
                 api.deleteConversation(profile.endpoint, session.token, id)
-                store.clearPendingUserSave(profile, session)
+                store.loadPendingUserSaveEnvelope(profile, session)?.let { store.clearPendingUserSave(profile, session, it) }
                 marker.delete()
             }
         }
