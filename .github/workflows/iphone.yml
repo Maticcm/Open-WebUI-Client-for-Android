@@ -1,0 +1,37 @@
+name: iPhone
+on:
+  push:
+    branches: [ios]
+  pull_request:
+    branches: [ios]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Require exact canonical core
+        run: |
+          source=$(cat .core-revision)
+          [[ "$source" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$source" origin/main
+          git show origin/main:tools/sync_core.py > "$RUNNER_TEMP/sync_core.py"
+          python3 "$RUNNER_TEMP/sync_core.py" "$source" HEAD
+          git diff --cached --exit-code
+      - name: Build ARM64 and run simulator tests
+        working-directory: iosApp
+        run: |
+          sh prepare.sh
+          ./gradlew :composeApp:linkReleaseFrameworkIosArm64 :composeApp:iosSimulatorArm64Test
