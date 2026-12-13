@@ -372,6 +372,27 @@ class OpenWebUiApiTest {
     }
 
     @Test
+    fun namedProviderFailureRetainsDeliveredTextAndDoesNotRetry() {
+        val stream = """
+            data: {"choices":[{"delta":{"content":"visible"}}]}
+
+            event: error
+            data: {"message":"private"}
+
+            data: [DONE]
+
+        """.trimIndent() + "\n"
+        backend.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setChunkedBody(stream, 5))
+        val delivered = mutableListOf<ReplyEvent>()
+        val failure = assertThrows(ApiException::class.java) {
+            runBlocking { api.streamReply(lab(), "session", "fixture", listOf(message)).toList(delivered) }
+        }
+        assertEquals(listOf(ReplyEvent.Text("visible")), delivered)
+        assertFalse(failure.message.orEmpty().contains("private"))
+        assertEquals(1, backend.requestCount)
+    }
+
+    @Test
     fun streamingHandlesCommentsMetadataMultilineEventsAndChunkedUtf8() = runBlocking {
         val stream = """
             : keepalive
