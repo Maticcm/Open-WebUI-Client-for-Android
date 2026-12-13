@@ -4,3 +4,4 @@ build/
 /gradlew
 /apple/**/xcuserdata/
 /apple/**/project.xcworkspace/
+/iosApp/.build/
