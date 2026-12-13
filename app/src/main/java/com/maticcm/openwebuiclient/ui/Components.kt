@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 
 internal enum class Glyph {
     Menu, Heart, Plus, Minus, Down, Back, Forward, Send, Stop, Copy, Share, Settings, Server, Search,
-    Check, Close, Refresh, Trash, SignOut, Link, Code, Expand, Write, More, Chat, Unread, File, Image, Camera, Attach, Import,
+    Check, Close, Refresh, Trash, SignOut, Link, Code, Expand, Write, More, Chat, ChatPlus, Unread, File, Image, Camera, Attach, Import,
     Pin, Archive, Unarchive, Folder, Sort, Clock, Fork, Mic, Muted, Wave, Speaker, Pause, Play, End,
 }
 
@@ -127,6 +127,11 @@ internal fun AppIcon(
                 circle(18, 5, 3, filled = true)
             }
             Glyph.Chat -> poly(4, 5, 20, 5, 20, 16, 10, 16, 5, 20, 5, 16, 4, 16, 4, 5)
+            Glyph.ChatPlus -> {
+                poly(4, 5, 20, 5, 20, 16, 10, 16, 5, 20, 5, 16, 4, 16, 4, 5)
+                line(9, 10.5, 15, 10.5)
+                line(12, 7.5, 12, 13.5)
+            }
             Glyph.File -> {
                 poly(5, 3, 14, 3, 19, 8, 19, 21, 5, 21, 5, 3)
                 poly(14, 3, 14, 8, 19, 8)

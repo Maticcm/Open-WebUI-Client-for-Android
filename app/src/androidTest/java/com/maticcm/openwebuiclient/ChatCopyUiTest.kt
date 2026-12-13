@@ -68,7 +68,7 @@ class ChatCopyUiTest {
         compose.setContent {
             OpenWebUiTheme(Appearance.DARK) { HistoryPanel(current, { actions += it }, null) }
         }
-        compose.onNodeWithContentDescription("Actions for Trail notes").performClick()
+        compose.onNodeWithText("Trail notes").performTouchInput { longClick() }
         compose.onNodeWithText("Clone").assertDoesNotExist()
         compose.runOnIdle { current = state }
         compose.onNodeWithText("Clone").performClick()

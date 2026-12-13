@@ -13,6 +13,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import com.maticcm.openwebuiclient.core.Appearance
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
@@ -121,15 +123,15 @@ class HistoryUiTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Actions for Fixture chat").performClick()
+        compose.onNodeWithText("Fixture chat").performTouchInput { longClick() }
         compose.onNodeWithText("Pin").performClick()
         compose.onNodeWithText("Pinned").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Actions for Fixture chat").performClick()
+        compose.onNodeWithText("Fixture chat").performTouchInput { longClick() }
         compose.onNodeWithText("Archive").performClick()
         compose.onNodeWithText("Fixture chat").assertDoesNotExist()
         compose.onNodeWithContentDescription("History options").performClick()
         compose.onNodeWithText("Archived chats").performClick()
-        compose.onNodeWithContentDescription("Actions for Fixture chat").performClick()
+        compose.onNodeWithText("Fixture chat").performTouchInput { longClick() }
         compose.onNodeWithText("Restore to history").performClick()
         compose.onNodeWithText("No archived conversations.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back to conversations").performClick()
