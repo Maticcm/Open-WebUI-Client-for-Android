@@ -1,5 +1,24 @@
 package com.maticcm.openwebuiclient.core
 
+/** A permission prompt can outlive the editor that launched it. Never persist this snapshot. */
+class VoiceCaptureTarget(state: ClientState, val handsFree: Boolean) {
+    private val profile = state.activeProfile
+    private val owner = state.captureSessionId
+    private val generation = state.sessionGeneration
+    private val chat = state.conversation?.id
+    private val leaf = state.conversation?.messages?.lastOrNull()?.id
+    private val model = state.selectedModel?.id
+    private val draft = state.draft
+    private val attachments = state.draftAttachments.toList()
+
+    fun matches(state: ClientState): Boolean =
+        state.destination == Destination.CHAT && !state.staleConversation && !state.restoringSession &&
+            !state.isBusy && !state.isSending && !state.isStreaming &&
+            profile == state.activeProfile && owner == state.captureSessionId && generation == state.sessionGeneration &&
+            chat == state.conversation?.id && leaf == state.conversation?.messages?.lastOrNull()?.id &&
+            model == state.selectedModel?.id && draft == state.draft && attachments == state.draftAttachments
+}
+
 private fun ClientState.acceptsVoiceSubmission() =
     destination == Destination.CHAT && !isBusy && !isSending && !isStreaming &&
         !restoringSession && !pendingUserSave && !staleConversation && conversation?.unconfirmedReply != true &&
