@@ -1,7 +1,7 @@
 <p align="center">
   <img src="design/icons/openwebui-client-icon.svg" width="88" alt="Open WebUI Client icon">
 </p>
-<h1 align="center">Open WebUI Client for Android</h1>
+<h1 align="center">Open WebUI Mobile</h1>
 <p align="center">Your Open WebUI conversations, at home on Android.</p>
 <p align="center">
   <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/tag/v2.0.0-beta.1"><img src="https://img.shields.io/badge/version-2.0.0--beta.1-555555?style=flat" alt="Version 2.0.0 beta 1"></a>
