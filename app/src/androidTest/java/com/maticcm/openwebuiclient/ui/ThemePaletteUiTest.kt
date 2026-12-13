@@ -3,6 +3,11 @@ package com.maticcm.openwebuiclient.ui
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -23,6 +28,28 @@ import org.junit.Test
 
 class ThemePaletteUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun appearanceAndPaletteStaySelectableAtDoubleFontScale() {
+        var state by mutableStateOf(ClientState(destination = Destination.THEMES, appearance = Appearance.DARK))
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                OpenWebUiApp(state) { action ->
+                    when (action) {
+                        is ClientAction.SetReading -> state = state.copy(reading = action.reading)
+                        is ClientAction.SetAppearance -> state = state.copy(appearance = action.appearance)
+                        else -> Unit
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Light").performClick().assertIsSelected()
+        compose.onNodeWithText("Midnight Blue").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Midnight Blue").assertIsSelected()
+        compose.onNodeWithText("Custom color").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("HEX color").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Reset appearance").performScrollTo().performClick()
+        compose.runOnIdle { check(state.appearance == Appearance.SYSTEM && state.reading.theme == ThemePreferences()) }
+    }
 
     @Test fun palettesRenderAndTextContrastIsReadable() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("themeLab") == "true")
