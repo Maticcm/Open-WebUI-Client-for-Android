@@ -1,6 +1,6 @@
 # Disposable browser-session protocol check
 
-`browser_session_lab.py` verifies the native-session network protocol against the existing local Open WebUI lab. It creates a temporary regular user, requests and authorizes a session, rejects code replay, checks refresh retry and revocation, then removes the temporary user. Authorization is performed directly through the test server API: this is **not** an Android browser, loopback or OIDC end-to-end test.
+`browser_session_lab.py` verifies the native-session network protocol against the existing local Open WebUI lab. It creates a temporary regular user, requests and authorizes a session, delivers the server-issued callback to the Android loopback listener, rejects code replay, checks refresh retry and revocation, then removes the temporary user. Authorization is performed directly through the test server API and callback delivery is simulated with a socket: this is **not** an Android browser, Custom Tab or OIDC end-to-end test.
 
 Start the v0.14.0 lab on `127.0.0.1:18080` or the v0.13.5 compatibility lab on `127.0.0.1:18081`. Build and install the matching debug and Android test APKs on the disposable `OpenWebUI_Pixel10_API37_2` AVD, without uninstalling an existing app or clearing its data. Set `OWUI_LAB_ADMIN_EMAIL` and `OWUI_LAB_ADMIN_SECRET` in the local shell to that lab's administrator credentials. Do not put credentials in the repository or command history.
 
