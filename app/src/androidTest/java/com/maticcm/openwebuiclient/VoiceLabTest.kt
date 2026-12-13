@@ -14,6 +14,48 @@ import org.junit.Test
 
 /** Explicit opt-in. Sends only the generated lab phrase to the disposable emulator lab. */
 class VoiceLabTest {
+    @Test fun modelChangeDuringHandsFreeTranscriptionRequiresReview() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var state = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("first", "First"))
+        val input = Channel<ByteArray>(Channel.UNLIMITED)
+        val started = CompletableDeferred<Unit>()
+        val result = CompletableDeferred<String>()
+        val actions = mutableListOf<ClientAction>()
+        val service = object : VoiceService {
+            override suspend fun configuration() = VoiceConfig(true, true, true, false, emptyMap(),
+                "punctuation", null, VoicePreferences())
+            override suspend fun transcribe(wav: ByteArray, language: String): String {
+                started.complete(Unit)
+                return result.await()
+            }
+            override suspend fun synthesize(input: String, voice: String) = error("Unexpected playback")
+            override fun connect(chat: Conversation?, model: String, receive: (VoiceEvent) -> Unit) = error("Unexpected bridge")
+        }
+        withContext(Dispatchers.Main) {
+            val voice = VoiceController(context, service, { state }, { action ->
+                actions.add(action)
+                if (action is ClientAction.Draft) state = state.copy(draft = action.text)
+            }, { _, _, _ -> }) { input.receiveAsFlow() }
+            try {
+                voice.configure()
+                voice.begin(true)
+                check(voice.recording)
+                val speech = ByteArray(640) { if (it % 2 == 0) 0 else 64 }
+                repeat(7) { input.send(speech) }
+                repeat(60) { input.send(ByteArray(640)) }
+                withTimeout(3_000) { started.await() }
+                state = state.copy(selectedModel = ChatModel("second", "Second"))
+                result.complete("Keep this transcript")
+                withTimeout(3_000) { while (voice.transcribing) delay(10) }
+                check(actions == listOf(ClientAction.Draft("Keep this transcript")))
+                check(!voice.call && voice.error?.contains("model changed") == true)
+            } finally {
+                voice.dispose()
+                input.close()
+            }
+        }
+    }
+
     @Test fun handsFreeReportsWhenBufferedTurnsOverflow() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         var state = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("test", "Test"))
@@ -102,6 +144,7 @@ class VoiceLabTest {
         var state = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("test", "Test"))
         val input = MutableSharedFlow<ByteArray>(extraBufferCapacity = 128)
         val transcribed = CompletableDeferred<Unit>()
+        val actions = mutableListOf<ClientAction>()
         val service = object : VoiceService {
             override suspend fun configuration() = VoiceConfig(true, true, true, false, emptyMap(),
                 "punctuation", null, VoicePreferences())
@@ -113,7 +156,10 @@ class VoiceLabTest {
             override fun connect(chat: Conversation?, model: String, receive: (VoiceEvent) -> Unit) = error("Unexpected bridge")
         }
         withContext(Dispatchers.Main) {
-            val voice = VoiceController(context, service, { state }, {}, { _, _, _ -> }) { input }
+            val voice = VoiceController(context, service, { state }, { action ->
+                actions.add(action)
+                if (action is ClientAction.Draft) state = state.copy(draft = action.text)
+            }, { _, _, _ -> }) { input }
             try {
                 voice.configure()
                 voice.begin(true)
@@ -135,9 +181,11 @@ class VoiceLabTest {
                 repeat(7) { input.emit(speech) }
                 repeat(60) { input.emit(ByteArray(640)) }
                 yield()
-                state = state.copy(isBusy = false)
+                state = state.copy(isBusy = false, selectedModel = ChatModel("other", "Other"))
                 voice.observe(state)
                 withTimeout(3_000) { transcribed.await() }
+                withTimeout(3_000) { while (voice.transcribing) delay(10) }
+                check(actions == listOf(ClientAction.Draft("Hello")) && !voice.call)
             } finally {
                 voice.dispose()
             }
@@ -397,6 +445,7 @@ class VoiceLabTest {
                         true
                     } == true) { "$label timed out" }
                 }
+                var createdChatId: String? = null
                 try {
                     voice.configure()
                     waitFor("configuration") { voice.config != null }
@@ -412,6 +461,7 @@ class VoiceLabTest {
                         !state.isBusy && state.conversation?.messages?.lastOrNull()?.role == Role.ASSISTANT
                     }
                     val id = checkNotNull(model.state.value.conversation).id
+                    createdChatId = id
                     val chat = api.loadConversation(profile.endpoint, account.token, id)
                     check(chat.messages.first().text.contains("blue bicycle", true))
                     check(chat.messages.last().text.isNotBlank())
@@ -426,6 +476,7 @@ class VoiceLabTest {
                 } finally {
                     observer.cancel()
                     voice.dispose()
+                    createdChatId?.let { api.deleteConversation(profile.endpoint, account.token, it) }
                 }
             }
         }

@@ -54,7 +54,10 @@ internal class VoiceController(
         private set
     private var lastPacket: Job? = null
     private val frames = mutableListOf<ByteArray>()
-    private val pendingAudio = ArrayDeque<List<ByteArray>>()
+    private data class CapturedTurn(val frames: List<ByteArray>, val modelId: String?, val language: String)
+    private val pendingAudio = ArrayDeque<CapturedTurn>()
+    private var speakingModel: String? = null
+    private var speakingLanguage: String? = null
     private var detector = TurnDetector(900)
     private var chunks: SpeechChunks? = null
     private var queue: Channel<String>? = null
@@ -185,7 +188,12 @@ internal class VoiceController(
             if (online) it.append(frame)
             return
         }
+        val wasSpeaking = detector.speaking
         val turn = detector.push(frame, volume)
+        if (!wasSpeaking && detector.speaking) {
+            speakingModel = current().selectedModel?.id
+            speakingLanguage = options.language
+        }
         if (detector.speaking && (speakingId != null || current().isStreaming)) {
             stopPlayback()
             if (current().isStreaming) dispatch(ClientAction.Stop)
@@ -197,7 +205,9 @@ internal class VoiceController(
                 disconnect("Voice couldn’t keep up. Please try that again.")
                 return
             }
-            pendingAudio.addLast(turn)
+            pendingAudio.addLast(CapturedTurn(turn, speakingModel, speakingLanguage ?: options.language))
+            speakingModel = null
+            speakingLanguage = null
             drainAudio()
         }
     }
@@ -206,7 +216,8 @@ internal class VoiceController(
         val state = current()
         if (!call || disconnected || transcribing || busyTurn || state.isBusy || pendingAudio.isEmpty()) return
         if (!checkTarget(state) || stopForNewDraft(state)) return
-        transcribe(pendingAudio.removeFirst())
+        val turn = pendingAudio.removeFirst()
+        transcribe(turn.frames, turn.modelId, turn.language)
     }
 
     fun confirm() {
@@ -229,7 +240,8 @@ internal class VoiceController(
         return true
     }
 
-    private fun transcribe(samples: List<ByteArray>) {
+    private fun transcribe(samples: List<ByteArray>, capturedModel: String? = current().selectedModel?.id,
+        language: String = options.language) {
         if (samples.isEmpty() || stopForNewDraft(current())) return
         transcribing = true
         val session = epoch
@@ -237,7 +249,7 @@ internal class VoiceController(
             try {
                 val wav = withContext(Dispatchers.Default) { waveFile(samples) }
                 if (session != epoch || !checkTarget() || stopForNewDraft(current())) return@launch
-                val result = service.transcribe(wav, options.language)
+                val result = service.transcribe(wav, language)
                 val state = current()
                 if (session != epoch || !checkTarget(state) || stopForNewDraft(state)) return@launch
                 if (result.isBlank()) {
@@ -245,6 +257,12 @@ internal class VoiceController(
                     return@launch
                 }
                 val combined = listOf(state.draft, result).filter(String::isNotBlank).joinToString(" ")
+                if (call && state.selectedModel?.id != capturedModel) {
+                    end()
+                    dispatch(ClientAction.Draft(combined))
+                    error = "The model changed during your turn. Review the transcript before sending."
+                    return@launch
+                }
                 val send = (call || (options.autoSend && initialEditor == state.editor())) &&
                     !state.isBusy && !state.pendingUserSave && (state.activeServerRuns ?: 0) == 0 &&
                     combined.length <= 12000 && state.selectedModel != null && state.attachmentsSupported
@@ -369,6 +387,8 @@ internal class VoiceController(
     fun toggleMute() {
         muted = !muted
         detector.reset()
+        speakingModel = null
+        speakingLanguage = null
         levels = List(42) { 0f }
         if (muted) bridge?.clear()
     }
@@ -447,6 +467,8 @@ internal class VoiceController(
         transcription?.cancel()
         frames.clear()
         pendingAudio.clear()
+        speakingModel = null
+        speakingLanguage = null
         bridge?.close()
         bridge = null
         online = false
