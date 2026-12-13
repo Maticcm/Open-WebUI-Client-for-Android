@@ -46,7 +46,14 @@ internal fun OkHttpClient.observeChat(server: ServerEndpoint, token: String, ope
                     }
                     text.startsWith("44") -> close()
                     text == "1" || text == "41" -> close(IOException("Chat events disconnected"))
-                    joined -> chatChange(text)?.let { trySend(it) }
+                    joined -> chatChange(text)?.let { change ->
+                        // A dropped terminal event could leave an idle chat stale forever.
+                        // Drain the bounded queue, then rejoin and reconcile both snapshots.
+                        val sentChange = trySend(change)
+                        if (sentChange.isFailure && !sentChange.isClosed) {
+                            close(IOException("Chat event reader fell behind"))
+                        }
+                    }
                 }
             }
 
@@ -84,7 +91,7 @@ internal fun OkHttpClient.observeChat(server: ServerEndpoint, token: String, ope
             timeout.cancel()
             socket.cancel()
         }
-    }.onEach { backoff = 1_000L }.retryWhen { failure, _ ->
+    }.buffer(64).onEach { backoff = 1_000L }.retryWhen { failure, _ ->
         if (failure !is IOException) return@retryWhen false
         delay(backoff)
         backoff = (backoff * 2).coerceAtMost(30_000L)

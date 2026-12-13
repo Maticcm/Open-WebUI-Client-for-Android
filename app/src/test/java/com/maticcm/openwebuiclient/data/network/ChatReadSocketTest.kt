@@ -74,6 +74,50 @@ class ChatReadSocketTest {
         }
     }
 
+    @Test fun stalledReaderReconcilesAfterBurstWithoutReplayingWrites() = runBlocking {
+        val stalled = CompletableDeferred<Unit>()
+        val dropped = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val reconciled = CompletableDeferred<Unit>()
+        repeat(2) { connection ->
+            backend.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    webSocket.send("""0{"sid":"engine"}""")
+                }
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    if (text.startsWith("40")) webSocket.send("""40{"sid":"namespace"}""")
+                    if (connection == 0 && text.startsWith("42")) {
+                        repeat(128) { index ->
+                            webSocket.send("""42["events",{"chat_id":"$index","data":{"type":"chat:reload"}}]""")
+                        }
+                    }
+                }
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (connection == 0) dropped.complete(Unit)
+                }
+            }))
+        }
+        val reader = launch {
+            api.changes(endpoint(), "session", kotlinx.coroutines.flow.flowOf("a")).collect { change ->
+                if (change.id == null) {
+                    if (stalled.complete(Unit)) resume.await()
+                    else if (change.history && change.affects("a")) reconciled.complete(Unit)
+                }
+            }
+        }
+        try {
+            withTimeout(10_000) {
+                stalled.await()
+                dropped.await()
+                resume.complete(Unit)
+                reconciled.await()
+                assertEquals(2, backend.requestCount)
+            }
+        } finally {
+            reader.cancelAndJoin()
+        }
+    }
+
     @Test fun onlyMatchingServerConfirmationCompletesRead() = runBlocking {
         val received = CopyOnWriteArrayList<String>()
         backend.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
