@@ -1,0 +1,48 @@
+name: openwebui-oidc-lab
+services:
+  dex:
+    image: ghcr.io/dexidp/dex:v2.42.0
+    ports:
+      - "127.0.0.1:15556:15556"
+      - "127.0.0.1:18084:8080"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        cat > /tmp/issuer.yaml <<'CONFIG'
+        issuer: http://127.0.0.1:15556/dex
+        storage:
+          type: memory
+        web:
+          http: 0.0.0.0:15556
+        oauth2:
+          skipApprovalScreen: true
+        connectors:
+          - type: mockCallback
+            id: fixture
+            name: Disposable test user
+        staticClients:
+          - id: android-lab
+            name: Open WebUI lab
+            secret: local-fixture-only
+            redirectURIs:
+              - http://${OIDC_LAB_HOST:-127.0.0.1}:18084/oauth/oidc/callback
+        CONFIG
+        exec dex serve /tmp/issuer.yaml
+  web:
+    image: ghcr.io/open-webui/open-webui:${OIDC_LAB_VERSION:-v0.14.0}
+    network_mode: service:dex
+    depends_on: [dex]
+    environment:
+      ENABLE_OLLAMA_API: "False"
+      ENABLE_OPENAI_API: "False"
+      RAG_EMBEDDING_ENGINE: openai
+      OFFLINE_MODE: "True"
+      ENABLE_PERSISTENT_CONFIG: "False"
+      ENABLE_SIGNUP: "False"
+      ENABLE_OAUTH_SIGNUP: "True"
+      WEBUI_URL: http://${OIDC_LAB_HOST:-127.0.0.1}:18084
+      OAUTH_CLIENT_ID: android-lab
+      OAUTH_CLIENT_SECRET: local-fixture-only
+      OAUTH_PROVIDER_NAME: Dex
+      OPENID_PROVIDER_URL: http://127.0.0.1:15556/dex/.well-known/openid-configuration
+      OPENID_REDIRECT_URI: http://${OIDC_LAB_HOST:-127.0.0.1}:18084/oauth/oidc/callback

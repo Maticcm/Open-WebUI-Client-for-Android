@@ -24,3 +24,36 @@ With the same lab environment and matching debug and instrumentation APKs instal
 Repeat with port 18081 for 0.13.5. Use the verified disposable emulator serial.
 
 The harness creates two temporary ordinary users with identical display names. The Android test uses a temporary profile, signs in as A, B and A again, and checks typed and shared text before and after each sign-out. It restores the prior profile. The harness removes both users. This checks explicit sign-out, not process death or token expiry.
+
+## Chrome and Dex
+
+This isolated Docker project binds two loopback ports. Dex uses an in-memory mock identity connector. The fixture accepts anyone who can reach it. Never expose it publicly or reuse its client configuration. The first user is the administrator of this disposable instance. No model is configured.
+
+From the project Android shell, install matching debug and test APKs on the disposable Pixel 10 with Chrome. Verify the serial and ensure both reverse ports are unused. Run the following in PowerShell.
+
+```powershell
+$serial = "emulator-5554"
+adb -s $serial emu avd name
+adb -s $serial reverse --list
+$lab = "test-infrastructure/openwebui/oidc.compose.yaml"
+$env:OIDC_LAB_VERSION = "v0.14.0"
+$env:OIDC_LAB_HOST = "127.0.0.1"
+docker compose -f $lab up -d
+adb -s $serial reverse tcp:15556 tcp:15556
+adb -s $serial reverse tcp:18084 tcp:18084
+# Wait for startup. The following must return Dex.
+(Invoke-RestMethod http://127.0.0.1:18084/api/config).oauth.providers.oidc
+adb -s $serial shell am instrument -w -e dexLab true -e compat false -e class com.maticcm.openwebuiclient.OnboardingLabTest#dexBrowserRoundTrip com.maticcm.openwebuiclient.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+In Chrome tap **Get started**, then **Continue with Dex** within 115 seconds. The test waits for encrypted session storage, brings Android to the foreground, checks the chat editor, signs out and restores the previous profile. A fresh browser origin is required to exercise the provider redirect. Confirm the server recorded both OIDC login and callback without copying callback parameters.
+
+Clean up this disposable project after each run.
+
+```powershell
+docker compose -f $lab down -v
+adb -s $serial reverse --remove tcp:15556
+adb -s $serial reverse --remove tcp:18084
+```
+
+For the compatibility run change the version to `v0.13.5`, the host to `localhost` and the instrumentation argument to `-e compat true`. The app uses that second browser origin to avoid the previous server cookie.

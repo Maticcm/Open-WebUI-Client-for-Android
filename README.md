@@ -32,7 +32,7 @@ Open WebUI Client is an independent Android app for connecting to your [Open Web
 - Choose light or dark mode and customize fonts, conversation text size and spacing.
 - Try dictation and read-aloud with a compatible server. Voice calls are experimental.
 
-Current development builds also include selectable color palettes, custom accents and Android dynamic colors. These additions are not part of the published Beta 1 APK.
+Current development builds include selectable color palettes, custom accents and Android dynamic colors. **Continue in browser** supports server-managed sign-in. We tested Chrome with Dex OIDC on Open WebUI 0.13.5 and 0.14.0. Return to the app after the browser confirms sign-in. These additions are not part of the published Beta 1 APK.
 
 ## Quick start
 
@@ -49,7 +49,7 @@ You need Android 7.0 or later and a reachable Open WebUI server with password lo
 The counts below cover Android. Track [iPhone progress](docs/PLATFORMS.md) separately or check the [latest core sync](https://github.com/Maticcm/OpenWebUI-Mobile/actions/workflows/sync-core.yml).
 
 <!-- core-metrics:start -->
-**Core beta: 36/37 implemented; 22/37 verified.** This priority subset is distinct from the full parity inventory below.
+**Core beta: 37/37 implemented; 23/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
 
 Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are still in development. The counts below are generated from the [acceptance ledger](docs/NATIVE_REQUIREMENTS.md).
@@ -57,14 +57,14 @@ Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are st
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 163/632 | 25.79% |
-| Verified feature parity | 66/632 | 10.44% |
-| UI completion | 65/632 | 10.28% |
+| Functional implementation | 164/632 | 25.95% |
+| Verified feature parity | 67/632 | 10.60% |
+| UI completion | 66/632 | 10.44% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 89/632 | 14.08% |
+| Automated test coverage | 90/632 | 14.24% |
 | Multiplatform portability | 40/632 | 6.33% |
 
-66 VERIFIED · 97 IMPLEMENTED · 23 PARTIAL · 444 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+67 VERIFIED · 97 IMPLEMENTED · 22 PARTIAL · 444 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Automated test coverage counts requirements linked to tests. Portability counts requirements with shared Kotlin implementations. [See the technical matrix](docs/NATIVE_FEATURE_PARITY.md) for definitions and evidence.

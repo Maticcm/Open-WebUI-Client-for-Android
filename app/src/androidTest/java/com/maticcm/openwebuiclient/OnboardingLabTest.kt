@@ -25,6 +25,42 @@ import org.junit.Test
 class OnboardingLabTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    /** Only the loopback Dex fixture. Chrome may require tapping the provider on first use. */
+    @Test fun dexBrowserRoundTrip() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("dexLab") == "true")
+        check(android.os.Build.HARDWARE.startsWith("ranchu") || android.os.Build.HARDWARE.startsWith("goldfish"))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = ClientStore(context)
+        val original = runBlocking { store.load() }
+        val host = if (args.getString("compat") == "true") "localhost" else "127.0.0.1"
+        val test = ServerProfile(java.util.UUID.randomUUID().toString(), "Dex lab",
+            com.maticcm.openwebuiclient.core.ServerEndpoint("http://$host:18084", allowInsecure = true))
+        runBlocking { store.saveProfiles(original.profiles + test, test.id) }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                await(hasText("Continue in browser") and isEnabled()).performClick()
+                compose.waitUntil(20_000) { scenario.state != androidx.lifecycle.Lifecycle.State.RESUMED }
+                val record = runBlocking {
+                    kotlinx.coroutines.withTimeout(115_000) {
+                        while (store.browserSession(test) == null) kotlinx.coroutines.delay(200)
+                        checkNotNull(store.browserSession(test)).record
+                    }
+                }
+                check(record.userId.isNotBlank())
+                context.startActivity(android.content.Intent(context, MainActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                compose.waitUntil(20_000) { scenario.state == androidx.lifecycle.Lifecycle.State.RESUMED }
+                await(hasSetTextAction()).assertIsDisplayed()
+                if (args.getString("reviewChat") == "true") Thread.sleep(20_000)
+                compose.onNodeWithText("Continue in browser").assertDoesNotExist()
+                runBlocking { OpenWebUiApi().signOut(test.endpoint, record.accessToken) }
+            }
+        } finally {
+            runBlocking { store.saveProfiles(original.profiles, original.activeId) }
+        }
+    }
+
     @Test fun browserCancellation() {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(args.getString("browserUiLab") == "true")

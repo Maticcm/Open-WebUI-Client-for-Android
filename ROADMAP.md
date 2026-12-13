@@ -11,7 +11,7 @@ Android remains the release baseline. On iPhone the first milestone is a signed-
 The next milestone focuses on reliable sign-in, chat, attachments, voice and appearance. Advanced workspace, administration, collaboration and full upstream parity remain longer-term work. Counts distinguish implemented behavior from verified journeys.
 
 <!-- core-metrics:start -->
-**Core beta: 36/37 implemented; 22/37 verified.** This priority subset is distinct from the full parity inventory below.
+**Core beta: 37/37 implemented; 23/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
 
 <!-- core-checks:start -->
@@ -24,7 +24,7 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 - [x] Password sign-in · AUTH-01.01 · verified
 - [x] Restore session · AUTH-01.02 · verified
 - [x] Handle expired token · AUTH-01.03 · verified
-- [ ] OIDC sign-in · AUTH-03.02 · partial
+- [x] OIDC sign-in · AUTH-03.02 · verified
 
 **Reliable conversations**
 
@@ -70,14 +70,14 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 163/632 | 25.79% |
-| Verified feature parity | 66/632 | 10.44% |
-| UI completion | 65/632 | 10.28% |
+| Functional implementation | 164/632 | 25.95% |
+| Verified feature parity | 67/632 | 10.60% |
+| UI completion | 66/632 | 10.44% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 89/632 | 14.08% |
+| Automated test coverage | 90/632 | 14.24% |
 | Multiplatform portability | 40/632 | 6.33% |
 
-66 VERIFIED · 97 IMPLEMENTED · 23 PARTIAL · 444 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+67 VERIFIED · 97 IMPLEMENTED · 22 PARTIAL · 444 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -119,7 +119,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Authentication (3/27 verified)</summary>
+<details><summary>Authentication (4/27 verified)</summary>
 
 - [x] Password sign-in · AUTH-01.01 · verified
 - [x] Restore session · AUTH-01.02 · verified
@@ -130,7 +130,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Accept invitation · AUTH-02.02 · missing
 - [ ] Show pending approval · AUTH-02.03 · implemented
 - [ ] LDAP sign-in · AUTH-03.01 · implemented
-- [ ] OIDC sign-in · AUTH-03.02 · partial
+- [x] OIDC sign-in · AUTH-03.02 · verified
 - [ ] OAuth account sign-in · AUTH-03.03 · missing
 - [ ] Trusted reverse-proxy identity · AUTH-03.04 · missing
 - [ ] SAML federation · AUTH-03.05 · missing

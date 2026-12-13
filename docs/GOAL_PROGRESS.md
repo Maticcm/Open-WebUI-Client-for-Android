@@ -7,21 +7,21 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 163/632 | 25.79% |
-| Verified feature parity | 66/632 | 10.44% |
-| UI completion | 65/632 | 10.28% |
+| Functional implementation | 164/632 | 25.95% |
+| Verified feature parity | 67/632 | 10.60% |
+| UI completion | 66/632 | 10.44% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 89/632 | 14.08% |
+| Automated test coverage | 90/632 | 14.24% |
 | Multiplatform portability | 40/632 | 6.33% |
 
-66 VERIFIED · 97 IMPLEMENTED · 23 PARTIAL · 444 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+67 VERIFIED · 97 IMPLEMENTED · 22 PARTIAL · 444 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
 
-- AUTH-03.02 is partial. Pixel 10 API 37 dark-mode inspection found the initial browser action hard to distinguish from text. Added a thin outline, then launched Chrome and returned to cancel via emulator MCP. OnboardingLabTest.browserCancellation passed. BrowserSessionLiveLabTest exercised the app action through chat entry on 0.13.5 and 0.14.0 with simulated approval. A real provider redirect remains open.
+- AUTH-03.02 passed the Dex path. Pixel 10 API 37 dark-mode inspection found the initial browser action hard to distinguish from text. Added a thin outline, then launched Chrome and returned to cancel via emulator MCP. OnboardingLabTest.browserCancellation passed. BrowserSessionLiveLabTest exercised the app action through chat entry on 0.13.5 and 0.14.0 with simulated approval. OnboardingLabTest.dexBrowserRoundTrip then passed in Chrome against Dex 2.42.0 using a mock identity connector on both versions. Both servers recorded OIDC login 302, callback 307, session authorization 200 and exchange 200. The test foregrounded the app and checked the native editor.
 
 
 - CHAT-02.07 on Pixel 10 API 37 and 0.14.0 passed ChatProcessKillLabTest.unsentTextAcrossProcesses with chatBetaLab true and unsentStage write, force-stop, then unsentStage restore. Separate new-chat and saved-chat text survived a PID change and both cleared after deletion. PendingUserSaveRaceTest checked the atomic send handoff. DraftIsolationLabTest passed both backend versions. The expanded test checked an attachment-only checkpoint, then recovered a saved-chat draft with its original PNG ID and confirmed access on the server. First edits, attachment changes, clears and activity stop trigger asynchronous writes. Continued typing checkpoints at roughly 300 ms intervals. Termination before commit can lose recent changes. Recovery does not resume incomplete uploads.
@@ -95,4 +95,4 @@ The upstream browser-based [native session investigation](architecture/NATIVE_SE
 
 Native browser-session request, exchange and refresh network contracts now have deterministic unit tests and passed opt-in API 37 protocol checks on v0.13.5 and v0.14.0. The test authorizes directly through the lab server, rejects replay and verifies refresh retry before revoking its synthetic session. Browser UI, durable token rotation and actual OIDC remain unimplemented; these checks do not establish OAuth parity.
 
-An isolated encrypted browser-session record and an IPv4 loopback callback listener now have unit tests. The listener also received real server-issued callbacks in API 37 socket tests against both local server versions. ClientStore now persists encrypted rotation revisions. BrowserSessionLiveLabTest passed competing proposals, lost-response retry, another rotation and sign-out on both servers. The Android startup path restored chat and the correct welcome draft after rotation. Pending-send recovery survived a change of access token and both servers denied refresh after app sign-out. Foreground renewal passed both labs with an injected clock and real rotations while chat was idle. Browser provider sign-in, process death during rotation and renewal mid-stream remain open.
+An isolated encrypted browser-session record and an IPv4 loopback callback listener now have unit tests. The listener also received real server-issued callbacks in API 37 socket tests against both local server versions. ClientStore now persists encrypted rotation revisions. BrowserSessionLiveLabTest passed competing proposals, lost-response retry, another rotation and sign-out on both servers. The Android startup path restored chat and the correct welcome draft after rotation. Pending-send recovery survived a change of access token and both servers denied refresh after app sign-out. Foreground renewal passed both labs with an injected clock and real rotations while chat was idle. Process death during rotation and renewal mid-stream remain open.
