@@ -3,6 +3,9 @@ package com.maticcm.openwebuiclient.data.network
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.AttachmentInput
+import com.maticcm.openwebuiclient.core.BrowserSessionChallenge
+import com.maticcm.openwebuiclient.core.BrowserSessionExchange
+import com.maticcm.openwebuiclient.core.BrowserSessionTokens
 import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
@@ -46,6 +49,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
@@ -204,6 +208,75 @@ class OpenWebUiApi : OpenWebUiGateway {
         }
         return Account(token = token, displayName = result.string("name").orEmpty())
     }
+
+    override suspend fun requestBrowserSession(server: ServerEndpoint, challenge: BrowserSessionChallenge): String {
+        val name = challenge.name.trim()
+        if (name.length !in 1..100 || name.any { it.isISOControl() } ||
+            !validLoopbackRedirect(challenge.redirectUri) ||
+            !BROWSER_STATE.matches(challenge.state) || !BROWSER_CHALLENGE.matches(challenge.codeChallenge)) {
+            throw invalidBrowserRequest()
+        }
+        val response = request(server, listOf("api", "v1", "auths", "sessions", "requests"), onboarding = true,
+            body = buildJsonObject {
+                put("name", name)
+                put("redirect_uri", challenge.redirectUri)
+                put("state", challenge.state)
+                put("code_challenge", challenge.codeChallenge)
+            }).objectValue()
+        return response.requiredString("session_id").takeIf(BROWSER_UUID::matches) ?: throw invalidResponse()
+    }
+
+    override suspend fun exchangeBrowserSession(server: ServerEndpoint, exchange: BrowserSessionExchange): BrowserSessionTokens {
+        if (!BROWSER_UUID.matches(exchange.sessionId) || !validBrowserSecret(exchange.code) ||
+            !BROWSER_VERIFIER.matches(exchange.codeVerifier) || !validLoopbackRedirect(exchange.redirectUri)) {
+            throw invalidBrowserRequest()
+        }
+        val response = request(server, listOf("api", "v1", "auths", "sessions", "exchange"), onboarding = true,
+            body = buildJsonObject {
+                put("session_id", exchange.sessionId)
+                put("code", exchange.code)
+                put("code_verifier", exchange.codeVerifier)
+                put("redirect_uri", exchange.redirectUri)
+            }).objectValue()
+        return browserSessionTokens(response, exchange.sessionId)
+    }
+
+    override suspend fun refreshBrowserSession(
+        server: ServerEndpoint, sessionId: String, refreshToken: String, requestId: String,
+    ): BrowserSessionTokens {
+        if (!BROWSER_UUID.matches(sessionId) || !validBrowserSecret(refreshToken) || !BROWSER_UUID.matches(requestId)) {
+            throw invalidBrowserRequest()
+        }
+        val response = request(server, listOf("api", "v1", "auths", "sessions", "refresh"), onboarding = true,
+            body = buildJsonObject {
+                put("refresh_token", refreshToken)
+                put("request_id", requestId)
+            }).objectValue()
+        return browserSessionTokens(response, sessionId)
+    }
+
+    private fun browserSessionTokens(response: JsonObject, expectedSessionId: String): BrowserSessionTokens {
+        val sessionId = response.requiredString("session_id")
+        val accessToken = response.requiredString("token")
+        val refreshToken = response.requiredString("refresh_token")
+        val expiresAt = (response["expires_at"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+        val refreshExpiresAt = (response["refresh_expires_at"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
+        if (!BROWSER_UUID.matches(sessionId) || !sessionId.equals(expectedSessionId, ignoreCase = true) ||
+            response.string("token_type") != "Bearer" || !validBrowserSecret(accessToken) ||
+            !validBrowserSecret(refreshToken) || expiresAt == null || expiresAt <= 0 ||
+            refreshExpiresAt == null || refreshExpiresAt < expiresAt) throw invalidResponse()
+        return BrowserSessionTokens(sessionId, accessToken, expiresAt, refreshToken, refreshExpiresAt)
+    }
+
+    private fun validLoopbackRedirect(value: String): Boolean {
+        if (value.length > 2048 || !BROWSER_REDIRECT.matches(value)) return false
+        val url = value.toHttpUrlOrNull() ?: return false
+        return url.scheme == "http" && url.host == "127.0.0.1" && url.port in 1..65535 &&
+            url.username.isEmpty() && url.password.isEmpty() && url.query == null && url.fragment == null
+    }
+
+    private fun validBrowserSecret(value: String): Boolean = value.length in 1..8192 && value.all { it in '!'..'~' }
+    private fun invalidBrowserRequest() = ApiException(null, "Invalid browser sign-in request.")
 
     override suspend fun getModels(server: ServerEndpoint, token: String): List<ChatModel> =
         request(server, listOf("api", "models"), token)
@@ -698,6 +771,11 @@ class OpenWebUiApi : OpenWebUiGateway {
     }
 
     private companion object {
+        val BROWSER_UUID = Regex("""[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""")
+        val BROWSER_STATE = Regex("""[A-Za-z0-9_-]{32,256}""")
+        val BROWSER_CHALLENGE = Regex("""[A-Za-z0-9_-]{43}""")
+        val BROWSER_VERIFIER = Regex("""[A-Za-z0-9._~-]{43,128}""")
+        val BROWSER_REDIRECT = Regex("""http://127\.0\.0\.1:[0-9]{1,5}(?:/[^?#\s]*)?""")
         val JSON = "application/json".toMediaType()
         val VERSION = Regex("""[vV]?[0-9]+(?:\.[0-9]+)+(?:[A-Za-z+-][A-Za-z0-9.+_-]*)?""")
         val CHAT_PATH = listOf("api", "v1", "chats")

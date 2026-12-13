@@ -2,6 +2,8 @@ package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.AttachmentInput
+import com.maticcm.openwebuiclient.core.BrowserSessionChallenge
+import com.maticcm.openwebuiclient.core.BrowserSessionExchange
 import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
@@ -94,6 +96,113 @@ class OpenWebUiApiTest {
         val entity = Json.parseToJsonElement(request.body.readUtf8()).objectValue()
         assertEquals("fixture@example.test", entity.string("email"))
         assertEquals("synthetic-password", entity.string("password"))
+    }
+
+    @Test
+    fun browserSessionRequestKeepsPrefixAndExactChallenge() = runBlocking {
+        val sessionId = "12345678-1234-1234-1234-123456789abc"
+        val state = "s".repeat(32)
+        val challenge = "c".repeat(43)
+        val request = BrowserSessionChallenge(" Phone ", "http://127.0.0.1:49152/callback", state, challenge)
+        backend.enqueue(json("""{"session_id":"$sessionId"}"""))
+        assertEquals(sessionId, api.requestBrowserSession(lab(), request))
+        val sent = backend.takeRequest()
+        assertEquals("POST", sent.method)
+        assertEquals("/webui/api/v1/auths/sessions/requests", sent.path)
+        assertNull(sent.getHeader("Authorization"))
+        val payload = Json.parseToJsonElement(sent.body.readUtf8()).objectValue()
+        assertEquals(setOf("name", "redirect_uri", "state", "code_challenge"), payload.keys)
+        assertEquals("Phone", payload.string("name"))
+        assertEquals("http://127.0.0.1:49152/callback", payload.string("redirect_uri"))
+        assertEquals(state, payload.string("state"))
+        assertEquals(challenge, payload.string("code_challenge"))
+        assertFalse(request.toString().contains(state))
+    }
+
+    @Test
+    fun browserSessionRejectsInvalidInputBeforeNetwork() {
+        fun challenge(redirect: String = "http://127.0.0.1:49152/callback", state: String = "s".repeat(32),
+            code: String = "c".repeat(43), name: String = "Phone") = BrowserSessionChallenge(name, redirect, state, code)
+        val invalid = listOf(
+            challenge(redirect = "http://localhost:49152/callback"),
+            challenge(redirect = "http://127.0.0.1/callback"),
+            challenge(redirect = "http://127.0.0.1:0/callback"),
+            challenge(redirect = "http://127.0.0.1:49152/callback?code=x"),
+            challenge(redirect = "http://evil@127.0.0.1:49152/callback"),
+            challenge(redirect = "https://127.0.0.1:49152/callback"),
+            challenge(state = "short"), challenge(code = "c".repeat(42)), challenge(name = "x".repeat(101)),
+        )
+        invalid.forEach { value ->
+            val error = assertThrows(ApiException::class.java) { runBlocking { api.requestBrowserSession(lab(), value) } }
+            assertFalse(error.message.orEmpty().contains(value.state))
+        }
+        assertThrows(ApiException::class.java) { runBlocking {
+            api.exchangeBrowserSession(lab(), BrowserSessionExchange("bad", "code", "v".repeat(43), "http://127.0.0.1:49152/callback"))
+        } }
+        assertThrows(ApiException::class.java) { runBlocking {
+            api.refreshBrowserSession(lab(), "12345678-1234-1234-1234-123456789abc", "refresh", "not-uuid")
+        } }
+        assertNull(backend.takeRequest(200, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun browserSessionExchangeAndRefreshPreserveIdentifiersAndSecrets() = runBlocking {
+        val sessionId = "12345678-1234-1234-1234-123456789abc"
+        val requestId = "abcdef01-2345-6789-abcd-ef0123456789"
+        val redirect = "http://127.0.0.1:49152/callback"
+        val verifier = "v".repeat(43)
+        val exchange = BrowserSessionExchange(sessionId, "private-code", verifier, redirect)
+        val response = """{"session_id":"$sessionId","token":"private-access","token_type":"Bearer","expires_at":1700000000,"refresh_token":"private-refresh","refresh_expires_at":1700001000}"""
+        backend.enqueue(json(response))
+        val tokens = api.exchangeBrowserSession(lab(), exchange)
+        assertEquals(sessionId, tokens.sessionId)
+        assertEquals("private-access", tokens.accessToken)
+        assertEquals(1700000000L, tokens.expiresAt)
+        assertEquals("private-refresh", tokens.refreshToken)
+        assertEquals(1700001000L, tokens.refreshExpiresAt)
+        assertFalse(tokens.toString().contains("private"))
+        assertFalse(exchange.toString().contains("private"))
+        val sent = backend.takeRequest()
+        assertEquals("/webui/api/v1/auths/sessions/exchange", sent.path)
+        assertNull(sent.getHeader("Authorization"))
+        val payload = Json.parseToJsonElement(sent.body.readUtf8()).objectValue()
+        assertEquals(sessionId, payload.string("session_id"))
+        assertEquals("private-code", payload.string("code"))
+        assertEquals(verifier, payload.string("code_verifier"))
+        assertEquals(redirect, payload.string("redirect_uri"))
+        backend.enqueue(json(response))
+        api.refreshBrowserSession(lab(), sessionId, "private-refresh", requestId)
+        val refresh = backend.takeRequest()
+        assertEquals("/webui/api/v1/auths/sessions/refresh", refresh.path)
+        assertNull(refresh.getHeader("Authorization"))
+        val refreshBody = Json.parseToJsonElement(refresh.body.readUtf8()).objectValue()
+        assertEquals(setOf("refresh_token", "request_id"), refreshBody.keys)
+        assertEquals("private-refresh", refreshBody.string("refresh_token"))
+        assertEquals(requestId, refreshBody.string("request_id"))
+    }
+
+    @Test
+    fun browserSessionRejectsMalformedResponsesAndRedactsServerErrors() {
+        val sessionId = "12345678-1234-1234-1234-123456789abc"
+        val requestId = "abcdef01-2345-6789-abcd-ef0123456789"
+        val response = """{"session_id":"$sessionId","token":"access","token_type":"Bearer","expires_at":20,"refresh_token":"refresh","refresh_expires_at":30}"""
+        val invalid = listOf(
+            response.replace(sessionId, "deadbeef-1234-1234-1234-123456789abc"),
+            response.replace("\"Bearer\"", "\"Other\""),
+            response.replace("\"expires_at\":20", "\"expires_at\":\"20\""),
+            response.replace("\"refresh_expires_at\":30", "\"refresh_expires_at\":19"),
+            response.replace("\"refresh\"", "\"\""),
+        )
+        invalid.forEach { body ->
+            backend.enqueue(json(body))
+            assertThrows(ApiException::class.java) { runBlocking { api.refreshBrowserSession(lab(), sessionId, "refresh", requestId) } }
+        }
+        backend.enqueue(json("""{"detail":"private-refresh"}""").setResponseCode(401))
+        val failure = assertThrows(ApiException::class.java) { runBlocking {
+            api.refreshBrowserSession(lab(), sessionId, "private-refresh", requestId)
+        } }
+        assertEquals(401, failure.status)
+        assertFalse(failure.message.orEmpty().contains("private-refresh"))
     }
 
     @Test

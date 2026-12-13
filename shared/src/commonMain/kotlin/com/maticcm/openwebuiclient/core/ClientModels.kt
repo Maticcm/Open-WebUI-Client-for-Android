@@ -17,6 +17,17 @@ data class ServerProfile(
 
 class Account(val token: String, val displayName: String, val captureSessionId: String? = null)
 data class SignInCapabilities(val passwordEnabled: Boolean = true, val ldapEnabled: Boolean = false)
+// These types deliberately avoid generated toString methods: state, authorization
+// codes, PKCE verifiers and refresh tokens must not appear in logs.
+class BrowserSessionChallenge(val name: String, val redirectUri: String, val state: String, val codeChallenge: String)
+class BrowserSessionExchange(val sessionId: String, val code: String, val codeVerifier: String, val redirectUri: String)
+class BrowserSessionTokens(
+    val sessionId: String,
+    val accessToken: String,
+    val expiresAt: Long,
+    val refreshToken: String,
+    val refreshExpiresAt: Long,
+)
 data class ChatModel(
     val id: String,
     val name: String,
@@ -204,6 +215,9 @@ interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
     suspend fun signInCapabilities(server: ServerEndpoint): SignInCapabilities
     suspend fun signIn(server: ServerEndpoint, email: String, password: String): Account
     suspend fun signInLdap(server: ServerEndpoint, username: String, password: String): Account
+    suspend fun requestBrowserSession(server: ServerEndpoint, challenge: BrowserSessionChallenge): String
+    suspend fun exchangeBrowserSession(server: ServerEndpoint, exchange: BrowserSessionExchange): BrowserSessionTokens
+    suspend fun refreshBrowserSession(server: ServerEndpoint, sessionId: String, refreshToken: String, requestId: String): BrowserSessionTokens
     suspend fun getModels(server: ServerEndpoint, token: String): List<ChatModel>
     suspend fun getChatPermissions(server: ServerEndpoint, token: String): ChatPermissions
     suspend fun uploadAttachment(
