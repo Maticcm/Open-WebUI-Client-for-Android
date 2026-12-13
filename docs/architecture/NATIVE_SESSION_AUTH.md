@@ -16,4 +16,6 @@ Portable protocol models and Android network methods now cover request, exchange
 
 The encrypted record authenticates its profile and endpoint, but does not itself enforce storage revisions, rollback protection or server-user identity matching. JSON encoding and decoding also create immutable strings that cannot be reliably erased by clearing byte buffers. Those limitations must be considered when integrating persistent rotation.
 
+Shared refresh transitions now propose a journal before sending and accept a rotated token only for the expected revision, owner, server session, request ID and independently verified user. A retry reuses the already prepared request ID. JVM tests cover stale and competing proposals, identity changes and malformed records. These functions are still isolated: the encrypted envelope does not yet persist the revision, and no production store performs the required atomic compare-and-swap. They do not prove crash recovery or protect existing pending messages on their own.
+
 Actual OIDC parity additionally needs a disposable issuer and a real Android browser flow, including state/PKCE mismatches, replay, expiry, refresh races, process death and revocation. Upstream's optional provider-token exchange is a different API and should not be confused with the native session exchange.
