@@ -30,7 +30,13 @@ class PendingUserSaveRaceTest {
             val account = checkNotNull(store.loadSession(profile))
             val first = PendingUserSaveRecord(null, "message-1", "first", "first", "model", emptyList())
             val second = first.copy(messageId = "message-2", text = "second", draft = "second")
-            val oldEnvelope = store.savePendingUserSave(profile, account, first)
+            val retained = listOf(UnsentText("other", "different chat"))
+            val editors = retained + UnsentText(null, first.draft)
+            store.saveUnsent(profile, account, editors)
+            assertEquals(editors, store.loadUnsent(profile, account))
+            val oldEnvelope = store.savePendingUserSave(profile, account, first, editors)
+            store.saveUnsent(profile, account, editors) // Late write arriving after the pending save.
+            assertEquals(retained, store.loadUnsent(profile, account))
             store.clearPendingUserSave(profile, account, oldEnvelope)
             val newEnvelope = store.savePendingUserSave(profile, account, second)
             assertNotEquals(oldEnvelope, newEnvelope)
@@ -55,6 +61,8 @@ class PendingUserSaveRaceTest {
             assertNull(store.interrupted(profile, account, chat.id))
             store.saveSession(profile, Account("new-token", "Other"))
             val other = checkNotNull(store.loadSession(profile))
+            store.saveUnsent(profile, account, editors)
+            assertEquals(emptyList<UnsentText>(), store.loadUnsent(profile, other))
             assertNull(store.interrupted(profile, other, chat.id))
             assertNull(store.interrupted(profile, other, "live"))
             assertThrows(IllegalStateException::class.java) {

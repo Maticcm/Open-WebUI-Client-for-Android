@@ -40,6 +40,20 @@ internal object InterruptedReplyCipher {
         Json.decodeFromString(InterruptedReply.serializer(), cipher.decrypt(envelope, profile, session, key))
 }
 
+@Serializable
+internal data class UnsentText(val chatId: String?, val text: String)
+
+internal object UnsentCipher {
+    private val cipher = RecoveryCipher("unsent-text", 2_000_000)
+    private val serializer = kotlinx.serialization.builtins.ListSerializer(UnsentText.serializer())
+
+    fun encrypt(values: List<UnsentText>, profile: ServerProfile, session: String, key: SecretKey) =
+        cipher.encrypt(Json.encodeToString(serializer, values), profile, session, key)
+
+    fun decrypt(bytes: ByteArray, profile: ServerProfile, session: String, key: SecretKey) =
+        Json.decodeFromString(serializer, cipher.decrypt(bytes, profile, session, key))
+}
+
 private class RecoveryCipher(private val domain: String, private val limit: Int) {
     private companion object {
         const val VERSION: Byte = 1

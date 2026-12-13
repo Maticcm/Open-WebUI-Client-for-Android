@@ -68,6 +68,7 @@ class ClientStore(context: Context) {
                     preferences.remove(pendingUserSaveKey(old.id))
                     preferences.remove(interruptedKey(old.id))
                     preferences.remove(streamKey(old.id))
+                    preferences.remove(unsentKey(old.id))
                 }
             }
             preferences[PROFILES] = json.encodeToString(profileList, profiles)
@@ -125,6 +126,7 @@ class ClientStore(context: Context) {
             preferences.remove(pendingUserSaveKey(profile.id))
             preferences.remove(interruptedKey(profile.id))
             preferences.remove(streamKey(profile.id))
+            preferences.remove(unsentKey(profile.id))
         }
     }
 
@@ -166,8 +168,44 @@ class ClientStore(context: Context) {
         return null
     }
 
-    internal suspend fun savePendingUserSave(profile: ServerProfile, account: Account, pending: PendingUserSaveRecord): String {
+    private suspend fun encodeUnsent(profile: ServerProfile, session: String, values: List<UnsentText>): String? {
+        if (values.isEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            val key = checkNotNull(SessionKeys.get(create = false))
+            Base64.encodeToString(UnsentCipher.encrypt(values, profile, session, key), Base64.NO_WRAP)
+        }
+    }
+
+    internal suspend fun saveUnsent(profile: ServerProfile, account: Account, values: List<UnsentText>) {
+        val session = account.captureSessionId ?: return
+        val envelope = encodeUnsent(profile, session, values)
+        store.edit { prefs ->
+            val owner = prefs[sessionKey(profile.id)] ?: return@edit
+            if (!prefs.containsProfile(profile) || sessionFingerprint(owner) != session ||
+                prefs[pendingUserSaveKey(profile.id)] != null) return@edit
+            val key = unsentKey(profile.id)
+            if (envelope == null) prefs.remove(key) else prefs[key] = envelope
+        }
+    }
+
+    internal suspend fun loadUnsent(profile: ServerProfile, account: Account): List<UnsentText> {
+        val session = account.captureSessionId ?: return emptyList()
+        val snapshot = store.data.first()
+        val encoded = snapshot[unsentKey(profile.id)] ?: return emptyList()
+        val owner = snapshot[sessionKey(profile.id)] ?: return emptyList()
+        if (!snapshot.containsProfile(profile) || sessionFingerprint(owner) != session) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val key = checkNotNull(SessionKeys.get(create = false))
+            UnsentCipher.decrypt(Base64.decode(encoded, Base64.NO_WRAP), profile, session, key)
+        }
+    }
+
+    internal suspend fun savePendingUserSave(
+        profile: ServerProfile, account: Account, pending: PendingUserSaveRecord,
+        remaining: List<UnsentText> = emptyList(),
+    ): String {
         val session = requireNotNull(account.captureSessionId) { "No saved account identity for pending message." }
+        val otherDrafts = encodeUnsent(profile, session, remaining.filterNot { it.chatId == pending.chatId })
         val encrypted = withContext(Dispatchers.IO) {
             val key = checkNotNull(SessionKeys.get(create = true))
             Base64.encodeToString(PendingUserSaveCipher.encrypt(pending, profile, session, key), Base64.NO_WRAP)
@@ -180,6 +218,9 @@ class ClientStore(context: Context) {
             check(preferences[pendingUserSaveKey(profile.id)] == null) {
                 "A previous message is awaiting recovery."
             }
+            // Atomically transfer ownership of the sent text to the recovery record.
+            if (otherDrafts == null) preferences.remove(unsentKey(profile.id))
+            else preferences[unsentKey(profile.id)] = otherDrafts
             preferences[pendingUserSaveKey(profile.id)] = encrypted
         }
         return encrypted
@@ -228,6 +269,7 @@ private val json = Json { ignoreUnknownKeys = true }
 private val profileList = ListSerializer(ServerProfile.serializer())
 
 private fun sessionKey(id: String) = stringPreferencesKey("session:$id")
+private fun unsentKey(id: String) = stringPreferencesKey("unsent-text:$id")
 private fun streamKey(id: String) = stringPreferencesKey("live-reply:$id")
 private fun interruptedKey(id: String) = stringPreferencesKey("interrupted-reply:$id")
 private fun pendingUserSaveKey(id: String) = stringPreferencesKey("pending-user-save:$id")

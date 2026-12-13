@@ -51,6 +51,7 @@ import java.util.UUID
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import com.maticcm.openwebuiclient.data.local.UnsentText
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -87,6 +88,8 @@ internal class ClientViewModel(
     private val pendingReads = mutableMapOf<String, Job>()
     private val cache = com.maticcm.openwebuiclient.core.ConversationCache()
     private var reloadChatId: String? = null
+    private var draftWrite: Job? = null
+    private var draftsReady = false
     private val drafts = linkedMapOf<String?, EditorDraft>()
 
     private val voiceTurns = VoiceTurnQueue(::identifier)
@@ -410,9 +413,11 @@ internal class ClientViewModel(
     }
 
     private suspend fun activate(profile: ServerProfile, justChecked: Boolean = false) {
+        draftWrite?.join()
         val switchingServers = current.activeProfile?.id?.let { it != profile.id } == true
         cache.clear()
         reloadChatId = null
+        draftsReady = false
         drafts.clear()
         account = null
         pendingUserSave = null
@@ -475,10 +480,23 @@ internal class ClientViewModel(
         } catch (failure: Exception) {
             if (failure is CancellationException || failure is ApiException && failure.status == 401) throw failure
             if (current.accountName == null) revealChat(session)
-            restorePendingUserSave(profile, session)
+            restoreEditors(profile, session)
             throw failure
         }
+        restoreEditors(profile, session)
+    }
+
+    private suspend fun restoreEditors(profile: ServerProfile, session: Account) {
+        val saved = recoveryOrNull { store.loadUnsent(profile, session) }.orEmpty()
+        for (entry in saved) {
+            if (entry.chatId != null) drafts[entry.chatId] = EditorDraft(entry.text)
+            else if (current.draft.isEmpty()) update { it.copy(draft = entry.text) }
+            else if (current.draft != entry.text) update {
+                it.copy(alternateDrafts = it.alternateDrafts + EditorDraft(entry.text))
+            }
+        }
         restorePendingUserSave(profile, session)
+        draftsReady = true
     }
 
     private fun revealChat(session: Account) {
@@ -920,6 +938,7 @@ internal class ClientViewModel(
         recoveryOrNull { store.interrupted(profile, session, id) { true } }
         cache.remove(id)
         drafts.remove(id)
+        queueDraftWrite()
         val editor = if (current.conversation?.id == id) drafts.remove(null) ?: EditorDraft() else null
         update {
             it.copy(staleConversation = it.staleConversation && editor == null,
@@ -1056,7 +1075,9 @@ internal class ClientViewModel(
             val pending = PendingUserSave(profile.id, session, previous?.id, user, model.id, current.draft, files)
             // Commit the recovery record before the server request. A process kill at any
             // later point must not turn an ambiguous server write into a blind replay.
-            val envelope = store.savePendingUserSave(profile, session, pending.record())
+            draftWrite?.cancel()
+            draftWrite?.join()
+            val envelope = store.savePendingUserSave(profile, session, pending.record(), unsentSnapshot())
             pendingUserSave = pending
             pendingUserSaveEnvelope = envelope
             update { it.copy(isSending = true, pendingUserSave = true) }
@@ -1413,6 +1434,7 @@ internal class ClientViewModel(
         generation++
         cache.clear()
         reloadChatId = null
+        draftsReady = false
         drafts.clear()
         val profileId = current.activeProfile?.id
         if (profileId != null) {
@@ -1485,7 +1507,39 @@ internal class ClientViewModel(
 
     private fun identifier() = UUID.randomUUID().toString()
     private fun ServerProfile.requiresHttpConsent() = endpoint.baseUrl.startsWith("http://") && !endpoint.allowInsecure
-    private inline fun update(transform: (ClientState) -> ClientState) = mutableState.update(transform)
+    private fun unsentSnapshot(): List<UnsentText> = buildList {
+        val active = current.conversation?.id
+        for ((id, editor) in drafts) {
+            if (id != active && editor.text.isNotBlank()) add(UnsentText(id, editor.text))
+        }
+        if (current.draft.isNotBlank()) add(UnsentText(active, current.draft))
+        current.alternateDrafts.filter { it.text.isNotBlank() }.forEach { add(UnsentText(null, it.text)) }
+    }
+
+    fun flushDrafts() {
+        if (draftWrite?.isActive == true) queueDraftWrite(immediate = true)
+    }
+
+    private fun queueDraftWrite(immediate: Boolean = false) {
+        val profile = current.activeProfile ?: return
+        val owner = account ?: return
+        if (!draftsReady || current.pendingUserSave || owner.captureSessionId == null) return
+        draftWrite?.cancel()
+        draftWrite = viewModelScope.launch {
+            if (!immediate) kotlinx.coroutines.delay(300)
+            if (account === owner && draftsReady && !current.pendingUserSave) {
+                val snapshot = unsentSnapshot()
+                recoveryOrNull { store.saveUnsent(profile, owner, snapshot) }
+            }
+        }
+    }
+
+    private inline fun update(transform: (ClientState) -> ClientState) {
+        val before = current
+        mutableState.update(transform)
+        if (before.draft != current.draft || before.conversation?.id != current.conversation?.id ||
+            before.pendingUserSave != current.pendingUserSave) queueDraftWrite()
+    }
 
     private companion object {
         const val MAX_REPLY_LENGTH = 2_000_000

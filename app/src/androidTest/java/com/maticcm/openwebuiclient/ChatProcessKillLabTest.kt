@@ -27,6 +27,71 @@ class ChatProcessKillLabTest {
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
     }
 
+    @Test fun unsentTextAcrossProcesses() {
+        requireLab()
+        val stage = InstrumentationRegistry.getArguments().getString("unsentStage")
+        assumeTrue(stage == "write" || stage == "restore")
+        val file = File(context.filesDir, "unsent-stage.json")
+        val store = ClientStore(context)
+        runBlocking(Dispatchers.Main) {
+            val profiles = store.load()
+            val active = profiles.profiles.single { it.id == profiles.activeId }
+            check(active.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(active))
+            val text = "Unsent before restart — 世界"
+            val api = OpenWebUiApi()
+            val chatText = "Only in the saved chat"
+            if (stage == "write") {
+                check(!file.exists())
+                val temporary = active.copy(id = UUID.randomUUID().toString(), name = "Unsent test")
+                val message = ChatMessage(UUID.randomUUID().toString(), Role.USER, "Draft recovery fixture")
+                val chat = api.saveConversation(active.endpoint, session.token,
+                    Conversation("", "Draft recovery fixture", listOf(message), modelId = "fixture-model"))
+                file.writeText(JSONObject().put("chat", chat.id).put("pid", Process.myPid()).put("original", active.id)
+                    .put("temporary", temporary.id).toString())
+                store.saveProfiles(profiles.profiles + temporary, temporary.id)
+                store.saveSession(temporary, session)
+                val model = ClientViewModel(OpenWebUiApi(), store)
+                withTimeout(20_000) { model.state.first { !it.isBusy && it.accountName != null } }
+                model.dispatch(ClientAction.Draft("superseded"))
+                model.dispatch(ClientAction.Draft(text))
+                model.dispatch(ClientAction.OpenConversation(chat.id))
+                withTimeout(10_000) { model.state.first { !it.isBusy && it.conversation?.id == chat.id } }
+                check(model.state.value.draft.isEmpty())
+                model.dispatch(ClientAction.Draft(chatText))
+                model.flushDrafts()
+                val owner = checkNotNull(store.loadSession(temporary))
+                withTimeout(5_000) {
+                    while (store.loadUnsent(temporary, owner).associate { it.chatId to it.text } !=
+                        mapOf(null to text, chat.id to chatText)) kotlinx.coroutines.delay(50)
+                }
+                check(store.loadUnsent(active, session).none { it.text == text })
+            } else {
+                val record = JSONObject(file.readText())
+                check(active.id == record.getString("temporary") && Process.myPid() != record.getInt("pid"))
+                try {
+                    val model = ClientViewModel(OpenWebUiApi(), store)
+                    val restored = withTimeout(20_000) { model.state.first { !it.isBusy && it.accountName != null } }
+                    check(restored.draft == text && restored.conversation == null && !restored.pendingUserSave)
+                    model.dispatch(ClientAction.OpenConversation(record.getString("chat")))
+                    val opened = withTimeout(10_000) { model.state.first { !it.isBusy && it.conversation != null } }
+                    check(opened.draft == chatText)
+                    model.dispatch(ClientAction.Draft(""))
+                    model.dispatch(ClientAction.NewChat)
+                    check(model.state.value.draft == text)
+                    model.dispatch(ClientAction.Draft(""))
+                    withTimeout(5_000) {
+                        while (store.loadUnsent(active, session).isNotEmpty()) kotlinx.coroutines.delay(50)
+                    }
+                } finally {
+                    store.saveProfiles(profiles.profiles.filterNot { it.id == active.id }, record.getString("original"))
+                    check(file.delete())
+                    api.deleteConversation(active.endpoint, session.token, record.getString("chat"))
+                }
+            }
+        }
+    }
+
     @Test fun killDuringLiveReply() {
         requireLab()
         assumeTrue(InstrumentationRegistry.getArguments().getString("killStreaming") == "true")

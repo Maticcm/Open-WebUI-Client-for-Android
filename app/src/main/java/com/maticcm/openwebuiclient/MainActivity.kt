@@ -31,6 +31,11 @@ class MainActivity : ComponentActivity() {
         viewModelFactory { initializer { ClientViewModel(OpenWebUiApi(), ClientStore(applicationContext)) } }
     }
 
+    override fun onStop() {
+        model.flushDrafts()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

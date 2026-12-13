@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Android saves unsent text encrypted on this device. Reopen a conversation to resume typing. Sign-out removes these drafts. Attachments are not restored with unsent text.
+
 - Android can stop replies started on another device. Confirm **Stop** to cancel your active server replies in the open chat. Your draft stays in place.
 
 - If another device deletes the open chat, Android keeps the unsent message in a new composer. Use **Switch draft** to return to a separate unsent welcome draft. Neither message is sent automatically.
