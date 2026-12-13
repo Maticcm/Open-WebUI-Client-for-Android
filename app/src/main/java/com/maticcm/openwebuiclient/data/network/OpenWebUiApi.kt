@@ -18,6 +18,7 @@ import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
 import com.maticcm.openwebuiclient.core.ReplyEvent
+import com.maticcm.openwebuiclient.core.replyEvents
 import com.maticcm.openwebuiclient.core.ServerEndpoint
 import com.maticcm.openwebuiclient.core.SignInCapabilities
 import com.maticcm.openwebuiclient.core.isRasterAttachmentType
@@ -678,7 +679,7 @@ class OpenWebUiApi : OpenWebUiGateway {
                         response.readChatEvents { send(it) }
                     } else {
                         val payload = response.readJson().objectValue()
-                        val events = payload.replyEvents("message")
+                        val events = payload.replyEvents("message", ::normalizeCitationUrl)
                         if (events.none { it is ReplyEvent.Text }) throw invalidResponse()
                         events.forEach { send(it) }
                     }

@@ -4,12 +4,14 @@ import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
-import com.maticcm.openwebuiclient.core.Citation
+import com.maticcm.openwebuiclient.core.MAX_EVENT_CHARS
+import com.maticcm.openwebuiclient.core.ReplyStreamDecoder
+import com.maticcm.openwebuiclient.core.citations
+import com.maticcm.openwebuiclient.core.reasoningText
 import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -18,7 +20,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Response
@@ -26,7 +27,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okio.BufferedSource
 
 private const val MAX_JSON_BYTES = 16L * 1024 * 1024
-private const val MAX_EVENT_CHARS = 2 * 1024 * 1024
 
 internal val Role.wireName: String
     get() = when (this) {
@@ -101,7 +101,7 @@ internal fun JsonObject.toConversation(): Conversation {
         ChatMessage(
             id = messageId, role = role, text = text,
             reasoning = raw.reasoningText().orEmpty(),
-            citations = raw.citations(),
+            citations = raw.citations(::normalizeCitationUrl),
             attachments = raw.chatAttachments(),
             modelId = raw["model"].stringValue(),
             alternatives = choices?.siblings(messageId).orEmpty(),
@@ -288,78 +288,17 @@ internal fun ChatMessage.toCompletionMessage(): JsonObject = buildJsonObject {
     }
 }
 
-private fun JsonObject.primaryChoice(): JsonObject? = (get("choices") as? JsonArray).orEmpty()
-    .mapNotNull { it as? JsonObject }
-    .firstOrNull { ((it["index"] as? JsonPrimitive)?.intOrNull ?: 0) == 0 }
-
-private fun JsonObject.reasoningText(): String? =
-    listOf("reasoning_content", "reasoning", "thinking").firstNotNullOfOrNull { key -> string(key) }
-
-private fun JsonObject.citations(): List<Citation> =
-    (this["sources"] as? JsonArray).orEmpty().take(40).mapNotNull { item ->
-        val entry = item as? JsonObject ?: return@mapNotNull null
-        val source = entry.nested("source") ?: entry
-        val url = source.string("url")?.toHttpUrlOrNull()
-            ?.takeIf { it.username.isEmpty() && it.password.isEmpty() }?.toString()
-        val excerpt = (entry["document"] as? JsonArray)?.firstNotNullOfOrNull { it.stringValue() }
-            ?.take(600)?.trim()?.takeIf(String::isNotEmpty)
-        val title = (source.string("name") ?: source.string("title") ?: url.orEmpty()).take(160).trim()
-        if (title.isEmpty() && excerpt == null) null else Citation(title.ifEmpty { "Source" }, url, excerpt)
-    }.distinct()
-
-internal fun JsonObject.replyEvents(container: String): List<ReplyEvent> {
-    if (get("error")?.let { it != JsonNull } == true) {
-        throw ApiException(null, "The model provider could not complete this response.")
-    }
-    val choice = primaryChoice()
-    if (choice?.string("finish_reason") in setOf("tool_calls", "function_call")) {
-        throw ApiException(null, "This response requires a tool the client cannot run.")
-    }
-    val data = choice?.nested(container)
-    val sources = citations()
-    return buildList {
-        if (sources.isNotEmpty()) add(ReplyEvent.Sources(sources))
-        data?.reasoningText()?.takeIf(String::isNotEmpty)?.let { add(ReplyEvent.Reasoning(it)) }
-        data?.string("content")?.takeIf(String::isNotEmpty)?.let { add(ReplyEvent.Text(it)) }
-    }
-}
+internal fun normalizeCitationUrl(raw: String): String? = raw.toHttpUrlOrNull()
+    ?.takeIf { it.username.isEmpty() && it.password.isEmpty() }?.toString()
 
 internal suspend fun Response.readChatEvents(emit: suspend (ReplyEvent) -> Unit) =
     readChatEvents(body?.source() ?: throw invalidResponse(), emit)
 
 internal suspend fun readChatEvents(source: BufferedSource, emit: suspend (ReplyEvent) -> Unit) {
-    val event = StringBuilder()
-    var sawFinish = false
-    var firstLine = true
-    while (!source.exhausted()) {
-        var line = source.readUtf8LineStrict(MAX_EVENT_CHARS.toLong())
-        if (firstLine) {
-            line = line.removePrefix("\ufeff")
-            firstLine = false
-        }
-        if (line.isEmpty()) {
-            if (event.isEmpty()) continue
-            val payload = event.toString()
-            event.clear()
-            if (payload == "[DONE]") return
-            val parsed = try {
-                Json.parseToJsonElement(payload).objectValue()
-            } catch (_: SerializationException) {
-                throw ApiException(null, "The server returned an invalid streaming event.")
-            }
-            parsed.replyEvents("delta").forEach { emit(it) }
-            val finish = parsed.primaryChoice()?.string("finish_reason")
-            if (finish != null) sawFinish = true
-            continue
-        }
-        if (line == "data" || line.startsWith("data:")) {
-            val newData = line.substringAfter(':', "").removePrefix(" ")
-            if (event.length + newData.length >= MAX_EVENT_CHARS) {
-                throw ApiException(null, "A streaming response exceeded the size supported by this client.")
-            }
-            if (event.isNotEmpty()) event.append('\n')
-            event.append(newData)
-        }
+    val decoder = ReplyStreamDecoder(::normalizeCitationUrl)
+    while (!decoder.done && !source.exhausted()) {
+        val line = source.readUtf8LineStrict(MAX_EVENT_CHARS.toLong())
+        decoder.feed(line).forEach { emit(it) }
     }
-    if (!sawFinish) throw ApiException(null, "The streaming response ended before it finished.")
+    decoder.end()
 }
