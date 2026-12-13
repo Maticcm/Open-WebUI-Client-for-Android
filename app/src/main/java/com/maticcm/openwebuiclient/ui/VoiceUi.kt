@@ -140,6 +140,16 @@ internal fun RowScope.VoiceToolbar(
         } else {
             if (voice.limitReached) Text("One minute recorded", Modifier.weight(1f))
             else Wave(voice, Modifier.weight(1f).height(36.dp).semantics { contentDescription = "Recording" })
+            if (voice.canAttachRecording) Box {
+                var open by remember(voice) { mutableStateOf(false) }
+                IconAction(Glyph.More, "Recording options", { open = true }, tint = colors.onSurfaceVariant)
+                InkMenu(open, { open = false }) {
+                    MenuAction("Attach recording", {
+                        open = false
+                        voice.attachRecording()
+                    }, Glyph.Attach)
+                }
+            }
             IconAction(Glyph.Check, "Confirm recording", voice::confirm)
         }
         return

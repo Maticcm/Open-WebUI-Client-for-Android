@@ -7,11 +7,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import com.maticcm.openwebuiclient.audio.VoiceController
 import com.maticcm.openwebuiclient.core.*
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -19,6 +23,55 @@ import org.junit.Test
 /** Opt-in emulator test: Android captures audio; only the delayed server response is simulated. */
 class VoiceToolbarCaptureTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun attachingSpeechKeepsTheDraftWithoutSendingOrDictating() {
+        assumeTrue(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val state = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("test", "Test"),
+            fileUploadAllowed = true, captureSessionId = "session", draft = "Keep this",
+            activeProfile = ServerProfile("server", "Server", ServerEndpoint("https://example.test")),
+            conversation = Conversation("chat", "Title", emptyList()))
+        val actions = mutableListOf<ClientAction>()
+        val service = object : VoiceService {
+            override suspend fun configuration() = VoiceConfig(true, true, true, false, emptyMap(),
+                "punctuation", null, VoicePreferences(autoSend = true))
+            override suspend fun transcribe(wav: ByteArray, language: String) = error("Unexpected transcription")
+            override suspend fun synthesize(input: String, voice: String) = error("Unexpected playback")
+            override fun connect(chat: Conversation?, model: String, receive: (VoiceEvent) -> Unit) =
+                error("Unexpected call")
+        }
+        lateinit var voice: VoiceController
+        val frame = ByteArray(640) { it.toByte() }
+        compose.runOnUiThread {
+            voice = VoiceController(context, service, { state }, { actions.add(it) }, { _, _, _ -> error("Unexpected save") }) {
+                flow { emit(frame); awaitCancellation() }
+            }
+            voice.configure()
+            voice.begin(false)
+        }
+        try {
+            compose.setContent {
+                MaterialTheme {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalVoice provides voice) {
+                        Row { VoiceToolbar(empty = false, enabled = true, attachments = {}, models = {}, send = {}) }
+                    }
+                }
+            }
+            compose.onNodeWithContentDescription("Recording options").performClick()
+            compose.onNodeWithText("Attach recording").performClick()
+            val action = compose.runOnIdle {
+                check(!voice.recording && !voice.transcribing)
+                actions.single() as ClientAction.AttachFiles
+            }
+            check(action.profileId == "server" && action.captureChatId == "chat" && action.captureSessionId == "session")
+            val source = action.sources.single()
+            val data = runBlocking { source.read() }
+            source.dispose()
+            check(data.contentType == "audio/wav" && data.bytes.contentEquals(waveFile(listOf(frame))))
+        } finally {
+            compose.runOnUiThread { voice.dispose() }
+        }
+    }
 
     @Test fun editorChangesDuringRealMicrophoneCaptureRequireReview() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("voiceCaptureLab") == "true")

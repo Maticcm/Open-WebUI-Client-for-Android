@@ -274,6 +274,25 @@ internal class VoiceController(
         transcribe(turn.frames, turn.modelId, turn.language)
     }
 
+    val canAttachRecording: Boolean
+        get() = recording && !call && current().canAttachRecording()
+
+    fun attachRecording() {
+        if (!recording || call || !checkTarget()) return
+        val state = current()
+        if (!state.canAttachRecording()) return
+        if (frames.isEmpty()) {
+            error = "No audio yet. Speak before attaching the recording."
+            return
+        }
+        val action = ClientAction.AttachFiles(
+            checkNotNull(state.activeProfile).id, listOf(RecordedAudioSource(frames)),
+            checkNotNull(state.captureSessionId), state.conversation?.id,
+        )
+        end()
+        dispatch(action)
+    }
+
     fun confirm() {
         if (!recording || call) return
         if (!checkTarget()) return

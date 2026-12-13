@@ -1091,7 +1091,9 @@ internal class ClientViewModel(
                     } catch (error: ApiException) {
                         if (error.status == 401) throw error
                         if (failure == null) {
-                            failure = listOfNotNull(name, error.message, "Choose the file again to retry.").joinToString(" ")
+                            val retry = if (source is com.maticcm.openwebuiclient.core.RecordedAudioSource)
+                                "Record again to retry." else "Choose the file again to retry."
+                            failure = listOfNotNull(name, error.message, retry).joinToString(" ")
                         }
                     } finally {
                         update { it.copy(attachmentProgress = null) }

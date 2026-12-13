@@ -314,6 +314,21 @@ class OpenWebUiApiTest {
     }
 
     @Test
+    fun recordingUsesFileUploadAndNeverCallsChatOrDictation() = runBlocking {
+        val source = com.maticcm.openwebuiclient.core.RecordedAudioSource(listOf(ByteArray(640)))
+        backend.enqueue(json("""{"id":"audio-1","filename":"Recording.wav","data":{"status":"completed"}}"""))
+        val saved = api.uploadAttachment(lab(), "session", source.read()) {}
+        source.dispose()
+        val request = backend.takeRequest()
+        assertEquals("/webui/api/v1/files/?process=true", request.path)
+        val multipart = request.body.readUtf8()
+        assertTrue(multipart.contains("audio/wav"))
+        assertTrue(multipart.contains("RIFF"))
+        assertEquals(ChatAttachment("audio-1", "Recording.wav", "audio/wav"), saved)
+        assertEquals(1, backend.requestCount)
+    }
+
+    @Test
     fun waitsForServerDocumentProcessingAfterMultipartUpload() = runBlocking {
         backend.enqueue(json("""{"id":"f-1","filename":"notes.txt","data":{"status":"pending"}}"""))
         backend.enqueue(json("""{"status":"completed"}"""))

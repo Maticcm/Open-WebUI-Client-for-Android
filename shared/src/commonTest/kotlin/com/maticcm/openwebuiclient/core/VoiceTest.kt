@@ -3,6 +3,33 @@ package com.maticcm.openwebuiclient.core
 import kotlin.test.*
 
 class VoiceTest {
+    @Test fun recordingRequiresASignedInWritableEditorWithRoom() {
+        val state = ClientState(destination = Destination.CHAT,
+            activeProfile = ServerProfile("server", "Server", ServerEndpoint("https://example.test")),
+            captureSessionId = "owner", fileUploadAllowed = true, selectedModel = ChatModel("voice", "Voice"))
+        assertTrue(state.canAttachRecording())
+        assertFalse(state.copy(captureSessionId = null).canAttachRecording())
+        assertFalse(state.copy(fileUploadAllowed = false).canAttachRecording())
+        assertFalse(state.copy(isBusy = true).canAttachRecording())
+        assertFalse(state.copy(staleConversation = true).canAttachRecording())
+        assertFalse(state.copy(pendingUserSave = true).canAttachRecording())
+        assertFalse(state.copy(draftAttachments = List(MaxDraftAttachments) {
+            ChatAttachment("$it", "file", "text/plain")
+        }).canAttachRecording())
+    }
+
+    @Test fun recordingOutlivesCaptureUntilUploadFinishes() = kotlinx.coroutines.test.runTest {
+        val frames = mutableListOf(byteArrayOf(1, 2), byteArrayOf(3, 4))
+        val source = RecordedAudioSource(frames)
+        frames.clear()
+        val file = source.read()
+        assertEquals("audio/wav", file.contentType)
+        assertEquals("Recording.wav", file.name)
+        assertContentEquals(byteArrayOf(1, 2, 3, 4), file.bytes.copyOfRange(44, file.bytes.size))
+        source.dispose()
+        assertFailsWith<ApiException> { source.read() }
+    }
+
     @Test fun longSpeechKeepsSurrogatePairsIntactAcrossRequests() {
         val text = "a".repeat(1799) + "💬" + "茶".repeat(1797) + "🌊" + "end"
         val parts = SpeechChunks("none").consume(text, true)
