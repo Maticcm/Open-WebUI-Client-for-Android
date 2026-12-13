@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -139,13 +140,17 @@ internal fun ReadAction(message: ChatMessage) {
 private fun CallGlyph(icon: Glyph, label: String, inverse: Boolean = false, action: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    Box(Modifier.size(56.dp).clip(CircleShape)
-        .background(if (inverse) colors.onSurface else colors.surfaceContainer)
-        .clickable(role = androidx.compose.ui.semantics.Role.Button) {
-            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            action()
-        }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        AppIcon(icon, color = if (inverse) colors.background else colors.onSurface, size = 24.dp)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(56.dp).clip(CircleShape)
+            .background(if (inverse) colors.onSurface else colors.surfaceContainer)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                action()
+            }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+            AppIcon(icon, color = if (inverse) colors.background else colors.onSurface, size = 24.dp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(label, Modifier.clearAndSetSemantics { }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
 }
 
@@ -181,16 +186,16 @@ internal fun CallScreen(voice: VoiceController, state: ClientState, onAction: (C
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             VoiceOrb(voice)
             Spacer(Modifier.height(32.dp))
-            AnimatedContent(status, label = "Call status") {
+            AnimatedContent(status, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) }, label = "Call status") {
                 Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleLarge)
             }
-            val last = voice.liveText.ifBlank { state.conversation?.messages?.lastOrNull()?.text.orEmpty() }
-            Text(voice.error ?: last, Modifier.widthIn(max = 340.dp).heightIn(min = 88.dp).padding(14.dp),
+            Text(voice.error ?: voice.liveText, Modifier.widthIn(max = 340.dp).heightIn(min = 88.dp).padding(14.dp),
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             if (voice.disconnected) InkButton("Reconnect", { voice.begin(true) }, enabled = !state.isBusy)
         }
-        Row(Modifier.padding(vertical = 30.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Row(Modifier.padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.Top) {
             if (!voice.disconnected) {
                 CallGlyph(if (voice.muted) Glyph.Muted else Glyph.Mic,
                     if (voice.muted) "Unmute" else "Mute", voice.muted, voice::toggleMute)
@@ -234,15 +239,20 @@ internal fun CallScreen(voice: VoiceController, state: ClientState, onAction: (C
 @Composable
 private fun VoiceOrb(voice: VoiceController) {
     val ink = MaterialTheme.colorScheme.onSurface
-    val level by animateFloatAsState(voice.levels.takeLast(5).average().toFloat(), label = "Voice level")
+    val level by animateFloatAsState(voice.levels.takeLast(5).average().toFloat(), tween(180), label = "Voice level")
+    val bars = (33..41).map { index ->
+        animateFloatAsState(voice.levels[index], tween(150), label = "Voice waveform").value
+    }
+    val opacity by animateFloatAsState(if (voice.muted || voice.disconnected) .24f else 1f,
+        tween(200), label = "Voice state")
     Canvas(Modifier.size(218.dp)) {
         val radius = size.minDimension * (.32f + .12f * level)
         for (i in 1..5) drawCircle(ink.copy(alpha = .036f), radius + i * (5f + level * 4f).dp.toPx())
-        drawCircle(ink.copy(alpha = if (voice.muted || voice.disconnected) .24f else 1f), radius)
+        drawCircle(ink.copy(alpha = opacity), radius)
         val step = radius / 8
         for (i in -4..4) {
             val x = center.x + i * step
-            val half = radius * (.05f + voice.levels[37 + i] * .46f)
+            val half = radius * (.05f + bars[i + 4] * .46f)
             drawLine(if (ink.red > .5f) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White,
                 Offset(x, center.y - half), Offset(x, center.y + half), step * .42f, StrokeCap.Round)
         }
