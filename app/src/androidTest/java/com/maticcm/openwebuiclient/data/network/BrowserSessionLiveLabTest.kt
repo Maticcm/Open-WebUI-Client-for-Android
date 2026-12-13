@@ -1,6 +1,15 @@
 package com.maticcm.openwebuiclient.data.network
 
 import android.os.Build
+import com.maticcm.openwebuiclient.ClientViewModel
+import com.maticcm.openwebuiclient.core.ClientAction
+import com.maticcm.openwebuiclient.core.Destination
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import com.maticcm.openwebuiclient.data.local.PendingUserSaveRecord
+import com.maticcm.openwebuiclient.data.local.UnsentText
+import com.maticcm.openwebuiclient.data.local.PendingAttachment
 import com.maticcm.openwebuiclient.core.BrowserRefreshTransition
 import com.maticcm.openwebuiclient.core.BrowserSessionIdentity
 import com.maticcm.openwebuiclient.core.ServerProfile
@@ -53,6 +62,7 @@ class BrowserSessionLiveLabTest {
             val state = listener.state
             val uri = URI(redirect)
             val sessionId = api.requestBrowserSession(server, BrowserSessionChallenge("Android lab", redirect, state, challenge))
+            var revoked = false
             try {
                 val waiting = async(start = CoroutineStart.UNDISPATCHED) { listener.awaitCode(10_000) }
                 val callback = api.request(server, listOf("api", "v1", "auths", "sessions", sessionId, "authorize"),
@@ -78,6 +88,13 @@ class BrowserSessionLiveLabTest {
                 store.saveProfiles(original.profiles + profile, original.activeId)
                 try {
                     val record = BrowserSessionRepository(store, api).begin(profile, tokens)
+                    val originalAccount = checkNotNull(BrowserSessionRepository(store, api).resume(profile))
+                    check(originalAccount.captureSessionId == record.ownerId && originalAccount.token == tokens.accessToken)
+                    val drafts = listOf(UnsentText("other", "private draft",
+                        listOf(PendingAttachment("fixture", "photo.png", "image/png"))))
+                    store.saveUnsent(profile, originalAccount, drafts)
+                    val pending = PendingUserSaveRecord(null, "pending", "question", "question", "model", emptyList())
+                    val envelope = store.savePendingUserSave(profile, originalAccount, pending, drafts)
                     val identity = BrowserSessionIdentity(record.ownerId, sessionId, record.userId)
                     val attempts = List(2) {
                         async {
@@ -95,25 +112,63 @@ class BrowserSessionLiveLabTest {
                     val prepared = checkNotNull(reopened.browserSession(profile))
                     check(prepared.revision == 1L && prepared.record.preparedRefresh?.requestId == requestId)
                     val repo = BrowserSessionRepository(reopened, api)
-                    val recovered = repo.refresh(profile, prepared)
+                    val resumed = checkNotNull(repo.resume(profile))
+                    val recovered = checkNotNull(reopened.browserSession(profile))
+                    check(resumed.captureSessionId == originalAccount.captureSessionId)
+                    check(reopened.loadUnsent(profile, resumed) == drafts)
+                    check(reopened.loadPendingUserSave(profile, resumed) == pending)
                     check(rotated.refreshToken == recovered.record.refreshToken)
                     check(recovered.revision == 2L && recovered.record.preparedRefresh == null)
                     check(store.commitRotation(profile, 1, identity, requestId, rotated, record.userId) ==
                         BrowserRefreshTransition.Rejected.STALE_REVISION)
-                    val latest = repo.refresh(profile, checkNotNull(store.browserSession(profile)))
+                    val renewed = checkNotNull(repo.resume(profile, recovered.record.accessExpiresAt - 30))
+                    val latest = checkNotNull(store.browserSession(profile))
+                    check(renewed.captureSessionId == originalAccount.captureSessionId)
+                    api.getModels(server, renewed.token)
+                    store.clearPendingUserSave(profile, renewed, envelope)
+                    check(store.loadPendingUserSave(profile, renewed) == null)
+                    check(store.loadUnsent(profile, renewed) == drafts)
                     check(latest.revision == 4L && latest.record.ownerId == record.ownerId)
                     check(runCatching { api.refreshBrowserSession(server, sessionId, tokens.refreshToken, UUID.randomUUID().toString()) }
                         .exceptionOrNull() is ApiException)
-                    store.saveSession(profile, null)
+                    store.saveUnsent(profile, renewed, drafts + UnsentText(null, "welcome after refresh"))
+                    store.saveProfiles(original.profiles + profile, profile.id)
+                    withContext(Dispatchers.Main) {
+                        val model = ClientViewModel(api, reopened)
+                        val ready = withTimeout(20_000) {
+                            model.state.first { !it.isBusy && it.activeProfile == profile }
+                        }
+                        check(ready.destination == Destination.CHAT && ready.captureSessionId == record.ownerId)
+                        check(ready.draft == "welcome after refresh" && !ready.pendingUserSave)
+                        model.dispatch(ClientAction.SignOut)
+                        withTimeout(15_000) {
+                            model.state.first { !it.isBusy && it.destination == Destination.SIGN_IN && it.draft.isEmpty() }
+                        }
+                    }
+                    val denied = runCatching {
+                        api.refreshBrowserSession(server, sessionId, latest.record.refreshToken, UUID.randomUUID().toString())
+                    }.exceptionOrNull()
+                    check(denied is ApiException && denied.status == 401)
+                    revoked = true
                     check(store.browserSession(profile) == null)
+                    check(repo.resume(profile) == null)
+                    check(store.loadUnsent(profile, renewed).isEmpty())
                     check(store.prepareRotation(profile, 4, identity, UUID.randomUUID().toString()) ==
                         BrowserRefreshTransition.Rejected.IDENTITY_CHANGED)
                 } finally {
                     val now = store.load()
-                    store.saveProfiles(now.profiles.filterNot { it.id == profile.id }, now.activeId)
+                    store.saveProfiles(now.profiles.filterNot { it.id == profile.id },
+                        if (now.activeId == profile.id) original.activeId else now.activeId)
                 }
             } finally {
-                api.request(server, listOf("api", "v1", "auths", "sessions", sessionId), token = account.token, delete = true)
+                if (!revoked) {
+                    try {
+                        api.request(server, listOf("api", "v1", "auths", "sessions", sessionId),
+                            token = account.token, delete = true)
+                    } catch (error: ApiException) {
+                        if (error.status != 404) throw error
+                    }
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.maticcm.openwebuiclient.data.network
 
+import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.BrowserRefreshTransition
 import com.maticcm.openwebuiclient.core.BrowserSessionIdentity
 import com.maticcm.openwebuiclient.core.BrowserSessionRecord
@@ -21,6 +22,18 @@ internal class BrowserSessionRepository(private val store: ClientStore, private 
             tokens.refreshToken, tokens.refreshExpiresAt)
         store.beginBrowserSession(profile, record)
         return record
+    }
+
+    suspend fun resume(profile: ServerProfile, nowSeconds: Long = System.currentTimeMillis() / 1000): Account? {
+        val saved = store.browserSession(profile) ?: return null
+        val current = saved.record
+        val usable = when {
+            current.preparedRefresh != null -> refresh(profile, saved).record
+            current.refreshExpiresAt <= nowSeconds -> return null
+            current.accessExpiresAt - nowSeconds <= 60 -> refresh(profile, saved).record
+            else -> current
+        }
+        return Account(usable.accessToken, usable.displayName, usable.ownerId)
     }
 
     suspend fun refresh(profile: ServerProfile, current: BrowserSessionSnapshot): BrowserSessionSnapshot {

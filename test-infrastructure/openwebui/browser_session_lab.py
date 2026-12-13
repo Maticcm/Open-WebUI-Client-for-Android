@@ -98,7 +98,7 @@ def run(serial, port, signout=False, stop_task=False, drafts=False):
                      "draftIsolationLab" if drafts else "stopTaskLab" if stop_task else "browserSessionLab", "true",
                      "-e", "sessionPort", str(port), "-e", "class", target, RUNNER)
         if "OK (1 test)" not in result:
-            raise RuntimeError("Local lab test failed at " + str(re.findall(r"(?:ChatBeta|DraftIsolation)LabTest.kt:\d+", result)[:2]))
+            raise RuntimeError("Local lab test failed at " + str(re.findall(r"(?:ChatBeta|DraftIsolation|BrowserSessionLive)LabTest.kt:\d+", result)[:2]))
         print(f"{'Draft isolation' if drafts else 'Stop task' if stop_task else 'Sign-out' if signout else 'Browser-session protocol'} passed on local port {port}")
     finally:
         try:

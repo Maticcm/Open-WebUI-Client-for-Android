@@ -52,6 +52,8 @@ import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import com.maticcm.openwebuiclient.data.local.UnsentText
+import com.maticcm.openwebuiclient.data.network.BrowserSessionRepository
+import com.maticcm.openwebuiclient.data.network.OpenWebUiApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -69,6 +71,8 @@ import kotlinx.coroutines.launch
 internal class ClientViewModel(
     private val gateway: OpenWebUiGateway,
     private val store: ClientStore,
+    private val browserSessions: BrowserSessionRepository? =
+        (gateway as? OpenWebUiApi)?.let { BrowserSessionRepository(store, it) },
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ClientState(isBusy = true, restoringSession = true))
     val state = mutableState.asStateFlow()
@@ -443,7 +447,7 @@ internal class ClientViewModel(
             update { it.copy(destination = Destination.SERVERS, notice = "Confirm HTTP access for this saved server or connect using HTTPS.") }
             return
         }
-        val restored = store.loadSession(profile)
+        val restored = store.loadSession(profile) ?: browserSessions?.resume(profile)
         if (restored == null) {
             refreshSignInCapabilities(profile)
             return

@@ -192,6 +192,17 @@ class ClientStore(context: Context) {
         return result
     }
 
+    // Check the same immutable snapshot used to read or mutate recovery data. A rotated
+    // browser envelope has new ciphertext but retains its original random owner.
+    private suspend fun Preferences.ownsRecovery(profile: ServerProfile, expected: String): Boolean {
+        if (!profile.canUseSession() || !containsProfile(profile)) return false
+        val password = this[sessionKey(profile.id)]
+        val browser = this[browserKey(profile.id)]
+        if (password != null) return browser == null && sessionFingerprint(password) == expected
+        if (browser == null) return false
+        return decodeBrowserSession(profile, browser).record.ownerId == expected
+    }
+
     internal suspend fun saveInterrupted(profile: ServerProfile, account: Account, reply: InterruptedReply, live: Boolean = false) {
         val session = requireNotNull(account.captureSessionId)
         val encrypted = withContext(Dispatchers.IO) {
@@ -199,8 +210,7 @@ class ClientStore(context: Context) {
             Base64.encodeToString(InterruptedReplyCipher.encrypt(reply, profile, session, key), Base64.NO_WRAP)
         }
         store.edit { preferences ->
-            val encoded = preferences[sessionKey(profile.id)]
-            check(preferences.containsProfile(profile) && encoded != null && sessionFingerprint(encoded) == session)
+            check(preferences.ownsRecovery(profile, session))
             if (live) {
                 preferences[streamKey(profile.id)] = encrypted
             } else {
@@ -215,8 +225,7 @@ class ClientStore(context: Context) {
                                      discard: (InterruptedReply) -> Boolean = { false }): InterruptedReply? {
         val session = account.captureSessionId ?: return null
         val snapshot = store.data.first()
-        val encoded = snapshot[sessionKey(profile.id)] ?: return null
-        if (!snapshot.containsProfile(profile) || sessionFingerprint(encoded) != session) return null
+        if (!snapshot.ownsRecovery(profile, session)) return null
         for (key in listOf(streamKey(profile.id), interruptedKey(profile.id))) {
             val envelope = snapshot[key] ?: continue
             val reply = withContext(Dispatchers.IO) {
@@ -242,8 +251,7 @@ class ClientStore(context: Context) {
         val session = account.captureSessionId ?: return
         val envelope = encodeUnsent(profile, session, values)
         store.edit { prefs ->
-            val owner = prefs[sessionKey(profile.id)] ?: return@edit
-            if (!prefs.containsProfile(profile) || sessionFingerprint(owner) != session ||
+            if (!prefs.ownsRecovery(profile, session) ||
                 prefs[pendingUserSaveKey(profile.id)] != null) return@edit
             val key = unsentKey(profile.id)
             if (envelope == null) prefs.remove(key) else prefs[key] = envelope
@@ -254,8 +262,7 @@ class ClientStore(context: Context) {
         val session = account.captureSessionId ?: return emptyList()
         val snapshot = store.data.first()
         val encoded = snapshot[unsentKey(profile.id)] ?: return emptyList()
-        val owner = snapshot[sessionKey(profile.id)] ?: return emptyList()
-        if (!snapshot.containsProfile(profile) || sessionFingerprint(owner) != session) return emptyList()
+        if (!snapshot.ownsRecovery(profile, session)) return emptyList()
         return withContext(Dispatchers.IO) {
             val key = checkNotNull(SessionKeys.get(create = false))
             UnsentCipher.decrypt(Base64.decode(encoded, Base64.NO_WRAP), profile, session, key)
@@ -273,8 +280,7 @@ class ClientStore(context: Context) {
             Base64.encodeToString(PendingUserSaveCipher.encrypt(pending, profile, session, key), Base64.NO_WRAP)
         }
         store.edit { preferences ->
-            val encoded = preferences[sessionKey(profile.id)]
-            check(preferences.containsProfile(profile) && encoded != null && sessionFingerprint(encoded) == session) {
+            check(preferences.ownsRecovery(profile, session)) {
                 "The signed-in account changed while saving the message."
             }
             check(preferences[pendingUserSaveKey(profile.id)] == null) {
@@ -291,8 +297,7 @@ class ClientStore(context: Context) {
     internal suspend fun loadPendingUserSaveEnvelope(profile: ServerProfile, account: Account): String? {
         val session = requireNotNull(account.captureSessionId)
         val snapshot = store.data.first()
-        val encoded = snapshot[sessionKey(profile.id)] ?: return null
-        if (!snapshot.containsProfile(profile) || sessionFingerprint(encoded) != session) return null
+        if (!snapshot.ownsRecovery(profile, session)) return null
         return snapshot[pendingUserSaveKey(profile.id)]
     }
 
@@ -310,8 +315,7 @@ class ClientStore(context: Context) {
     internal suspend fun clearPendingUserSave(profile: ServerProfile, account: Account, expectedEnvelope: String) {
         val session = requireNotNull(account.captureSessionId)
         store.edit { preferences ->
-            val encoded = preferences[sessionKey(profile.id)]
-            check(preferences.containsProfile(profile) && encoded != null && sessionFingerprint(encoded) == session) {
+            check(preferences.ownsRecovery(profile, session)) {
                 "The signed-in account changed while clearing the pending message."
             }
             check(preferences[pendingUserSaveKey(profile.id)] == expectedEnvelope) {
