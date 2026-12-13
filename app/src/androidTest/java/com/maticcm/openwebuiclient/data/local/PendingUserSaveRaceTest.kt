@@ -46,11 +46,17 @@ class PendingUserSaveRaceTest {
             store.saveInterrupted(profile, account, reply)
             assertNull(store.interrupted(profile, account, "other"))
             assertEquals(reply, store.interrupted(profile, account, chat.id) { it.replyId == "old" })
+            val live = checkNotNull(InterruptedReply.capture(chat.copy(id = "live"),
+                ChatMessage("stream", Role.ASSISTANT, "Streaming", modelId = "test")))
+            store.saveInterrupted(profile, account, live, live = true)
+            assertEquals(live, store.interrupted(profile, account, "live"))
+            assertEquals(reply, store.interrupted(profile, account, chat.id))
             store.saveSession(profile, null)
             assertNull(store.interrupted(profile, account, chat.id))
             store.saveSession(profile, Account("new-token", "Other"))
             val other = checkNotNull(store.loadSession(profile))
             assertNull(store.interrupted(profile, other, chat.id))
+            assertNull(store.interrupted(profile, other, "live"))
             assertThrows(IllegalStateException::class.java) {
                 runBlocking { store.saveInterrupted(profile, account, reply) }
             }
@@ -58,6 +64,7 @@ class PendingUserSaveRaceTest {
             val changed = profile.copy(endpoint = ServerEndpoint("https://changed.test"))
             store.saveProfiles(original.profiles + changed, original.activeId)
             assertNull(store.interrupted(profile, other, chat.id))
+            assertNull(store.interrupted(profile, other, "live"))
             assertNull(store.loadSession(changed))
         } finally {
             val current = store.load()

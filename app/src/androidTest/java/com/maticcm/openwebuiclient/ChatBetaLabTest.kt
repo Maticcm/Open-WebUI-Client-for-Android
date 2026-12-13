@@ -266,7 +266,12 @@ class ChatBetaLabTest {
                     model.dispatch(ClientAction.Draft(question))
                     model.dispatch(ClientAction.Send)
                     if (!disconnect) {
-                        model.state.first { it.isStreaming && it.conversation?.messages?.lastOrNull()?.text?.isNotEmpty() == true }
+                        val streaming = model.state.first { it.isStreaming && it.conversation?.messages?.lastOrNull()?.text?.isNotEmpty() == true }
+                        val activeId = checkNotNull(streaming.conversation).id
+                        while (store.interrupted(profile, session, activeId) == null) {
+                            check(model.state.value.isStreaming)
+                            delay(40)
+                        }
                         model.dispatch(ClientAction.Stop)
                     }
                     val stopped = model.state.first { !it.isBusy }
@@ -298,6 +303,7 @@ class ChatBetaLabTest {
                         check(store.interrupted(profile, session, id) == null)
                     } else {
                         check(!stopped.staleConversation)
+                        check(store.interrupted(profile, session, id) == null)
                         check(api.loadConversation(profile.endpoint, session.token, id).messages.last().text == partial)
                     }
                 }
@@ -401,7 +407,11 @@ class ChatBetaLabTest {
         }
     }
 
-    @Test fun lostReplyAcknowledgementKeepsTextAndReloadsWithoutResending() {
+    @Test fun completedReplyClearsCheckpoint() = finishLiveReply(false)
+
+    @Test fun lostReplyAcknowledgementKeepsTextAndReloadsWithoutResending() = finishLiveReply(true)
+
+    private fun finishLiveReply(loseAcknowledgement: Boolean) {
         assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
         val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
@@ -420,7 +430,7 @@ class ChatBetaLabTest {
                 ): Conversation {
                     val saved = api.saveConversation(server, token, conversation)
                     if (conversation.id.isBlank()) ours = saved.id
-                    if (++writes == 2) throw ApiException(null, "Missing final acknowledgement", offline = true)
+                    if (++writes == 2 && loseAcknowledgement) throw ApiException(null, "Missing final acknowledgement", offline = true)
                     return saved
                 }
             }
@@ -432,14 +442,28 @@ class ChatBetaLabTest {
                     check(model.state.value.selectedModel?.id == fixtureId)
                     model.dispatch(ClientAction.Draft(prompt))
                     model.dispatch(ClientAction.Send)
-                    val failed = model.state.first { !it.isBusy && it.staleConversation }
-                    val copy = checkNotNull(failed.conversation)
-                    check(copy.unconfirmedReply && copy.messages.last().text.contains("A readable reply"))
+                    val streaming = model.state.first { it.isStreaming }
+                    val chatId = checkNotNull(streaming.conversation).id
+                    while (store.interrupted(profile, writer, chatId) == null) {
+                        check(model.state.value.isStreaming)
+                        delay(40)
+                    }
+                    val finished = model.state.first { !it.isBusy }
+                    val copy = checkNotNull(finished.conversation)
+                    check(copy.messages.last().text.contains("A readable reply"))
+                    if (!loseAcknowledgement) {
+                        check(!copy.unconfirmedReply && !finished.staleConversation && writes == 2)
+                        check(store.interrupted(profile, writer, chatId) == null)
+                        compare(copy, api.loadConversation(server, writer.token, chatId))
+                        return@withTimeout
+                    }
+                    check(finished.staleConversation && copy.unconfirmedReply)
                     model.dispatch(ClientAction.OpenConversation(copy.id))
                     val refreshed = model.state.first { !it.isBusy && !it.staleConversation }
                     val read = checkNotNull(refreshed.conversation)
                     check(!read.unconfirmedReply && writes == 2)
                     compare(copy, read)
+                    check(store.interrupted(profile, writer, chatId) == null)
                 }
             } finally {
                 ours?.let { api.deleteConversation(server, writer.token, it) }

@@ -67,6 +67,7 @@ class ClientStore(context: Context) {
                     preferences.remove(sessionKey(old.id))
                     preferences.remove(pendingUserSaveKey(old.id))
                     preferences.remove(interruptedKey(old.id))
+                    preferences.remove(streamKey(old.id))
                 }
             }
             preferences[PROFILES] = json.encodeToString(profileList, profiles)
@@ -123,10 +124,11 @@ class ClientStore(context: Context) {
             // A new encrypted session is a new security boundary even for the same profile.
             preferences.remove(pendingUserSaveKey(profile.id))
             preferences.remove(interruptedKey(profile.id))
+            preferences.remove(streamKey(profile.id))
         }
     }
 
-    internal suspend fun saveInterrupted(profile: ServerProfile, account: Account, reply: InterruptedReply) {
+    internal suspend fun saveInterrupted(profile: ServerProfile, account: Account, reply: InterruptedReply, live: Boolean = false) {
         val session = requireNotNull(account.captureSessionId)
         val encrypted = withContext(Dispatchers.IO) {
             val key = checkNotNull(SessionKeys.get(create = false))
@@ -135,7 +137,12 @@ class ClientStore(context: Context) {
         store.edit { preferences ->
             val encoded = preferences[sessionKey(profile.id)]
             check(preferences.containsProfile(profile) && encoded != null && sessionFingerprint(encoded) == session)
-            preferences[interruptedKey(profile.id)] = encrypted
+            if (live) {
+                preferences[streamKey(profile.id)] = encrypted
+            } else {
+                preferences[interruptedKey(profile.id)] = encrypted
+                preferences.remove(streamKey(profile.id))
+            }
         }
     }
 
@@ -144,17 +151,18 @@ class ClientStore(context: Context) {
                                      discard: (InterruptedReply) -> Boolean = { false }): InterruptedReply? {
         val session = account.captureSessionId ?: return null
         val snapshot = store.data.first()
-        val key = interruptedKey(profile.id)
-        val envelope = snapshot[key] ?: return null
         val encoded = snapshot[sessionKey(profile.id)] ?: return null
         if (!snapshot.containsProfile(profile) || sessionFingerprint(encoded) != session) return null
-        val reply = withContext(Dispatchers.IO) {
-            InterruptedReplyCipher.decrypt(Base64.decode(envelope, Base64.NO_WRAP), profile, session,
-                checkNotNull(SessionKeys.get(create = false)))
+        for (key in listOf(streamKey(profile.id), interruptedKey(profile.id))) {
+            val envelope = snapshot[key] ?: continue
+            val reply = withContext(Dispatchers.IO) {
+                InterruptedReplyCipher.decrypt(Base64.decode(envelope, Base64.NO_WRAP), profile, session,
+                    checkNotNull(SessionKeys.get(create = false)))
+            }
+            if (reply.chatId != chatId) continue
+            if (!discard(reply)) return reply
+            store.edit { if (it[key] == envelope) it.remove(key) }
         }
-        if (reply.chatId != chatId) return null
-        if (!discard(reply)) return reply
-        store.edit { if (it[key] == envelope) it.remove(key) }
         return null
     }
 
@@ -220,6 +228,7 @@ private val json = Json { ignoreUnknownKeys = true }
 private val profileList = ListSerializer(ServerProfile.serializer())
 
 private fun sessionKey(id: String) = stringPreferencesKey("session:$id")
+private fun streamKey(id: String) = stringPreferencesKey("live-reply:$id")
 private fun interruptedKey(id: String) = stringPreferencesKey("interrupted-reply:$id")
 private fun pendingUserSaveKey(id: String) = stringPreferencesKey("pending-user-save:$id")
 private fun sessionFingerprint(encoded: String): String = java.security.MessageDigest.getInstance("SHA-256")

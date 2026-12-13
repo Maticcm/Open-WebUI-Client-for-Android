@@ -1060,20 +1060,52 @@ internal class ClientViewModel(
         val response = StringBuilder()
         val reasoning = StringBuilder()
         val citations = linkedSetOf<Citation>()
+        val recoverable = previous.messages.lastOrNull()?.role == Role.USER
+        var checkpointAttempted = false
+        suspend fun clearCheckpoint() {
+            if (checkpointAttempted) recoveryOrNull {
+                store.interrupted(profile, session, branch.id) { it.replyId == reply.id }
+            }
+        }
         var awaitingSave = false
         fun message() = reply.copy(text = response.toString(), reasoning = reasoning.toString(), citations = citations.toList())
         update { it.copy(isStreaming = true, conversation = branch.withReply(reply)) }
         try {
-            gateway.streamReply(profile.endpoint, session.token, model, branch.messages).collect { event ->
-                when (event) {
-                    is ReplyEvent.Text -> response.append(event.delta)
-                    is ReplyEvent.Reasoning -> if (reasoning.length < MAX_REASONING_LENGTH) {
-                        reasoning.append(event.delta.take(MAX_REASONING_LENGTH - reasoning.length))
-                    } else Unit
-                    is ReplyEvent.Sources -> citations.addAll(event.citations.take((MAX_CITATIONS - citations.size).coerceAtLeast(0)))
+            kotlinx.coroutines.coroutineScope {
+                // A single writer samples the visible answer, never one disk write per token.
+                // Keep it a child of the stream so cleanup cannot race a late checkpoint.
+                val writer = if (recoverable) launch {
+                    var savedLength = 0
+                    kotlinx.coroutines.delay(750)
+                    while (true) {
+                        if (response.length > savedLength && response.length <= MAX_REPLY_LENGTH) {
+                            val snapshot = reply.copy(text = response.toString())
+                            InterruptedReply.capture(branch, snapshot)?.let { record ->
+                                checkpointAttempted = true
+                                recoveryOrNull {
+                                    store.saveInterrupted(profile, session, record, live = true)
+                                    savedLength = snapshot.text.length
+                                }
+                            }
+                        }
+                        kotlinx.coroutines.delay(2_000)
+                    }
+                } else null
+                try {
+                    gateway.streamReply(profile.endpoint, session.token, model, branch.messages).collect { event ->
+                        when (event) {
+                            is ReplyEvent.Text -> response.append(event.delta)
+                            is ReplyEvent.Reasoning -> if (reasoning.length < MAX_REASONING_LENGTH) {
+                                reasoning.append(event.delta.take(MAX_REASONING_LENGTH - reasoning.length))
+                            } else Unit
+                            is ReplyEvent.Sources -> citations.addAll(event.citations.take((MAX_CITATIONS - citations.size).coerceAtLeast(0)))
+                        }
+                        if (response.length > MAX_REPLY_LENGTH) throw ApiException(null, "This reply exceeds the client’s size limit.")
+                        update { it.copy(conversation = branch.withReply(message())) }
+                    }
+                } finally {
+                    writer?.cancel()
                 }
-                if (response.length > MAX_REPLY_LENGTH) throw ApiException(null, "This reply exceeds the client’s size limit.")
-                update { it.copy(conversation = branch.withReply(message())) }
             }
             if (response.isEmpty()) throw ApiException(null, "The model returned an empty response.")
             update { it.copy(isStreaming = false) }
@@ -1082,6 +1114,7 @@ internal class ClientViewModel(
                 profile.endpoint, session.token, branch.withReply(message()),
             )
             remember(final)
+            clearCheckpoint()
         } catch (cancelled: CancellationException) {
             update { it.copy(isStreaming = false) }
             if (stopRequested && (response.isNotEmpty() || reasoning.isNotEmpty() || citations.isNotEmpty())) {
@@ -1094,6 +1127,7 @@ internal class ClientViewModel(
                             gateway.saveConversation(profile.endpoint, session.token, branch.withReply(message()))
                         }
                         remember(stopped)
+                        clearCheckpoint()
                         update { it.copy(notice = "Generation stopped. The partial response was saved.") }
                     } catch (failure: Exception) {
                         cache.remove(branch.id)
@@ -1111,7 +1145,7 @@ internal class ClientViewModel(
             val interrupted = !awaitingSave && (response.isNotEmpty() || reasoning.isNotEmpty())
             if ((awaitingSave || interrupted) && error is ApiException && error.status !in listOf(401, 403, 404)) {
                 update { it.copy(isStreaming = false) }
-                val retained = if (interrupted && previous.messages.lastOrNull()?.role == Role.USER) {
+                val retained = if (interrupted && recoverable) {
                     InterruptedReply.capture(branch, message())?.let { record ->
                         recoveryOrNull { store.saveInterrupted(profile, session, record) }
                     }
@@ -1128,6 +1162,7 @@ internal class ClientViewModel(
                         else -> null
                     }) }
             } else {
+                if (error is ApiException && error.status in listOf(401, 403, 404)) clearCheckpoint()
                 update { it.copy(conversation = previous) }
                 throw error
             }

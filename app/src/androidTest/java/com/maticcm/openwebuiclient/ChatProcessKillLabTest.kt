@@ -27,6 +27,37 @@ class ChatProcessKillLabTest {
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
     }
 
+    @Test fun killDuringLiveReply() {
+        requireLab()
+        assumeTrue(InstrumentationRegistry.getArguments().getString("killStreaming") == "true")
+        val file = File(context.filesDir, "interrupted-lab.json")
+        check(!file.exists())
+        val store = ClientStore(context)
+        runBlocking(Dispatchers.Main) {
+            val profiles = store.load()
+            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(profile))
+            check(store.loadPendingUserSave(profile, session) == null)
+            val model = ClientViewModel(OpenWebUiApi(), store)
+            withTimeout(60_000) {
+                model.state.first { !it.isBusy && it.models.any { model -> model.id == "fixture-model" } }
+                model.dispatch(ClientAction.SelectModel("fixture-model"))
+                model.dispatch(ClientAction.Draft("Show the scroll demo"))
+                model.dispatch(ClientAction.Send)
+                val streaming = model.state.first {
+                    it.isStreaming && (it.conversation?.messages?.lastOrNull()?.text?.length ?: 0) >= 720
+                }
+                val chat = checkNotNull(streaming.conversation)
+                val data = JSONObject().put("id", chat.id).put("pid", Process.myPid())
+                    .put("prefix", chat.messages.last().text).toString().toByteArray()
+                FileOutputStream(file).use { it.write(data); it.fd.sync() }
+                Process.killProcess(Process.myPid())
+                error("Instrumentation survived the kill")
+            }
+        }
+    }
+
     @Test fun restoreInterruptedAfterRestart() {
         requireLab()
         assumeTrue(InstrumentationRegistry.getArguments().getString("restoreInterrupted") == "true")
@@ -42,10 +73,11 @@ class ChatProcessKillLabTest {
             val session = checkNotNull(store.loadSession(profile))
             val api = OpenWebUiApi()
             val original = api.loadConversation(profile.endpoint, session.token, id)
-            check(original.messages.single().text == "Show the interrupted demo")
-            val record = checkNotNull(store.interrupted(profile, session, id))
-            checkNotNull(record.restore(original))
+            val live = info.has("prefix")
+            check(original.messages.single().text == if (live) "Show the scroll demo" else "Show the interrupted demo")
             try {
+                val record = checkNotNull(store.interrupted(profile, session, id)) { "No encrypted reply survived" }
+                checkNotNull(record.restore(original))
                 withTimeout(60_000) {
                     val model = ClientViewModel(api, store)
                     model.state.first { !it.isBusy && it.models.isNotEmpty() }
@@ -53,7 +85,10 @@ class ChatProcessKillLabTest {
                     val state = model.state.first { !it.isBusy && it.conversation?.id == id }
                     check(state.staleConversation && state.conversation == record.restore(original))
                     val answer = checkNotNull(state.conversation).messages.last()
-                    check(answer.text.startsWith("## A readable") && answer.reasoning.isEmpty())
+                    check(answer.reasoning.isEmpty())
+                    if (live) {
+                        check(answer.text.length >= 180 && info.getString("prefix").startsWith(answer.text))
+                    } else check(answer.text.startsWith("## A readable"))
                     model.dispatch(ClientAction.OpenConversation(id))
                     model.state.first { !it.isBusy && !it.staleConversation }
                     check(store.interrupted(profile, session, id) == null)
