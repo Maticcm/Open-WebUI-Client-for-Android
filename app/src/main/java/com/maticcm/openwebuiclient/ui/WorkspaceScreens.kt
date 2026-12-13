@@ -145,6 +145,7 @@ internal fun SettingsScreen(state: ClientState, onAction: (ClientAction) -> Unit
                     state.appearance == appearance) { onAction(ClientAction.SetAppearance(appearance)) }
             }
         }
+        PreferenceRow("Color theme", state.reading.theme.theme.label) { onAction(ClientAction.OpenThemes) }
         PreferenceRow("Typography", state.reading.typography.applicationFont.label) {
             onAction(ClientAction.OpenTypography)
         }

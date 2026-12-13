@@ -82,7 +82,7 @@ data class ChatFolder(
     val isExpanded: Boolean = false,
 )
 
-enum class Destination { CHAT, PROMPTS, SERVERS, SIGN_IN, SETTINGS, TYPOGRAPHY, FONT_LICENSES }
+enum class Destination { CHAT, PROMPTS, SERVERS, SIGN_IN, SETTINGS, TYPOGRAPHY, FONT_LICENSES, THEMES }
 enum class Appearance { SYSTEM, LIGHT, DARK }
 enum class ReadingSize(val multiplier: Float) { COMPACT(.90f), STANDARD(1f), LARGE(1.15f), EXTRA_LARGE(1.30f) }
 enum class ReadingTypeface { SYSTEM, SERIF }
@@ -97,6 +97,7 @@ data class ReadingPreferences(
     val hideKeyboardAfterSending: Boolean = false,
     val voiceByProfile: Map<String, VoicePreferences> = emptyMap(),
     val typography: TypographyPreferences = TypographyPreferences(),
+    val theme: ThemePreferences = ThemePreferences(),
 )
 
 data class ClientState(
@@ -159,6 +160,7 @@ sealed interface ClientAction {
     data object OpenServers : ClientAction
     data object OpenSettings : ClientAction
     data object OpenTypography : ClientAction
+    data object OpenThemes : ClientAction
     data object OpenFontLicenses : ClientAction
     data object OpenChat : ClientAction
     data object Refresh : ClientAction

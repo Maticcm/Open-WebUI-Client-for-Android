@@ -586,6 +586,9 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | NATIVE-01.24 | Diagnostics | M | M | - | - | - | No native flow |
 | NATIVE-01.25 | About screen | P | P | - | - | - | Settings attribution only |
 | NATIVE-01.26 | Choose startup suggestions | I | I | - | - | - | See family |
+| NATIVE-01.27 | Select color palettes and preview | I | I | P | Themes | K | API 37 chat captures and contrast checks across 14 palettes; other screens and devices need review |
+| NATIVE-01.28 | Customize accent and tint | I | I | - | Themes | K | HEX and reset UI test; custom extreme accent contrast checks. Full accessibility and persistence matrix pending |
+| NATIVE-01.29 | System dynamic colors | I | I | - | Themes | - | API 37 light and dark chat captures; older devices and wallpaper changes need review |
 | NATIVE-02.01 | Android notifications | M | M | - | - | - | No native flow |
 | NATIVE-02.02 | Widget | M | M | - | - | - | No native flow |
 | NATIVE-02.03 | Quick Settings tile | M | M | - | - | - | No native flow |

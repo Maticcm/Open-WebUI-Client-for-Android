@@ -2,17 +2,25 @@ package com.maticcm.openwebuiclient.ui
 
 import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
+import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.maticcm.openwebuiclient.R
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -22,6 +30,10 @@ import com.maticcm.openwebuiclient.core.Appearance
 import com.maticcm.openwebuiclient.core.ApplicationFont
 import com.maticcm.openwebuiclient.core.ReadingPreferences
 import com.maticcm.openwebuiclient.core.ReadingTypeface
+import com.maticcm.openwebuiclient.core.ColorTheme
+import com.maticcm.openwebuiclient.core.ThemePreferences
+import com.maticcm.openwebuiclient.core.ThemeVariant
+import com.maticcm.openwebuiclient.core.paletteFor
 
 internal fun TextStyle.forReading(preferences: ReadingPreferences, applyTypeface: Boolean = true): TextStyle = copy(
     fontSize = fontSize * preferences.size.multiplier,
@@ -177,6 +189,7 @@ private fun Typography.withFont(font: FontFamily) = copy(
 internal fun OpenWebUiTheme(
     appearance: Appearance,
     applicationFont: ApplicationFont = ApplicationFont.INTER,
+    theme: ThemePreferences = ThemePreferences(),
     content: @Composable () -> Unit,
 ) {
     val dark = when (appearance) {
@@ -185,13 +198,94 @@ internal fun OpenWebUiTheme(
         Appearance.DARK -> true
     }
     val context = LocalContext.current
-    val scheme = remember(context, dark) {
-        if (dark) context.darkChatColors() else context.lightChatColors()
-    }
+    val target = remember(context, dark, theme) { resolveThemeColors(context, dark, theme) }
+    val scheme = animateScheme(target)
     MaterialTheme(
         colorScheme = scheme,
         typography = remember(applicationFont) { AppTypography.withFont(applicationFont.family) },
         shapes = AppShapes,
         content = content,
+    )
+}
+
+internal fun resolveThemeColors(context: Context, dark: Boolean, theme: ThemePreferences): ColorScheme {
+    val base = if (dark) context.darkChatColors() else context.lightChatColors()
+    return when (theme.theme) {
+            ColorTheme.MONOCHROME -> base
+            ColorTheme.DYNAMIC -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val dynamic = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                if (theme.tintedBackgrounds) dynamic else base.copy(
+                    primary = dynamic.primary, onPrimary = dynamic.onPrimary,
+                    primaryContainer = dynamic.primaryContainer, onPrimaryContainer = dynamic.onPrimaryContainer,
+                    secondary = dynamic.secondary, onSecondary = dynamic.onSecondary,
+                    secondaryContainer = dynamic.secondaryContainer, onSecondaryContainer = dynamic.onSecondaryContainer,
+                )
+            } else base
+            ColorTheme.CUSTOM -> customColors(base, theme, dark)
+            else -> paletteFor(theme.theme)?.let { palette ->
+                applyVariant(base, if (dark) palette.dark else palette.light, theme.tintedBackgrounds)
+            } ?: base
+    }
+}
+
+private fun applyVariant(base: ColorScheme, v: ThemeVariant, tinted: Boolean): ColorScheme {
+    val background = if (tinted) Color(v.background) else base.background
+    val surface = if (tinted) Color(v.surface) else base.surface
+    val raised = if (tinted) Color(v.raised) else base.surfaceContainerHigh
+    val text = if (tinted) Color(v.text) else base.onSurface
+    val secondary = if (tinted) Color(v.secondaryText) else base.onSurfaceVariant
+    val accent = Color(v.accent)
+    return base.copy(
+        primary = accent, onPrimary = Color(v.onAccent), primaryContainer = raised, onPrimaryContainer = text,
+        secondary = accent, onSecondary = Color(v.onAccent), secondaryContainer = raised, onSecondaryContainer = text,
+        tertiary = accent, onTertiary = Color(v.onAccent), tertiaryContainer = raised, onTertiaryContainer = text,
+        background = background, onBackground = text, surface = surface, onSurface = text,
+        surfaceVariant = raised, onSurfaceVariant = secondary, surfaceContainerLowest = background,
+        surfaceContainerLow = surface, surfaceContainer = surface, surfaceContainerHigh = raised,
+        surfaceContainerHighest = raised, surfaceBright = surface, surfaceDim = background,
+        surfaceTint = accent, outline = if (tinted) Color(v.outline) else base.outline,
+        outlineVariant = if (tinted) Color(v.outline) else base.outlineVariant,
+    )
+}
+
+private fun customColors(base: ColorScheme, theme: ThemePreferences, dark: Boolean): ColorScheme {
+    var accent = Color((theme.customAccent and 0x00ffffff) or 0xff000000)
+    val background = if (theme.tintedBackgrounds) lerp(base.background, accent, if (dark) .06f else .035f) else base.background
+    fun contrast(a: Color, b: Color): Float {
+        val first = a.luminance() + .05f
+        val second = b.luminance() + .05f
+        return maxOf(first, second) / minOf(first, second)
+    }
+    // Keep colored text legible against the selected surface, including extreme user inputs.
+    repeat(24) {
+        if (contrast(accent, background) < 4.5f) accent = lerp(accent, if (dark) Color.White else Color.Black, .12f)
+    }
+    val onAccent = if (contrast(accent, Color.Black) >= contrast(accent, Color.White)) Color.Black else Color.White
+    val surface = if (theme.tintedBackgrounds) lerp(base.surface, accent, if (dark) .06f else .025f) else base.surface
+    val raised = if (theme.tintedBackgrounds) lerp(base.surfaceContainerHigh, accent, if (dark) .09f else .04f) else base.surfaceContainerHigh
+    return base.copy(primary = accent, onPrimary = onAccent, secondary = accent, onSecondary = onAccent,
+        tertiary = accent, onTertiary = onAccent, background = background, surface = surface,
+        surfaceContainerLow = surface, surfaceContainer = surface, surfaceContainerHigh = raised,
+        surfaceContainerHighest = raised, surfaceVariant = raised, surfaceTint = accent)
+}
+
+@Composable
+private fun animateScheme(target: ColorScheme): ColorScheme {
+    @Composable fun animated(color: Color) = animateColorAsState(color, tween(200), label = "Theme color").value
+    return target.copy(
+        primary = animated(target.primary), onPrimary = animated(target.onPrimary),
+        primaryContainer = animated(target.primaryContainer), onPrimaryContainer = animated(target.onPrimaryContainer),
+        secondary = animated(target.secondary), onSecondary = animated(target.onSecondary),
+        secondaryContainer = animated(target.secondaryContainer), onSecondaryContainer = animated(target.onSecondaryContainer),
+        tertiary = animated(target.tertiary), onTertiary = animated(target.onTertiary),
+        tertiaryContainer = animated(target.tertiaryContainer), onTertiaryContainer = animated(target.onTertiaryContainer),
+        background = animated(target.background), onBackground = animated(target.onBackground),
+        surface = animated(target.surface), onSurface = animated(target.onSurface),
+        surfaceVariant = animated(target.surfaceVariant), onSurfaceVariant = animated(target.onSurfaceVariant),
+        surfaceContainerLowest = animated(target.surfaceContainerLowest), surfaceContainerLow = animated(target.surfaceContainerLow),
+        surfaceContainer = animated(target.surfaceContainer), surfaceContainerHigh = animated(target.surfaceContainerHigh),
+        surfaceContainerHighest = animated(target.surfaceContainerHighest), surfaceBright = animated(target.surfaceBright),
+        surfaceDim = animated(target.surfaceDim), surfaceTint = animated(target.surfaceTint),
+        outline = animated(target.outline), outlineVariant = animated(target.outlineVariant),
     )
 }

@@ -32,6 +32,8 @@ Open WebUI Client is an independent Android app for connecting to your [Open Web
 - Choose light or dark mode and customize fonts, conversation text size and spacing.
 - Try dictation and read-aloud with a compatible server. Voice calls are experimental.
 
+Current development builds also include selectable color palettes, custom accents and Android dynamic colors. These additions are not part of the published Beta 1 APK.
+
 ## Quick start
 
 You need Android 7.0 or later and a reachable Open WebUI server with password login and an available model. Beta testing used Open WebUI 0.14.0.
@@ -44,19 +46,23 @@ You need Android 7.0 or later and a reachable Open WebUI server with password lo
 
 ## Development status
 
+<!-- core-metrics:start -->
+**Core beta: 33/37 implemented; 21/37 verified.** This priority subset is distinct from the full parity inventory below.
+<!-- core-metrics:end -->
+
 Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are still in development. The counts below are generated from the [acceptance ledger](docs/NATIVE_REQUIREMENTS.md).
 
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 156/629 | 24.80% |
-| Verified feature parity | 65/629 | 10.33% |
-| UI completion | 65/629 | 10.33% |
-| UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 81/629 | 12.88% |
-| Multiplatform portability | 30/629 | 4.77% |
+| Functional implementation | 159/632 | 25.16% |
+| Verified feature parity | 65/632 | 10.28% |
+| UI completion | 65/632 | 10.28% |
+| UX and animation verification | 7/632 | 1.11% |
+| Automated test coverage | 84/632 | 13.29% |
+| Multiplatform portability | 32/632 | 5.06% |
 
-65 VERIFIED · 91 IMPLEMENTED · 20 PARTIAL · 451 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 94 IMPLEMENTED · 20 PARTIAL · 451 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Automated test coverage counts requirements linked to tests. Portability counts requirements with shared Kotlin implementations. [See the technical matrix](docs/NATIVE_FEATURE_PARITY.md) for definitions and evidence.

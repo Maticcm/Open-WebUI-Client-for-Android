@@ -262,6 +262,7 @@ internal class ClientViewModel(
             ClientAction.OpenServers -> show(Destination.SERVERS)
             ClientAction.OpenSettings -> show(Destination.SETTINGS)
             ClientAction.OpenTypography -> show(Destination.TYPOGRAPHY)
+            ClientAction.OpenThemes -> show(Destination.THEMES)
             ClientAction.OpenFontLicenses -> show(Destination.FONT_LICENSES)
             ClientAction.OpenChat -> show(chatDestination())
             ClientAction.Refresh -> refresh()

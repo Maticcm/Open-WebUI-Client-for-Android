@@ -32,7 +32,7 @@ import com.maticcm.openwebuiclient.core.Destination
 
 @Composable
 fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
-    OpenWebUiTheme(state.appearance, state.reading.typography.applicationFont) {
+    OpenWebUiTheme(state.appearance, state.reading.typography.applicationFont, state.reading.theme) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 if (state.restoringSession) {
@@ -82,6 +82,7 @@ fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
                                     Destination.SETTINGS -> SettingsScreen(state, dispatch)
                                     Destination.TYPOGRAPHY -> TypographyScreen(state.reading, dispatch)
                                     Destination.FONT_LICENSES -> FontLicensesScreen(dispatch)
+                                    Destination.THEMES -> ThemeScreen(state, dispatch)
                                 }
                             }
                         }
@@ -95,6 +96,7 @@ fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
 private fun backAction(destination: Destination, signedIn: Boolean): ClientAction? = when (destination) {
     Destination.FONT_LICENSES -> ClientAction.OpenTypography
     Destination.TYPOGRAPHY -> ClientAction.OpenSettings
+    Destination.THEMES -> ClientAction.OpenSettings
     Destination.PROMPTS, Destination.SETTINGS -> ClientAction.OpenChat
     Destination.SIGN_IN -> ClientAction.OpenServers
     Destination.SERVERS -> ClientAction.OpenChat.takeIf { signedIn }

@@ -2,17 +2,78 @@
 
 Beta 1 focuses on connecting a server and completing a text conversation. The [technical matrix](docs/NATIVE_FEATURE_PARITY.md) defines the acceptance criteria. The [ledger](docs/NATIVE_REQUIREMENTS.md) records the evidence for each check.
 
+## Core beta priorities
+
+The next milestone focuses on reliable sign-in, chat, attachments, voice and appearance. Advanced workspace, administration, collaboration and full upstream parity remain longer-term work. Counts distinguish implemented behavior from verified journeys.
+
+<!-- core-metrics:start -->
+**Core beta: 33/37 implemented; 21/37 verified.** This priority subset is distinct from the full parity inventory below.
+<!-- core-metrics:end -->
+
+<!-- core-checks:start -->
+**Connection and sign-in**
+
+- [x] Save server profile · CONNECT-01.01 · verified
+- [x] Probe version · CONNECT-01.04 · verified
+- [x] Explicit HTTP consent · CONNECT-01.05 · verified
+- [ ] Prevent cross-account draft reuse · CONNECT-01.08 · partial
+- [x] Password sign-in · AUTH-01.01 · verified
+- [x] Restore session · AUTH-01.02 · verified
+- [x] Handle expired token · AUTH-01.03 · verified
+- [ ] OIDC sign-in · AUTH-03.02 · missing
+
+**Reliable conversations**
+
+- [x] Retrieve permitted catalog · MODEL-01.01 · verified
+- [x] Select model · MODEL-01.02 · verified
+- [x] Create saved conversation · CHAT-01.01 · verified
+- [x] Reopen saved conversation · CHAT-01.02 · verified
+- [x] Retain unsent text by chat · CHAT-01.03 · verified
+- [ ] Recover after process death · CHAT-02.07 · partial
+- [x] Stream incremental text · CHAT-03.01 · verified
+- [ ] Detect truncated stream · CHAT-03.03 · implemented
+- [ ] Cancel client stream · CHAT-04.01 · implemented
+- [ ] Cancel backend task · CHAT-04.02 · missing
+- [x] Full-text server search · CHAT-12.03 · verified
+- [ ] Rename conversation · CHAT-14.01 · implemented
+- [ ] Delete conversation · CHAT-14.02 · implemented
+
+**Messages and attachments**
+
+- [x] Paragraphs · RENDER-01.01 · verified
+- [x] Headings · RENDER-01.02 · verified
+- [x] Render fenced code · RENDER-02.01 · verified
+- [ ] Copy code · RENDER-02.02 · implemented
+- [x] Pick document · MEDIA-01.01 · verified
+- [x] Upload document · MEDIA-01.03 · verified
+
+**Voice and appearance**
+
+- [x] Microphone capture · MEDIA-07.01 · verified
+- [ ] Submit transcription · MEDIA-07.03 · implemented
+- [ ] Prevent cross-chat auto-send · MEDIA-07.10 · implemented
+- [ ] Read aloud · MEDIA-08.03 · implemented
+- [ ] Open standard call · MEDIA-08.11 · implemented
+- [ ] Turn taking · MEDIA-08.13 · implemented
+- [x] Light theme · NATIVE-01.01 · verified
+- [x] Dark theme · NATIVE-01.02 · verified
+- [ ] Select color palettes and preview · NATIVE-01.27 · implemented
+- [ ] Customize accent and tint · NATIVE-01.28 · implemented
+<!-- core-checks:end -->
+
+## Full parity inventory
+
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 156/629 | 24.80% |
-| Verified feature parity | 65/629 | 10.33% |
-| UI completion | 65/629 | 10.33% |
-| UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 81/629 | 12.88% |
-| Multiplatform portability | 30/629 | 4.77% |
+| Functional implementation | 159/632 | 25.16% |
+| Verified feature parity | 65/632 | 10.28% |
+| UI completion | 65/632 | 10.28% |
+| UX and animation verification | 7/632 | 1.11% |
+| Automated test coverage | 84/632 | 13.29% |
+| Multiplatform portability | 32/632 | 5.06% |
 
-65 VERIFIED · 91 IMPLEMENTED · 20 PARTIAL · 451 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 94 IMPLEMENTED · 20 PARTIAL · 451 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -592,7 +653,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Native integrations (11/34 verified)</summary>
+<details><summary>Native integrations (11/37 verified)</summary>
 
 - [x] Light theme · NATIVE-01.01 · verified
 - [x] Dark theme · NATIVE-01.02 · verified
@@ -620,6 +681,9 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Diagnostics · NATIVE-01.24 · missing
 - [ ] About screen · NATIVE-01.25 · partial
 - [ ] Choose startup suggestions · NATIVE-01.26 · implemented
+- [ ] Select color palettes and preview · NATIVE-01.27 · implemented
+- [ ] Customize accent and tint · NATIVE-01.28 · implemented
+- [ ] System dynamic colors · NATIVE-01.29 · implemented
 - [ ] Android notifications · NATIVE-02.01 · missing
 - [ ] Widget · NATIVE-02.02 · missing
 - [ ] Quick Settings tile · NATIVE-02.03 · missing

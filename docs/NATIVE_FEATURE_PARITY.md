@@ -9,14 +9,14 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 <!-- coverage:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 156/629 | 24.80% |
-| Verified feature parity | 65/629 | 10.33% |
-| UI completion | 65/629 | 10.33% |
-| UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 81/629 | 12.88% |
-| Multiplatform portability | 30/629 | 4.77% |
+| Functional implementation | 159/632 | 25.16% |
+| Verified feature parity | 65/632 | 10.28% |
+| UI completion | 65/632 | 10.28% |
+| UX and animation verification | 7/632 | 1.11% |
+| Automated test coverage | 84/632 | 13.29% |
+| Multiplatform portability | 32/632 | 5.06% |
 
-65 VERIFIED · 91 IMPLEMENTED · 20 PARTIAL · 451 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 94 IMPLEMENTED · 20 PARTIAL · 451 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->
 
 This is coverage of the scoped client requirements, including requested native additions. It is not a census of every upstream behavior. Every check counts once in the common denominator, including blocked, configuration-dependent and backend-only checks. Only explicit NOT APPLICABLE findings with a reason are excluded. Rows are deliberately narrow. Successful creation of one conversation cannot verify title generation or synchronization.
@@ -215,7 +215,7 @@ User settings, instance defaults, OAuth and sessions, and administrative setting
 | ACCT-05 | Personal data controls, archive/delete/import/export and usage · Settings | `/api/v1/chats/all`, `/archive/all`, `/import`, `/stats/export`; `/api/v1/users/usage` | Own account and data-control permissions · 13, 14 | Not started | Source only. Individual chat management tracked in CHAT-14. |
 | ACCT-06 | List, create and delete API key · account settings | GET/POST/DELETE `/api/v1/auths/api_key` | Instance key feature plus user permission · 13, 14 | Not started | Source only. Do not surface keys in logs or accessibility content unless explicitly revealed by the user. |
 | ACCT-07 | External app authorization sessions and connected app management · auth session route / Apps | `/api/v1/auths/sessions/*`, `/api/v1/apps`, `/{app_id}/connect`, `/{app_id}/interactions` | User consent and app grants · 13, 14 | Not started | Source only. Validate server-specific authorization and revoke behavior. |
-| NATIVE-01 | Native appearance, typography, conversation preview and reading controls · Android Settings | Local persisted preferences | Device · independent of server | Verified · Local | Device light/dark, scaling, live switching, offline font availability, and restart checks. Dedicated tablet, foldable and TalkBack pass remain open. |
+| NATIVE-01 | Native appearance, typography, conversation preview and reading controls · Android Settings | Local persisted preferences | Device · independent of server | Partially supported · Local | Device light/dark, scaling, live switching, offline font availability, and restart checks. Fourteen color choices have API 37 light/dark chat captures and primary contrast checks; custom HEX and reset have UI tests. Broader palette coverage, motion, tablet, foldable and TalkBack remain open. |
 | NATIVE-02 | Android notifications, widgets, tile, OS shortcuts, biometric lock, assistant and update flows | Local Android APIs with authorized server data where applicable | OS feature and user permission · independent of server | Not started | Source only for related upstream server data. These are native product capabilities tracked outside strict website parity. |
 
 ## Administration

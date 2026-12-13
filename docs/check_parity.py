@@ -20,6 +20,7 @@ tests = {
     "Read": "ChatReadSocketTest", "Unread": "ChatReadApiTest",
     "Prompts": "ServerPromptLibraryTest", "PromptUi": "PromptUiTest", "PromptDraft": "PromptLibraryTest",
     "Chat": "NativeChatUiTest", "Markdown": "MarkdownBlocksTest",
+    "Themes": "ThemePaletteUiTest",
 }
 rows = {}
 for line in ledger.read_text(encoding="utf-8").splitlines():
@@ -83,6 +84,34 @@ def sync(path, marker, value):
 
 for path in (base / "GOAL_PROGRESS.md", base.parent / "README.md", base.parent / "ROADMAP.md"):
     sync(path, "metrics", result)
+
+# The beta milestone is intentionally narrower than the full parity inventory.
+core = {
+    "Connection and sign-in": ["CONNECT-01.01", "CONNECT-01.04", "CONNECT-01.05", "CONNECT-01.08", "AUTH-01.01", "AUTH-01.02", "AUTH-01.03", "AUTH-03.02"],
+    "Reliable conversations": ["MODEL-01.01", "MODEL-01.02", "CHAT-01.01", "CHAT-01.02", "CHAT-01.03", "CHAT-02.07", "CHAT-03.01", "CHAT-03.03", "CHAT-04.01", "CHAT-04.02", "CHAT-12.03", "CHAT-14.01", "CHAT-14.02"],
+    "Messages and attachments": ["RENDER-01.01", "RENDER-01.02", "RENDER-02.01", "RENDER-02.02", "MEDIA-01.01", "MEDIA-01.03"],
+    "Voice and appearance": ["MEDIA-07.01", "MEDIA-07.03", "MEDIA-07.10", "MEDIA-08.03", "MEDIA-08.11", "MEDIA-08.13", "NATIVE-01.01", "NATIVE-01.02", "NATIVE-01.27", "NATIVE-01.28"],
+}
+core_ids = [key for group in core.values() for key in group]
+if len(core_ids) != len(set(core_ids)) or any(key not in rows for key in core_ids):
+    raise ValueError("Invalid core beta checklist")
+core_verified = sum(rows[key][0] == "V" for key in core_ids)
+core_implemented = sum(rows[key][0] in {"V", "I"} for key in core_ids)
+core_text = (f"**Core beta: {core_implemented}/{len(core_ids)} implemented; "
+             f"{core_verified}/{len(core_ids)} verified.** "
+             "This priority subset is distinct from the full parity inventory below.")
+for path in (base.parent / "README.md", base.parent / "ROADMAP.md"):
+    sync(path, "core-metrics", core_text)
+states_for_core = dict(zip("VIPMBN", ["verified", "implemented", "partial", "missing", "blocked", "excluded"]))
+core_checks = []
+for title, keys in core.items():
+    core_checks.append(f"**{title}**")
+    core_checks.append("")
+    for key in keys:
+        state = rows[key][0]
+        core_checks.append(f"- [{'x' if state == 'V' else ' '}] {labels[key]} · {key} · {states_for_core[state]}")
+    core_checks.append("")
+sync(base.parent / "ROADMAP.md", "core-checks", "\n".join(core_checks).strip())
 
 groups = {
     "CONNECT": "Server connections", "AUTH": "Authentication",

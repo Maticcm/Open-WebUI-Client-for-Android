@@ -240,7 +240,7 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
         }
     }
     CompositionLocalProvider(LocalCameraCapture provides capture) { content() }
-    if (blocked || unavailable) OpenWebUiTheme(state.appearance, state.reading.typography.applicationFont) {
+    if (blocked || unavailable) OpenWebUiTheme(state.appearance, state.reading.typography.applicationFont, state.reading.theme) {
         if (blocked) {
             InkDialog("Camera draft waiting", { blocked = false }, "Discard", {
                 path?.let { File(it).delete() }; clearCapture()
