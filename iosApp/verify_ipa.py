@@ -7,20 +7,29 @@ import re
 import struct
 import zipfile
 
+from stage_local_test import APP_ID as TEST_BUNDLE, ATS as TEST_ATS, NAME as TEST_NAME
+
+BUNDLE = "com.maticcm.openwebuiclient"
+
 
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
 
 
-def inspect_ipa(path):
+def inspect_ipa(path, *, local_test=False):
     with zipfile.ZipFile(path) as archive:
         files = archive.namelist()
         plists = [p for p in files if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", p)]
         require(len(plists) == 1, "Expected exactly one application")
         directory = plists[0].removesuffix("Info.plist")
         info = plistlib.loads(archive.read(plists[0]))
-        require(info["CFBundleIdentifier"] == "com.maticcm.openwebuiclient", "Wrong app ID")
+        require(info["CFBundleIdentifier"] == (TEST_BUNDLE if local_test else BUNDLE), "Wrong app ID")
+        if local_test:
+            require(info["CFBundleDisplayName"] == TEST_NAME, "Expected test-only display name")
+            require(info.get("NSAppTransportSecurity") == TEST_ATS, "Unexpected test transport policy")
+        else:
+            require("NSAppTransportSecurity" not in info, "Unexpected production transport exception")
         require(info["CFBundlePackageType"] == "APPL", "Expected an application")
         require(info["CADisableMinimumFrameDurationOnPhone"], "Missing Compose frame rate support")
         require(not any("_CodeSignature/" in p or p.endswith("embedded.mobileprovision")
@@ -50,4 +59,6 @@ def inspect_ipa(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
-    inspect_ipa(parser.parse_args().archive)
+    parser.add_argument("--local-test", action="store_true", help="Require the isolated HTTP test variant")
+    args = parser.parse_args()
+    inspect_ipa(args.archive, local_test=args.local_test)

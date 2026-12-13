@@ -1,12 +1,17 @@
 """All VM, network and host-control operations are replaced with mocks."""
 import io
 import json
+import plistlib
+import struct
+import zipfile
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import vphone
+from verify_ipa import TEST_ATS
+from stage_local_test import ENDPOINT, stage
 
 
 class VphoneTest(unittest.TestCase):
@@ -27,7 +32,8 @@ class VphoneTest(unittest.TestCase):
             newer.write_bytes(b"broken")
             vphone.os.utime(older, (1, 1))
 
-            def check(path):
+            def check(path, *, local_test):
+                self.assertFalse(local_test)
                 if path.read_bytes() != b"ok":
                     raise ValueError("fixture")
 
@@ -43,6 +49,78 @@ class VphoneTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     vphone.cli(["install", str(newer)])
                 self.daemon.assert_called_once()
+
+    def test_staged_local_build_is_isolated_and_opt_in(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "isolated"
+            source = vphone.APP.parent
+            stage(source, root)
+            info = Path("iosApp/host/Info.plist")
+            self.assertNotIn("NSAppTransportSecurity", plistlib.loads((source / info).read_bytes()))
+            self.assertEqual(plistlib.loads((root / info).read_bytes())["NSAppTransportSecurity"], TEST_ATS)
+            kotlin = Path("iosApp/composeApp/src/iosMain/kotlin")
+            network = (root / kotlin / "DarwinChat.kt").read_text(encoding="utf-8")
+            self.assertIn(f'if (input == "{ENDPOINT}")', network)
+            self.assertIn("remember = !server.allowInsecure", network)
+            self.assertNotIn(ENDPOINT, (source / kotlin / "DarwinChat.kt").read_text(encoding="utf-8"))
+            ui = (root / kotlin / "MainViewController.kt").read_text(encoding="utf-8")
+            self.assertIn('Action("Use HTTP test server"', ui)
+            self.assertIn("Sign in over HTTP", ui)
+            with self.assertRaises(FileExistsError):
+                stage(source, root)
+            with self.assertRaises(ValueError):
+                stage(source, source / "iosApp")
+
+    def test_local_test_requires_separate_identity_and_scoped_transport_policy(self):
+        info = {
+            "CFBundleIdentifier": vphone.TEST_BUNDLE, "CFBundleDisplayName": vphone.TEST_NAME,
+            "CFBundleExecutable": "Runner", "CFBundlePackageType": "APPL",
+            "CADisableMinimumFrameDurationOnPhone": True, "NSAppTransportSecurity": TEST_ATS,
+            "CFBundleVersion": "2", "CFBundleShortVersionString": "2.0", "MinimumOSVersion": "15.0",
+        }
+        binary = (struct.pack("<8I", 0xfeedfacf, 0x0100000c, 0, 2, 2, 48, 0, 0)
+                  + struct.pack("<6I", 0x32, 24, 2, 0, 0, 0)
+                  + struct.pack("<6I", 0x80000028, 24, 0, 0, 0, 0))
+        with tempfile.TemporaryDirectory() as folder, patch("sys.stderr", io.StringIO()):
+            path = Path(folder) / "test.ipa"
+
+            def fixture():
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.writestr("Payload/Test.app/Info.plist", plistlib.dumps(info))
+                    archive.writestr("Payload/Test.app/Runner", binary)
+
+            fixture()
+            with self.assertRaises(ValueError):
+                vphone.cli(["install", str(path)])
+            self.daemon.assert_not_called()
+            vphone.cli(["--local-test", "install", str(path)])
+            self.assertEqual(self.daemon.call_args.args[-1], vphone.TEST_BUNDLE)
+            self.daemon.reset_mock()
+            info["NSAppTransportSecurity"] = {"NSAllowsArbitraryLoads": True}
+            fixture()
+            with self.assertRaises(ValueError):
+                vphone.cli(["--local-test", "install", str(path)])
+            info["CFBundleIdentifier"] = vphone.BUNDLE
+            fixture()
+            with self.assertRaises(ValueError):
+                vphone.cli(["install", str(path)])
+            info.pop("NSAppTransportSecurity")
+            fixture()
+            with self.assertRaises(ValueError):
+                vphone.cli(["--local-test", "install", str(path)])
+            self.daemon.assert_not_called()
+
+    def test_local_test_launch_and_status(self):
+        self.daemon.return_value = "{}"
+        vphone.cli(["--local-test", "launch"])
+        self.assertEqual(json.loads(self.daemon.call_args.args[-1]), {"bundle_id": vphone.TEST_BUNDLE})
+        self.daemon.return_value = json.dumps({"processes": [
+            {"pid": 1, "bundle_id": vphone.BUNDLE}, {"pid": 2, "bundle_id": vphone.TEST_BUNDLE}
+        ]})
+        self.out.truncate(0)
+        self.out.seek(0)
+        vphone.cli(["--local-test", "status"])
+        self.assertEqual(json.loads(self.out.getvalue())["pid"], 2)
 
     def test_invalid_coordinates_never_contact_guest(self):
         for args in (["tap", "-0.1", "0"], ["swipe", "0", "1", "nan", "0"]):

@@ -15,9 +15,8 @@ import zipfile
 
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP))
-from verify_ipa import inspect_ipa
+from verify_ipa import BUNDLE, TEST_BUNDLE, TEST_NAME, inspect_ipa
 
-BUNDLE = "com.maticcm.openwebuiclient"
 LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home()))
 TOOLS = Path(os.environ.get("VPHONE_HOME", LOCAL / "Programs/vphone-windows"))
 VM = Path(os.environ.get("VPHONE_VM", LOCAL / "vphone-windows/phone"))
@@ -45,13 +44,13 @@ def archives():
     ]
 
 
-def verified_copy(folder, explicit=None):
+def verified_copy(folder, explicit=None, *, local_test=False):
     candidates = [explicit] if explicit else sorted(archives(), key=lambda p: p.stat().st_mtime_ns, reverse=True)
     target = folder / "OpenWebUI.ipa"
     for path in candidates:
         try:
             shutil.copyfile(path, target)
-            inspect_ipa(target)
+            inspect_ipa(target, local_test=local_test)
         except (ValueError, KeyError, OSError, struct.error, zipfile.BadZipFile) as error:
             print(f"Skipped {path}: {error}", file=sys.stderr)
             continue
@@ -60,16 +59,17 @@ def verified_copy(folder, explicit=None):
     raise ValueError("No verified Open WebUI IPA. Pass an archive explicitly or set OWUI_IPA_DIR.")
 
 
-def processes():
+def processes(bundle):
     params = {"limit": 500}
     seen = set()
     while True:
         page = rpc("processes.list", **params)
         for item in page["processes"]:
             if item.get("bundle_id"):
-                match = item["bundle_id"] == BUNDLE
+                match = item["bundle_id"] == bundle
             else:
-                match = item.get("name") in {"Runner", "Open WebUI Client", "OpenWebUIHost"}
+                match = item.get("name") in ({"Runner", TEST_NAME} if bundle == TEST_BUNDLE else
+                                              {"Runner", "Open WebUI Client", "OpenWebUIHost"})
             if match:
                 yield item
         cursor = page.get("next_cursor") or page.get("cursor")
@@ -81,14 +81,14 @@ def processes():
         params["cursor"] = cursor
 
 
-def report(seconds=0):
-    before = {item["pid"]: item for item in processes()}
+def report(bundle, seconds=0):
+    before = {item["pid"]: item for item in processes(bundle)}
     if not before:
         raise RuntimeError("No client process found. Run crashes and logs to investigate.")
     if seconds:
         start = time.monotonic()
         time.sleep(seconds)
-        after = {item["pid"]: item for item in processes()}
+        after = {item["pid"]: item for item in processes(bundle)}
         elapsed = time.monotonic() - start
         if before.keys() != after.keys():
             raise RuntimeError("Process changed during sample")
@@ -170,6 +170,7 @@ def gesture(x, y, end=None, ms=300):
 
 def cli(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--local-test", action="store_true", help="Target only the isolated HTTP test app")
     sub = parser.add_subparsers(dest="op", required=True)
     for op in ("launch", "status", "logs", "crashes", "health"):
         sub.add_parser(op)
@@ -185,13 +186,14 @@ def cli(argv=None):
             cmd.add_argument("end", nargs=2, type=float)
             cmd.add_argument("ms", type=int, nargs="?", default=300)
     args = parser.parse_args(argv)
+    bundle = TEST_BUNDLE if args.local_test else BUNDLE
     if args.op in ("install", "verify"):
         with tempfile.TemporaryDirectory() as folder:
-            ipa = verified_copy(Path(folder), args.ipa)
+            ipa = verified_copy(Path(folder), args.ipa, local_test=args.local_test)
             if args.op == "install":
-                print(daemon("install", ipa, "--launch", BUNDLE))
+                print(daemon("install", ipa, "--launch", bundle))
     elif args.op == "launch":
-        print(rpc("apps.launch", bundle_id=BUNDLE))
+        print(rpc("apps.launch", bundle_id=bundle))
     elif args.op == "health":
         print(daemon("health"))
     elif args.op == "shot":
@@ -208,11 +210,11 @@ def cli(argv=None):
     elif args.op == "crashes":
         crashes()
     elif args.op == "status":
-        report()
+        report(bundle)
     elif args.op == "perf":
         if not .1 <= args.seconds <= 300:
             parser.error("Use a sample duration between 0.1 and 300 seconds")
-        report(args.seconds)
+        report(bundle, args.seconds)
 
 
 if __name__ == "__main__":
