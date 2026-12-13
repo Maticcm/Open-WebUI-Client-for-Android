@@ -3,6 +3,7 @@
 param(
     [string]$Ipa,
     [switch]$WaitForImage,
+    [switch]$LocalTest,
     [switch]$AlreadyRunning,
     [ValidateRange(2,8)][int]$Cores = 6,
     [string]$Evidence = "$env:LOCALAPPDATA\OpenWebUI-testing\runs"
@@ -16,6 +17,15 @@ $env:VPHONE_VM = $phone
 $env:VPHONE_HOME = $program
 if (!(Test-Path "$program\vphone.ps1")) { throw 'Install vphone-windows first.' }
 if ($Ipa) { $Ipa = (Resolve-Path -LiteralPath $Ipa).Path }
+$variant = @()
+if ($LocalTest) {
+    if (!$Ipa) { throw 'Supply the isolated HTTP test IPA explicitly with -Ipa.' }
+    $variant = @('--local-test')
+}
+if ($Ipa) {
+    & python -B $helper @variant verify $Ipa
+    if ($LASTEXITCODE) { throw 'Unexpected app, architecture or signature.' }
+}
 if ($WaitForImage) {
     $limit = (Get-Date).AddHours(8)
     do {
@@ -34,12 +44,19 @@ if (!$AlreadyRunning) {
         throw 'Control ports already in use. Verify the running phone before using -AlreadyRunning.'
     }
     # Keep memory available for Android Studio and the concurrent Android emulator.
-    $env:VPHONE_TB_SIZE = '4096'
-    $env:VK_LOADER_DRIVERS_SELECT = '*nv-vk64.json'
-    $launcher = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList @(
-        '-NoProfile', '-File', ('"{0}\vphone.ps1"' -f $program), '-VM', ('"{0}"' -f $phone),
-        '-Smp', $Cores, '-Mem', '8G'
-    ) -RedirectStandardOutput "$run\boot.log" -RedirectStandardError "$run\boot.err"
+    $priorCache = $env:VPHONE_TB_SIZE
+    $priorDriver = $env:VK_LOADER_DRIVERS_SELECT
+    try {
+        $env:VPHONE_TB_SIZE = '4096'
+        $env:VK_LOADER_DRIVERS_SELECT = '*nv-vk64.json'
+        $launcher = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList @(
+            '-NoProfile', '-File', ('"{0}\vphone.ps1"' -f $program), '-VM', ('"{0}"' -f $phone),
+            '-Smp', $Cores, '-Mem', '8G'
+        ) -RedirectStandardOutput "$run\boot.log" -RedirectStandardError "$run\boot.err"
+    } finally {
+        $env:VPHONE_TB_SIZE = $priorCache
+        $env:VK_LOADER_DRIVERS_SELECT = $priorDriver
+    }
 }
 $deadline = (Get-Date).AddMinutes(35)
 do {
@@ -52,12 +69,12 @@ do {
 Start-Sleep 20
 $install = @('install')
 if ($Ipa) { $install += $Ipa }
-& python -B $helper @install | Tee-Object "$run\install.log"
+& python -B $helper @variant @install | Tee-Object "$run\install.log"
 if ($LASTEXITCODE) { throw 'Install or launch failed.' }
 Start-Sleep 18
 & python -B $helper shot "$run\launch.jpg"
 if ($LASTEXITCODE) { throw 'Screenshot failed.' }
-& python -B $helper status | Tee-Object "$run\status.log"
+& python -B $helper @variant status | Tee-Object "$run\status.log"
 $failed = $LASTEXITCODE
 & python -B $helper logs *> "$run\logs.txt"
 if ($failed) { throw "App process missing. Inspect $run" }
