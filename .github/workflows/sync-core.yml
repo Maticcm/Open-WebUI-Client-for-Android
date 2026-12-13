@@ -1,0 +1,102 @@
+name: Sync shared core
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - shared/src/commonMain/**
+      - shared/src/commonTest/**
+      - shared/build.gradle.kts
+      - gradle/libs.versions.toml
+      - gradle/wrapper/gradle-wrapper.jar
+      - gradle/wrapper/gradle-wrapper.properties
+      - gradlew
+      - gradlew.bat
+      - gradle.properties
+      - build.gradle.kts
+      - settings.gradle.kts
+      - tools/sync_core.py
+      - tools/test_sync_core.py
+      - .github/workflows/sync-core.yml
+permissions:
+  contents: read
+concurrency:
+  group: main-to-ios
+  cancel-in-progress: false
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 tools/test_sync_core.py
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
+      - run: ./gradlew :shared:jvmTest :app:testDebugUnitTest :app:assembleDebug
+
+  apple:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    outputs:
+      tree: ${{ steps.stage.outputs.tree }}
+      target: ${{ steps.stage.outputs.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - id: stage
+        run: |
+          echo "target=$(git rev-parse origin/ios)" >> "$GITHUB_OUTPUT"
+          tree=$(python3 tools/sync_core.py "$GITHUB_SHA" origin/ios)
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          git diff --cached --stat >> "$GITHUB_STEP_SUMMARY"
+      - run: ./gradlew :shared:iosSimulatorArm64Test :shared:linkDebugFrameworkIosArm64
+      - name: Check iPhone host when present
+        if: hashFiles('iosApp/prepare.sh') != ''
+        working-directory: iosApp
+        run: |
+          sh prepare.sh
+          ./gradlew :composeApp:linkReleaseFrameworkIosArm64 :composeApp:iosSimulatorArm64Test
+
+  integrate:
+    needs: [android, apple]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TARGET: ${{ needs.apple.outputs.target }}
+      TESTED: ${{ needs.apple.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reproduce tested tree and fast-forward ios
+        run: |
+          test "$(git rev-parse origin/ios)" = "$TARGET" || { echo "::error::ios advanced during testing. Rerun sync."; exit 1; }
+          tree=$(python3 tools/sync_core.py "$GITHUB_SHA" "$TARGET")
+          test "$tree" = "$TESTED"
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "Sync shared core from main@$GITHUB_SHA" -m "Verified by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            git push origin HEAD:refs/heads/ios
+          fi
+          echo "Verified main $GITHUB_SHA → ios $(git rev-parse HEAD), tree $tree" >> "$GITHUB_STEP_SUMMARY"
+
+  report:
+    needs: [android, apple, integrate]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "::error::Core synchronization failed. Inspect the failed job and rerun from main after resolving discrepancies."
