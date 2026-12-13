@@ -1,0 +1,75 @@
+# Disposable local-only directory fixture. All credentials below are public test data.
+name: openwebui-ldap-lab
+
+x-ldap-webui: &ldap-webui
+  depends_on:
+    ldap-init:
+      condition: service_completed_successfully
+    mock:
+      condition: service_healthy
+  environment:
+    WEBUI_SECRET_KEY: local-ldap-lab-key-not-for-production-12345
+    ENABLE_PERSISTENT_CONFIG: "False"
+    OFFLINE_MODE: "True"
+    ENABLE_LDAP: "True"
+    ENABLE_LOGIN_FORM: "False"
+    LDAP_SERVER_HOST: ldap
+    LDAP_SERVER_PORT: "389"
+    LDAP_APP_DN: cn=admin,dc=example,dc=test
+    LDAP_APP_PASSWORD: lab-directory-password
+    LDAP_SEARCH_BASE: ou=people,dc=example,dc=test
+    LDAP_USE_TLS: "False"
+    ENABLE_OLLAMA_API: "False"
+    ENABLE_OPENAI_API: "True"
+    OPENAI_API_BASE_URL: http://mock:8080/v1
+    OPENAI_API_KEY: local-fixture
+    RAG_EMBEDDING_ENGINE: openai
+    RAG_EMBEDDING_MODEL: fixture-embedding
+    RAG_OPENAI_API_BASE_URL: http://mock:8080/v1
+    RAG_OPENAI_API_KEY: local-fixture
+
+services:
+  ldap:
+    image: osixia/openldap:1.5.0
+    environment:
+      LDAP_ORGANISATION: OpenWebUILab
+      LDAP_DOMAIN: example.test
+      LDAP_ADMIN_PASSWORD: lab-directory-password
+      LDAP_TLS: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "ldapwhoami -x -H ldap://localhost >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  ldap-init:
+    image: osixia/openldap:1.5.0
+    depends_on:
+      ldap:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - >-
+        ldapsearch -x -H ldap://ldap -D cn=admin,dc=example,dc=test -w lab-directory-password -b ou=people,dc=example,dc=test uid=mobile-test dn 2>/dev/null | grep -q '^dn:' ||
+        ldapadd -x -H ldap://ldap -D cn=admin,dc=example,dc=test -w lab-directory-password -f /fixture/ldap-fixture.ldif
+    volumes:
+      - ./ldap-fixture.ldif:/fixture/ldap-fixture.ldif:ro
+  mock:
+    image: python:3.12-alpine
+    command: ["python", "/fixture/mock.py", "--host", "0.0.0.0", "--port", "8080"]
+    volumes:
+      - ./mock.py:/fixture/mock.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/v1/models', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+  current:
+    <<: *ldap-webui
+    image: ghcr.io/open-webui/open-webui:v0.14.0
+    ports:
+      - "127.0.0.1:18082:8080"
+  compatibility:
+    <<: *ldap-webui
+    image: ghcr.io/open-webui/open-webui:v0.13.5
+    ports:
+      - "127.0.0.1:18083:8080"

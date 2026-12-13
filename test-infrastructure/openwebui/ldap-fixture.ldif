@@ -1,0 +1,11 @@
+dn: ou=people,dc=example,dc=test
+objectClass: organizationalUnit
+ou: people
+
+dn: uid=mobile-test,ou=people,dc=example,dc=test
+objectClass: inetOrgPerson
+cn: Mobile Test
+sn: Test
+uid: mobile-test
+mail: mobile-test@example.test
+userPassword: lab-user-password
