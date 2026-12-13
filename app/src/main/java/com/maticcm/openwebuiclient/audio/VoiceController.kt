@@ -54,6 +54,7 @@ internal class VoiceController(
         private set
     private var lastPacket: Job? = null
     private val frames = mutableListOf<ByteArray>()
+    private val pendingAudio = ArrayDeque<List<ByteArray>>()
     private var detector = TurnDetector(900)
     private var chunks: SpeechChunks? = null
     private var queue: Channel<String>? = null
@@ -184,13 +185,28 @@ internal class VoiceController(
             if (online) it.append(frame)
             return
         }
-        if (transcribing) return
         val turn = detector.push(frame, volume)
         if (detector.speaking && (speakingId != null || current().isStreaming)) {
             stopPlayback()
             if (current().isStreaming) dispatch(ClientAction.Stop)
         }
-        if (turn != null && !current().isBusy) transcribe(turn)
+        if (turn != null) {
+            // A response may still be stopping when the speaker finishes a turn.
+            // Keep a small, bounded backlog instead of silently dropping it.
+            if (pendingAudio.size >= 3) {
+                disconnect("Voice couldn’t keep up. Please try that again.")
+                return
+            }
+            pendingAudio.addLast(turn)
+            drainAudio()
+        }
+    }
+
+    private fun drainAudio() {
+        val state = current()
+        if (!call || disconnected || transcribing || busyTurn || state.isBusy || pendingAudio.isEmpty()) return
+        if (!checkTarget(state) || stopForNewDraft(state)) return
+        transcribe(pendingAudio.removeFirst())
     }
 
     fun confirm() {
@@ -249,6 +265,7 @@ internal class VoiceController(
                 if (epoch == session) {
                     transcribing = false
                     initialEditor = null
+                    drainAudio()
                 }
             }
         }
@@ -270,6 +287,7 @@ internal class VoiceController(
             submittedDraft = null
             if (call && state.notice != null && state.draft.isNotEmpty()) disconnect("Couldn’t send your message")
         }
+        drainAudio()
         if (bridge != null || config?.read != true) return
         val reply = state.conversation?.messages?.lastOrNull()
         if (state.isStreaming && reply?.role == Role.ASSISTANT && reply.id != autoId &&
@@ -428,6 +446,7 @@ internal class VoiceController(
         capture?.cancel()
         transcription?.cancel()
         frames.clear()
+        pendingAudio.clear()
         bridge?.close()
         bridge = null
         online = false
