@@ -263,13 +263,12 @@ private fun VoiceOrb(voice: VoiceController) {
 internal fun VoiceSettings(state: ClientState, onAction: (ClientAction) -> Unit) {
     val voice = LocalVoice.current ?: return
     var open by remember { mutableStateOf(false) }
-    PreferenceRow("Audio", if (voice.config?.serverSpeech == true && !voice.options.deviceSpeech)
-        "Server" else "Android") {
+    SettingsLink("Audio", if (voice.config?.serverSpeech == true && !voice.options.deviceSpeech)
+        "Server" else "Android", { AppIcon(Glyph.Wave, size = 20.dp) }) {
         if (voice.config == null) voice.configure()
         open = true
     }
     if (open) AudioSheet(voice, state, onAction) { open = false }
-    Hairline(Modifier.padding(vertical = 8.dp))
 }
 
 @Composable

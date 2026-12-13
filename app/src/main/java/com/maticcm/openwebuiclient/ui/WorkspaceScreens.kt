@@ -1,6 +1,9 @@
 package com.maticcm.openwebuiclient.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,7 +46,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.maticcm.openwebuiclient.core.Appearance
 import com.maticcm.openwebuiclient.core.ChatModel
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
@@ -139,18 +141,20 @@ internal fun SettingsScreen(state: ClientState, onAction: (ClientAction) -> Unit
     var defaultModelOpen by rememberSaveable { mutableStateOf(false) }
     WorkspacePage("Settings", { onAction(ClientAction.OpenChat) }) {
         SectionLabel("Appearance")
-        Column(Modifier.fillMaxWidth().selectableGroup()) {
-            Appearance.entries.forEach { appearance ->
-                ChoiceRow(appearance.name.lowercase().replaceFirstChar(Char::uppercaseChar),
-                    state.appearance == appearance) { onAction(ClientAction.SetAppearance(appearance)) }
-            }
+        AppearancePicker(state.appearance, state.reading.theme) {
+            onAction(ClientAction.SetAppearance(it))
         }
-        PreferenceRow("Color theme", state.reading.theme.theme.label) { onAction(ClientAction.OpenThemes) }
-        PreferenceRow("Typography", state.reading.typography.applicationFont.label) {
-            onAction(ClientAction.OpenTypography)
+        Column {
+            SettingsLink("Color theme", state.reading.theme.theme.label, {
+                Box(Modifier.size(18.dp).border(1.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                    .padding(3.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+            }) { onAction(ClientAction.OpenThemes) }
+            SettingsLink("Typography", state.reading.typography.applicationFont.label, {
+                Text("Aa", style = MaterialTheme.typography.labelLarge)
+            }) { onAction(ClientAction.OpenTypography) }
+            VoiceSettings(state, onAction)
         }
         Hairline(Modifier.padding(vertical = 8.dp))
-        VoiceSettings(state, onAction)
         ReadingSettings(state.reading) { onAction(ClientAction.SetReading(it)) }
         Hairline(Modifier.padding(vertical = 8.dp))
         SectionLabel("Connection")
@@ -188,6 +192,34 @@ internal fun SettingsScreen(state: ClientState, onAction: (ClientAction) -> Unit
             onAction(ClientAction.SetDefaultModel(null))
             defaultModelOpen = false
         })
+    }
+}
+
+@Composable
+internal fun SettingsLink(
+    label: String,
+    value: String,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+        .clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp)
+        .padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
+        if (LocalDensity.current.fontScale > 1.25f) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.bodyLarge)
+                Text(value, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+        } else {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                Text(value, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+        }
+        AppIcon(Glyph.Forward, color = colors.onSurfaceVariant, size = 16.dp)
     }
 }
 
