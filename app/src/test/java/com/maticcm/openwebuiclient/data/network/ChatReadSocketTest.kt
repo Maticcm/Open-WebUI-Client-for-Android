@@ -29,6 +29,10 @@ class ChatReadSocketTest {
 
     @Test fun changeFeedReconcilesOnReconnectAndStopsOnCancellation() = runBlocking {
         val sockets = CopyOnWriteArrayList<WebSocket>()
+        val room = kotlinx.coroutines.flow.MutableStateFlow<String?>("a")
+        val membership = kotlinx.coroutines.channels.Channel<String>(8)
+        fun packet(id: String, action: String) =
+            """42["events:chat",{"chat_id":"$id","data":{"type":"$action"}}]"""
         val disconnected = CompletableDeferred<Unit>()
         repeat(2) {
             backend.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
@@ -37,6 +41,7 @@ class ChatReadSocketTest {
                     webSocket.send("""0{"sid":"engine"}""")
                 }
                 override fun onMessage(webSocket: WebSocket, text: String) {
+                    if (text.startsWith("42")) membership.trySend(text)
                     if (text.startsWith("40")) webSocket.send("""40{"sid":"namespace"}""")
                 }
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -44,13 +49,20 @@ class ChatReadSocketTest {
                 }
             }))
         }
-        val events = api.changes(endpoint(), "session").produceIn(this)
+        val events = api.changes(endpoint(), "session", room).produceIn(this)
         try {
             withTimeout(8_000) {
                 events.receive()
+                assertEquals(packet("a", "join"), membership.receive())
+                room.value = "b"
+                assertEquals(packet("a", "leave"), membership.receive())
+                assertEquals(packet("b", "join"), membership.receive())
                 sockets.first().close(1001, "Restart")
                 events.receive()
                 assertEquals(2, sockets.size)
+                assertEquals(packet("b", "join"), membership.receive())
+                room.value = null
+                assertEquals(packet("b", "leave"), membership.receive())
                 sockets.last().send("""42["events",{"chat_id":"a","data":{"type":"chat:reload"}}]""")
                 events.receive()
                 events.cancel()

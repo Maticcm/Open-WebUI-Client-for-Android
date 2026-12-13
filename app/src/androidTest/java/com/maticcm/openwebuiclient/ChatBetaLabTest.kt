@@ -137,6 +137,99 @@ class ChatBetaLabTest {
 
     @Test fun stoppedReplyKeepsPartialTextInServerHistory() = stoppedReply(false)
 
+    @Test fun deletedBeforeSendDoesNotReplayDraft() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        runBlocking(Dispatchers.Main) {
+            val profiles = store.load()
+            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            val server = profile.endpoint
+            check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(profile))
+            val api = OpenWebUiApi()
+            val user = ChatMessage(java.util.UUID.randomUUID().toString(), Role.USER, "Race fixture")
+            val chat = api.saveConversation(server, session.token,
+                Conversation("", "Race fixture", listOf(user), modelId = fixtureId))
+            var deleted = false
+            try {
+                withTimeout(30_000) {
+                    val model = ClientViewModel(api, store)
+                    model.state.first { !it.isBusy && it.models.isNotEmpty() }
+                    model.dispatch(ClientAction.OpenConversation(chat.id))
+                    model.state.first { !it.isBusy && it.conversation?.id == chat.id }
+                    model.dispatch(ClientAction.Draft("Do not replay"))
+                    val before = api.getHistory(server, session.token).map { it.id }.toSet() - chat.id
+                    api.deleteConversation(server, session.token, chat.id)
+                    deleted = true
+                    model.dispatch(ClientAction.Send)
+                    val after = model.state.first { !it.isBusy }
+                    check(after.conversation == null && after.draft == "Do not replay")
+                    check(!after.pendingUserSave && after.accountName != null)
+                    check(store.loadPendingUserSave(profile, session) == null)
+                    check(api.getHistory(server, session.token).map { it.id }.toSet() == before)
+                }
+            } finally {
+                if (!deleted) api.deleteConversation(server, session.token, chat.id)
+            }
+        }
+    }
+
+    @Test fun remoteDeletionKeepsBothDraftsSeparate() = removeRemoteChat(background = true)
+
+    @Test fun liveDeletionKeepsBothDraftsSeparate() = removeRemoteChat(background = false)
+
+    private fun removeRemoteChat(background: Boolean) {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        val profiles = runBlocking { store.load() }
+        val profile = profiles.profiles.single { it.id == profiles.activeId }
+        val server = profile.endpoint
+        check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+        val session = runBlocking { checkNotNull(store.loadSession(profile)) }
+        val api = OpenWebUiApi()
+        val user = ChatMessage(java.util.UUID.randomUUID().toString(), Role.USER, "Foreground fixture")
+        val chat = runBlocking { api.saveConversation(server, session.token,
+            Conversation("", "Foreground fixture", listOf(user), modelId = fixtureId)) }
+        var deleted = false
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                lateinit var model: ClientViewModel
+                scenario.onActivity { model = ViewModelProvider(it)[ClientViewModel::class.java] }
+                compose.waitUntil(30_000) { !model.state.value.isBusy && model.state.value.models.isNotEmpty() }
+                scenario.onActivity { model.dispatch(ClientAction.Draft("Welcome draft")) }
+                scenario.onActivity { model.dispatch(ClientAction.OpenConversation(chat.id)) }
+                compose.waitUntil(20_000) { !model.state.value.isBusy && model.state.value.conversation?.id == chat.id }
+                scenario.onActivity { model.dispatch(ClientAction.Draft("Keep this draft")) }
+                if (background) scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                else runBlocking { delay(1_500) }
+                runBlocking { OpenWebUiApi().deleteConversation(server, session.token, chat.id) }
+                deleted = true
+                if (background) scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                compose.waitUntil(10_000) { !model.state.value.isBusy && model.state.value.conversation == null }
+                check(model.state.value.draft == "Keep this draft") { "Deleted conversation lost its draft" }
+                check(model.state.value.accountName != null && model.state.value.history.none { it.id == chat.id })
+                compose.onNodeWithText("Foreground fixture").assertDoesNotExist()
+                val swap = await(hasText("Switch draft"))
+                swap.assertIsDisplayed()
+                if (InstrumentationRegistry.getArguments().getString("captureRecovery") == "true") {
+                    val instrumentation = InstrumentationRegistry.getInstrumentation()
+                    File(instrumentation.targetContext.cacheDir, "draft-recovery.png").outputStream().use {
+                        instrumentation.uiAutomation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }
+                swap.performClick()
+                compose.waitUntil(5_000) { model.state.value.draft == "Welcome draft" }
+                await(hasText("Switch draft")).performClick()
+                compose.waitUntil(5_000) { model.state.value.draft == "Keep this draft" }
+                check(model.state.value.conversation == null)
+            }
+        } finally {
+            if (!deleted) runBlocking { api.deleteConversation(server, session.token, chat.id) }
+        }
+    }
+
     @Test fun foregroundPicksUpRemoteReplyWithoutLosingDraft() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))

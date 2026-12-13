@@ -18,6 +18,9 @@ import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.ConversationSearch
 import com.maticcm.openwebuiclient.core.Destination
+import com.maticcm.openwebuiclient.core.EditorDraft
+import com.maticcm.openwebuiclient.core.switchDraft
+import com.maticcm.openwebuiclient.core.withoutUnavailableChat
 import com.maticcm.openwebuiclient.core.MaxDraftAttachments
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
 import com.maticcm.openwebuiclient.core.PromptEditing
@@ -236,6 +239,7 @@ internal class ClientViewModel(
 
     fun dispatch(action: ClientAction) {
         when (action) {
+            ClientAction.SwitchDraft -> update { it.switchDraft() }
             ClientAction.NewChat -> if (!current.isBusy) {
                 val editor = editorFor(null)
                 update {
@@ -408,7 +412,7 @@ internal class ClientViewModel(
         generation++
         update {
             it.copy(
-                activeProfile = profile, accountName = null, signInCapabilities = SignInCapabilities(), pendingUserSave = false, sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(),
+                activeProfile = profile, accountName = null, signInCapabilities = SignInCapabilities(), pendingUserSave = false, alternateDrafts = emptyList(), sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(),
                 selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, activeServerRuns = null,
                 draft = if (switchingServers) "" else it.draft,
                 workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
@@ -615,7 +619,11 @@ internal class ClientViewModel(
                 val source = gateway as? ChatChanges
                 if (source != null) {
                     launch {
-                        source.changes(profile.endpoint, session.token).collect { change ->
+                        val room = state.map {
+                            if (it.destination == Destination.CHAT && it.sessionGeneration == generationId)
+                                it.conversation?.id?.takeIf(String::isNotBlank) else null
+                        }.distinctUntilChanged()
+                        source.changes(profile.endpoint, session.token, room).collect { change ->
                             if (change.history) sidebar.trySend(Unit)
                             current.visibleChat()?.id?.takeIf(change::affects)?.let { transcript.trySend(it) }
                         }
@@ -706,6 +714,16 @@ internal class ClientViewModel(
         }
     }
 
+    private suspend fun removeUnavailableChat(profile: ServerProfile, session: Account, id: String): Boolean {
+        cache.remove(id)
+        recoveryOrNull { store.interrupted(profile, session, id) { true } }
+        if (account !== session) return false
+        val active = current.conversation?.id == id
+        val welcome = if (active) drafts.remove(null) else null
+        update { it.withoutUnavailableChat(id, welcome) }
+        return active
+    }
+
     private fun open(id: String, force: Boolean = false) {
         if (!force && current.conversation?.id == id && !current.staleConversation && reloadChatId != id) return
         authenticated { profile, session ->
@@ -718,13 +736,9 @@ internal class ClientViewModel(
                 }
             } catch (failure: ApiException) {
                 if (!failure.offline) {
-                    cache.remove(id)
                     if (failure.status in listOf(403, 404)) {
-                        recoveryOrNull { store.interrupted(profile, session, id) { true } }
-                    }
-                    if (failure.status in listOf(403, 404) && current.conversation?.id == id) {
-                        update { it.copy(conversation = null, staleConversation = false, draft = "", draftAttachments = emptyList()) }
-                    }
+                        if (removeUnavailableChat(profile, session, id)) return@authenticated
+                    } else cache.remove(id)
                     throw failure
                 }
                 stale = true
@@ -1009,8 +1023,6 @@ internal class ClientViewModel(
         return drafts.remove(id) ?: EditorDraft()
     }
 
-    private data class EditorDraft(val text: String = "", val files: List<ChatAttachment> = emptyList(), val modelId: String? = null)
-
     private fun send() {
         if (current.staleConversation || current.pendingUserSave || (current.activeServerRuns ?: 0) > 0) return
         val prompt = current.draft.trim()
@@ -1047,6 +1059,17 @@ internal class ClientViewModel(
                     pendingUserSave = null
                     pendingUserSaveEnvelope = null
                     update { it.copy(pendingUserSave = false) }
+                    if (previous != null && failure.status in listOf(403, 404)) {
+                        // A read-only chat can reject writes while remaining accessible.
+                        // Confirm access loss independently and never replay the rejected turn.
+                        try {
+                            gateway.loadConversation(profile.endpoint, session.token, previous.id)
+                        } catch (read: ApiException) {
+                            if (read.status == 401) throw read
+                            if (read.status in listOf(403, 404) &&
+                                removeUnavailableChat(profile, session, previous.id)) return@authenticated
+                        }
+                    }
                     throw failure
                 }
                 update { it.copy(notice = "Message save could not be confirmed.") }
@@ -1386,7 +1409,7 @@ internal class ClientViewModel(
             persistPreference { store.saveReading(settings) }
         }
         update {
-            it.copy(accountName = null, pendingUserSave = false, sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(), selectedModel = null,
+            it.copy(accountName = null, pendingUserSave = false, alternateDrafts = emptyList(), sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(), selectedModel = null,
                 history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, activeServerRuns = null, draft = "",
                 workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)

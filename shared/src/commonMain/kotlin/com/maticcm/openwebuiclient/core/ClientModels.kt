@@ -120,6 +120,7 @@ data class ClientState(
     val activeServerRuns: Int? = null,
     val pendingUserSave: Boolean = false,
     val draft: String = "",
+    val alternateDrafts: List<EditorDraft> = emptyList(),
     val chatEditAllowed: Boolean = false,
     val chatDeleteMessageAllowed: Boolean = false,
     val chatDeleteResponseAllowed: Boolean = false,
@@ -152,6 +153,7 @@ sealed interface ClientAction {
     data object RetryVoiceSave : ClientAction
     data class DiscardVoiceSave(val snapshot: UnsavedVoice) : ClientAction
     data object NewChat : ClientAction
+    data object SwitchDraft : ClientAction
     data object Send : ClientAction
     data object CheckPendingUserSave : ClientAction
     data object AllowPendingUserRetry : ClientAction

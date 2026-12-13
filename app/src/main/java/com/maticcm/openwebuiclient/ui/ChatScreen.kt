@@ -264,6 +264,15 @@ internal fun ChatScreen(
                 }
             }
         }
+        if (chat == null && state.alternateDrafts.isNotEmpty() && !state.pendingUserSave) {
+            Row(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Another draft is available", Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                InkButton("Switch draft", { onAction(ClientAction.SwitchDraft) }, filled = false,
+                    enabled = !state.isBusy && voice?.recording != true && voice?.transcribing != true)
+            }
+        }
         Composer(
             placeholder = if (messages.isEmpty()) "How can I help you today?" else "Send a Message",
             modelMenu = { ModelMenu(state, onAction) },

@@ -5,7 +5,7 @@ import kotlinx.serialization.json.*
 
 /** A signal asks the consumer to reconcile with server history. Never append a socket payload. */
 interface ChatChanges {
-    fun changes(server: ServerEndpoint, token: String): Flow<ChatChange>
+    fun changes(server: ServerEndpoint, token: String, openChat: Flow<String?>): Flow<ChatChange>
 }
 
 /** A null ID is reserved for local connection establishment, never an unscoped server event. */
@@ -29,7 +29,7 @@ fun chatChange(packet: String): ChatChange? {
     if (body?.containsKey("chat_id") == true && body["chat_id"] != item["chat_id"]) return null
     return when ((data["type"] as? JsonPrimitive)?.content) {
         "chat:list" -> ChatChange(id, history = true, conversation = false)
-        "chat:title", "chat:active", "chat:messages" -> ChatChange(id, history = true, conversation = true)
+        "chat:access", "chat:title", "chat:active", "chat:messages" -> ChatChange(id, history = true, conversation = true)
         "chat:message", "chat:reload", "chat:runs:cancel", "chat:message:error",
         "response:completion" -> ChatChange(id, history = false, conversation = true)
         "chat:completion" -> if (body?.get("done") == JsonPrimitive(true) ||

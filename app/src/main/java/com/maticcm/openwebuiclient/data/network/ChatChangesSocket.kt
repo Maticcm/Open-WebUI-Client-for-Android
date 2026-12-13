@@ -3,6 +3,7 @@ package com.maticcm.openwebuiclient.data.network
 import com.maticcm.openwebuiclient.core.ServerEndpoint
 import com.maticcm.openwebuiclient.core.ChatChange
 import com.maticcm.openwebuiclient.core.chatChange
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -13,7 +14,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** Feed only invalidations into the foreground reader. Reconnects do not resend user actions. */
-internal fun OkHttpClient.observeChat(server: ServerEndpoint, token: String): Flow<ChatChange> = flow {
+internal fun OkHttpClient.observeChat(server: ServerEndpoint, token: String, openChat: Flow<String?>): Flow<ChatChange> = flow {
     require(token.isNotBlank())
     val url = endpointUrl(server, listOf("ws", "socket.io", ""),
         mapOf("EIO" to "4", "transport" to "websocket"))
@@ -25,6 +26,7 @@ internal fun OkHttpClient.observeChat(server: ServerEndpoint, token: String): Fl
             delay(10_000)
             close(IOException("Chat event handshake timed out"))
         }
+        val connected = CompletableDeferred<Unit>()
         val listener = object : WebSocketListener() {
             private var sent = false
             private var joined = false
@@ -39,6 +41,7 @@ internal fun OkHttpClient.observeChat(server: ServerEndpoint, token: String): Fl
                     text.startsWith("40{") && sent && !joined -> {
                         joined = true
                         timeout.cancel()
+                        connected.complete(Unit)
                         trySend(ChatChange(null, true, true)) // Reconcile changes missed while disconnected.
                     }
                     text.startsWith("44") -> close()
@@ -57,7 +60,27 @@ internal fun OkHttpClient.observeChat(server: ServerEndpoint, token: String): Fl
             }
         }
         val socket = client.newWebSocket(Request.Builder().url(url).build(), listener)
+        val rooms = launch {
+            connected.await()
+            fun membership(id: String, type: String) {
+                val packet = buildJsonArray {
+                    add("events:chat")
+                    addJsonObject {
+                        put("chat_id", id)
+                        putJsonObject("data") { put("type", type) }
+                    }
+                }
+                if (!socket.send("42$packet")) close(IOException("Chat room unavailable"))
+            }
+            var previous: String? = null
+            openChat.distinctUntilChanged().collect { id ->
+                previous?.let { membership(it, "leave") }
+                previous = id?.takeIf(String::isNotBlank)
+                previous?.let { membership(it, "join") }
+            }
+        }
         awaitClose {
+            rooms.cancel()
             timeout.cancel()
             socket.cancel()
         }
