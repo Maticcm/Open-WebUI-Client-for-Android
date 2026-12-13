@@ -116,15 +116,25 @@ class NativeChatUiTest {
         val state = ClientState(
             conversation = com.maticcm.openwebuiclient.core.Conversation("chat", "Chat", listOf(message)),
             selectedModel = model, models = listOf(model), destination = Destination.CHAT,
-            activeServerRuns = 1, draft = "Draft remains",
+            serverRuns = com.maticcm.openwebuiclient.core.ServerRuns("chat", setOf("run"), com.maticcm.openwebuiclient.core.RunProtocol.RUNS), draft = "Draft remains",
         )
         val actions = mutableListOf<ClientAction>()
         compose.setContent { OpenWebUiApp(state) { actions.add(it) } }
-        compose.onNodeWithText("Waiting for the server to finish this reply…").assertExists()
+        compose.onNodeWithText("Reply in progress").assertExists()
         compose.onNodeWithContentDescription("Message").assertExists()
         compose.onNodeWithContentDescription("Send message").assertIsNotEnabled()
+        compose.onNodeWithText("Stop").performClick()
+        compose.onNodeWithText("Stop replies across devices?").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(emptyList<ClientAction>(), actions) }
         compose.onNodeWithText("Refresh").performClick()
         compose.runOnIdle { assertEquals(listOf(ClientAction.RefreshConversation("chat")), actions) }
+        compose.onNodeWithText("Stop").performClick()
+        compose.onNodeWithText("Stop replies").performClick()
+        compose.runOnIdle {
+            assertEquals(ClientAction.CancelServerRuns(checkNotNull(state.serverRuns), state.sessionGeneration), actions.last())
+            assertEquals(2, actions.size)
+        }
     }
 
 }

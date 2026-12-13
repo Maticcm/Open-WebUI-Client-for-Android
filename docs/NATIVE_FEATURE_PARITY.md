@@ -11,14 +11,14 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 <!-- coverage:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 159/632 | 25.16% |
+| Functional implementation | 161/632 | 25.47% |
 | Verified feature parity | 65/632 | 10.28% |
 | UI completion | 65/632 | 10.28% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 86/632 | 13.61% |
-| Multiplatform portability | 38/632 | 6.01% |
+| Automated test coverage | 88/632 | 13.92% |
+| Multiplatform portability | 40/632 | 6.33% |
 
-65 VERIFIED · 94 IMPLEMENTED · 24 PARTIAL · 447 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 96 IMPLEMENTED · 24 PARTIAL · 445 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->
 
 This is coverage of the scoped client requirements, including requested native additions. It is not a census of every upstream behavior. Every check counts once in the common denominator, including blocked, configuration-dependent and backend-only checks. Only explicit NOT APPLICABLE findings with a reason are excluded. Rows are deliberately narrow. Successful creation of one conversation cannot verify title generation or synchronization.
@@ -98,7 +98,7 @@ Primary sources are the chat component, the chat API client, the server's normal
 | CHAT-01 | New and reopened saved chat · Chat and history | GET `/api/v1/chats/` and `/{id}`; POST `/api/v1/chats/new`, `/{id}` | Verified user and chat access · 13, 14 | Verified | Fixture and JVM. Tested basic saved text turns. Cross-client concurrent editing is unverified. |
 | CHAT-02 | Refresh, pagination and cross-device live synchronization · Sidebar and chat room | GET `/api/v1/chats/?page=…`, `/{id}`; `events → chat:reload` and `chat:messages` | Owner and shared resource ACL · 13, 14 | Partially supported | JVM history list includes pinned and folder chats. Paging continues to a short or duplicate page. Android refreshes the open chat on resume and follows known active runs. One foreground Socket.IO connection refreshes the visible chat and sidebar independently. Android joins the visible room and checks access changes against server history. Remote deletion preserves unsent drafts. Cross-account sharing changes remain unverified. Recently opened chats can fall back to a labeled, session-only offline copy on transport failure. |
 | CHAT-03 | Stream response, completion, reconnect · Chat and socket handler | POST `/api/chat/completions`; `events → chat:completion`, `chat:message:delta` | Verified user with model access · 13, 14 | Verified · Partially supported | SSE and JSON tested in JVM and fixture. Foreground status checks and final history reconciliation passed on v0.14. Terminal socket events trigger history reads. Delta replay and isolated completion checks remain open. |
-| CHAT-04 | Stop generation · composer | Chat-scoped run/task cancel endpoints above; `events → chat:runs:cancel` on 14 | Owner/authorized writer · 13, 14 | Verified · Partially supported | Device stop affordance and JVM request cancellation. Does not verify provider or background run cancellation. |
+| CHAT-04 | Stop generation · composer | Chat-scoped run/task cancel endpoints above; `events → chat:runs:cancel` on 14 | Owner/authorized writer · 13, 14 | Verified · Partially supported | Local stream cancellation and a separate confirmed server stop. Pixel 10 tests stopped a 0.13.5 task and a 0.14.0 run. External provider termination remains unverified. |
 | CHAT-05 | Background runs, unfinished replies and restoration · Chat session lifecycle | Versioned run lookup/cancel/resume above; `events → chat:completion` | Chat access and temporary-session ownership · 13, 14 | Partially supported | A point-in-time run count guards conflicting local actions and can be refreshed. Individual run details, live updates, reconnect, recovery after process death, durable local IDs and completion notifications remain open. |
 | CHAT-06 | Queue, reorder, retry and remove pending turns · composer and server queue | POST `/api/chat/completions` with `queue`; chat messages endpoints and `events → chat:reload` | Model or agent availability and write access · 14 contract | Not started | Source only. Current app serializes work through a single ViewModel job. |
 | CHAT-07 | Edit user or assistant message, delete individual messages · message actions | POST/DELETE `/api/v1/chats/{id}/messages/{message_id}`; POST `.../resolve` where applicable | Owner or permitted author · 13, 14 | Partially supported | Native text revisions append siblings with POST /api/v1/chats/{id} and a one-node history delta. Edit permission and a writable DB-backed tree required. Single-message deletion uses the server-repaired tree after confirmation. No overwrite or attachment editing. Restricted accounts and concurrent changes require further verification. |

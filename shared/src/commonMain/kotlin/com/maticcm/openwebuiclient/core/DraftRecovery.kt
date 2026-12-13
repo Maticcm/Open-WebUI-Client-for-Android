@@ -28,7 +28,7 @@ fun ClientState.withoutUnavailableChat(id: String, welcome: EditorDraft?): Clien
     val other = welcome?.takeIf { it.hasContent }
     val keep = if (active.hasContent && other != null) listOf(other) + alternateDrafts else alternateDrafts
     return pruned.showEditor(if (active.hasContent) active else welcome ?: EditorDraft(), keep).copy(
-        conversation = null, staleConversation = false, activeServerRuns = null,
+        conversation = null, staleConversation = false, serverRuns = null,
         notice = if (active.hasContent) "Chat unavailable. Your draft is now in a new chat." else "This chat is no longer available.",
     )
 }

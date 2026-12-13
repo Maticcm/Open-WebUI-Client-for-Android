@@ -324,7 +324,7 @@ class VoiceLabTest {
                 state = empty.copy(pendingUserSave = true)
                 voice.begin(true)
                 check(!voice.call && !voice.recording)
-                state = empty.copy(activeServerRuns = 1)
+                state = empty.copy(serverRuns = com.maticcm.openwebuiclient.core.ServerRuns("chat", setOf("run"), com.maticcm.openwebuiclient.core.RunProtocol.RUNS))
                 voice.begin(true)
                 check(!voice.call && !voice.recording)
                 state = empty
@@ -364,7 +364,7 @@ class VoiceLabTest {
                 check(actions.isEmpty())
                 dictate(empty.copy(pendingUserSave = true))
                 check(actions == listOf(ClientAction.Draft("Hello")))
-                dictate(empty.copy(activeServerRuns = 1))
+                dictate(empty.copy(serverRuns = com.maticcm.openwebuiclient.core.ServerRuns("chat", setOf("run"), com.maticcm.openwebuiclient.core.RunProtocol.RUNS)))
                 check(actions == listOf(ClientAction.Draft("Hello")))
                 dictate(empty)
                 check(actions == listOf(ClientAction.Draft("Hello"), ClientAction.Send))

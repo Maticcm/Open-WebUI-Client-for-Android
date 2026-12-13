@@ -172,11 +172,23 @@ internal fun ChatScreen(
             !state.isStreaming && chat?.unconfirmedReply == false) {
             Row(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("Waiting for the server to finish this reply…",
+                val runs = state.serverRuns
+                var confirmStop by remember(state.sessionGeneration, runs) { mutableStateOf(false) }
+                if (confirmStop && runs != null) {
+                    InkDialog("Stop replies across devices?", { confirmStop = false }, "Stop replies", {
+                        confirmStop = false
+                        onAction(ClientAction.CancelServerRuns(runs, state.sessionGeneration))
+                    }, enabled = !state.isBusy, destructive = true) {
+                        Text("This stops all your running replies in this chat, including those started on other devices. Pending tool requests may also be cancelled.",
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Text("Reply in progress",
                     Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 InkButton("Refresh", { onAction(ClientAction.RefreshConversation(chat.id)) },
                     enabled = !state.isBusy, filled = false)
+                InkButton("Stop", { confirmStop = true }, enabled = !state.isBusy, filled = false)
             }
         }
         if (state.staleConversation) {

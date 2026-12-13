@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Android can stop replies started on another device. Confirm **Stop** to cancel your active server replies in the open chat. Your draft stays in place.
+
 - If another device deletes the open chat, Android keeps the unsent message in a new composer. Use **Switch draft** to return to a separate unsent welcome draft. Neither message is sent automatically.
 
 - Chats started on another device appear in the Android sidebar while the chat screen is open, including when you have an unsent first message.

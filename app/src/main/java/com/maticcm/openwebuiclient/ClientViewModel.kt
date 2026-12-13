@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.maticcm.openwebuiclient.core.InterruptedReply
 import com.maticcm.openwebuiclient.core.Account
+import com.maticcm.openwebuiclient.core.canStopRuns
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.TitleSuggestion
 import com.maticcm.openwebuiclient.core.AttachmentProgress
@@ -243,7 +244,7 @@ internal class ClientViewModel(
             ClientAction.NewChat -> if (!current.isBusy) {
                 val editor = editorFor(null)
                 update {
-                    it.copy(conversation = null, staleConversation = false, activeServerRuns = null, draft = editor.text, draftAttachments = editor.files,
+                    it.copy(conversation = null, staleConversation = false, serverRuns = null, draft = editor.text, draftAttachments = editor.files,
                         attachmentError = null, notice = null,
                         selectedModel = it.models.find { model -> model.id == (editor.modelId ?: it.activeProfile?.defaultModelId) } ?: it.selectedModel)
                 }
@@ -307,6 +308,17 @@ internal class ClientViewModel(
                 }
             }
             is ClientAction.SetDefaultModel -> setDefaultModel(action.id)
+            is ClientAction.CancelServerRuns -> if (current.canStopRuns(action)) {
+                authenticated { profile, session ->
+                    val id = action.expected.chatId
+                    gateway.cancelServerRuns(profile.endpoint, session.token, action.expected)
+                    val remaining = gateway.activeRuns(profile.endpoint, session.token, id)
+                    val remote = gateway.loadConversation(profile.endpoint, session.token, id)
+                    remember(remote)
+                    update { it.copy(serverRuns = remaining, notice = if (remaining.ids.isEmpty())
+                        "No replies are running in this chat." else "Waiting for the server to stop.") }
+                }
+            }
             is ClientAction.RefreshConversation -> if (!current.staleConversation && !current.pendingUserSave &&
                 !current.isBusy && current.conversation?.id == action.id && current.conversation?.unconfirmedReply == false) {
                 open(action.id, force = true)
@@ -413,7 +425,7 @@ internal class ClientViewModel(
         update {
             it.copy(
                 activeProfile = profile, accountName = null, signInCapabilities = SignInCapabilities(), pendingUserSave = false, alternateDrafts = emptyList(), sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(),
-                selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, activeServerRuns = null,
+                selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, serverRuns = null,
                 draft = if (switchingServers) "" else it.draft,
                 workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
                 draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
@@ -698,7 +710,7 @@ internal class ClientViewModel(
                 val (remote, runs) = result
                 if (before != remote) remember(remote)
                 // Never unlock a known active run when the status request failed.
-                if (runs != null) update { it.copy(activeServerRuns = runs) }
+                if (runs != null) update { it.copy(serverRuns = runs) }
             }
             return if (result?.second == null) (wait * 2).coerceIn(5_000L, 30_000L) else 2_500L
         } catch (cancelled: CancellationException) {
@@ -761,8 +773,8 @@ internal class ClientViewModel(
                     conversation = recovered ?: conversation,
                     staleConversation = stale || recovered != null,
                     notice = if (recovered != null) "Recovered an interrupted reply. Reload to discard the local copy." else it.notice,
-                    activeServerRuns = runs ?: it.activeServerRuns?.takeIf { count ->
-                        count > 0 && it.conversation?.id == id
+                    serverRuns = runs ?: it.serverRuns?.takeIf { previous ->
+                        previous.ids.isNotEmpty() && it.conversation?.id == id
                     },
                     selectedModel = it.models.find { model -> model.id == (editor.modelId ?: conversation.modelId) }
                         ?: it.selectedModel,
@@ -1328,7 +1340,7 @@ internal class ClientViewModel(
             val entry = ConversationSummary(conversation.id, conversation.title, conversation.pinned, conversation.archived,
                 conversation.folderId, conversation.updatedAt)
             state.withConversationSummary(entry).copy(conversation = conversation, staleConversation = false,
-                activeServerRuns = if (state.conversation?.id == conversation.id) state.activeServerRuns else null)
+                serverRuns = if (state.conversation?.id == conversation.id) state.serverRuns else null)
         }
     }
 
@@ -1410,7 +1422,7 @@ internal class ClientViewModel(
         }
         update {
             it.copy(accountName = null, pendingUserSave = false, alternateDrafts = emptyList(), sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(), selectedModel = null,
-                history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, activeServerRuns = null, draft = "",
+                history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, serverRuns = null, draft = "",
                 workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)
         }

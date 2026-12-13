@@ -279,17 +279,35 @@ class ChatBetaLabTest {
     }
 
     /** A second client starts a real Open WebUI 0.14 background run with its own Socket.IO connection. */
-    @Test fun followsRealBackgroundRunToCompletion() {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+    @Test fun followsRealBackgroundRunToCompletion() = followServerReply(stop = false)
+
+    @Test fun stopsRealBackgroundRunAcrossDevices() = followServerReply(stop = true)
+
+    @Test fun stopsLegacyServerTask() = followServerReply(stop = true, legacy = true)
+
+    private fun followServerReply(stop: Boolean, legacy: Boolean = false) {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(if (legacy) args.getString("stopTaskLab") == "true" && args.getString("sessionPort") == "18081"
+            else args.getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
-        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = ClientStore(context)
         runBlocking(Dispatchers.Main) {
-            val profiles = store.load()
-            val profile = profiles.profiles.single { it.id == profiles.activeId }
-            val server = profile.endpoint
-            check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
-            val session = checkNotNull(store.loadSession(profile))
             val api = OpenWebUiApi()
+            val server = ServerEndpoint("http://10.0.2.2:" + if (legacy) "18081" else "18080", allowInsecure = true)
+            var selected = fixtureId
+            val session = if (legacy) {
+                val file = File(context.applicationInfo.dataDir, "browser-session-lab.json")
+                val credentials = try { JSONObject(file.readText()) } finally { check(file.delete()) }
+                selected = credentials.getString("model")
+                api.signIn(server, credentials.getString("email"), credentials.getString("password"))
+            } else {
+                val profiles = store.load()
+                val profile = profiles.profiles.single { it.id == profiles.activeId }
+                check(profile.endpoint.baseUrl.trimEnd('/') == server.baseUrl)
+                checkNotNull(store.loadSession(profile))
+            }
+            if (legacy) check(api.getModels(server, session.token).any { it.id == selected })
             val url = endpointUrl(server, listOf("ws", "socket.io", ""),
                 mapOf("EIO" to "4", "transport" to "websocket"))
             val ready = CompletableDeferred<String>()
@@ -306,15 +324,14 @@ class ChatBetaLabTest {
                         }
                     })
             var created: String? = null
+            var activity: ActivityScenario<MainActivity>? = null
             try {
                 withTimeout(60_000) {
                     val sid = withTimeout(8_000) { ready.await() }
-                    val model = ClientViewModel(api, store)
-                    model.state.first { !it.isBusy && it.models.isNotEmpty() }
                     val question = "Show the scroll demo"
                     val answerId = java.util.UUID.randomUUID().toString()
                     val body = buildJsonObject {
-                        put("model", fixtureId)
+                        put("model", selected)
                         put("stream", true)
                         put("session_id", sid)
                         put("parent_id", JsonNull)
@@ -330,8 +347,31 @@ class ChatBetaLabTest {
                             addJsonObject { put("role", "user"); put("content", question) }
                         }
                     }
+                    if (legacy) {
+                        val started = api.request(server, listOf("api", "chat", "completions"),
+                            session.token, body = body).objectValue()
+                        val id = started.requiredString("chat_id")
+                        created = id
+                        val tasks = api.activeRuns(server, session.token, id)
+                        check(tasks.protocol == RunProtocol.TASKS)
+                        check(tasks.ids.single() == started["task_ids"]!!.jsonArray.single().jsonPrimitive.content)
+                        delay(1_500)
+                        api.cancelServerRuns(server, session.token, tasks)
+                        check(api.activeRuns(server, session.token, id).ids.isEmpty())
+                        val saved = api.loadConversation(server, session.token, id)
+                        check(saved.messages.last().id == answerId && !saved.messages.last().text.contains("## Section 20"))
+                        return@withTimeout
+                    }
+                    val model = if (stop) withContext(Dispatchers.IO) {
+                        val scenario = ActivityScenario.launch(MainActivity::class.java)
+                        activity = scenario
+                        lateinit var instance: ClientViewModel
+                        scenario.onActivity { instance = ViewModelProvider(it)[ClientViewModel::class.java] }
+                        instance
+                    } else ClientViewModel(api, store)
+                    model.state.first { !it.isBusy && it.models.isNotEmpty() }
                     model.dispatch(ClientAction.Draft("Unsent on welcome"))
-                    val observer = launch { model.watchVisibleConversation() }
+                    val observer = if (stop) null else launch { model.watchVisibleConversation() }
                     try {
                         delay(1_500) // Allow the initial subscription and history read to settle.
                         val started = api.request(server, listOf("api", "chat", "completions"),
@@ -347,18 +387,57 @@ class ChatBetaLabTest {
                         val initial = model.state.first { !it.isBusy }
                         check(initial.conversation?.id == id && initial.activeServerRuns == 1) { "Expected active lab run" }
                         model.dispatch(ClientAction.Draft("Keep this draft"))
+                        if (stop) {
+                            val runs = checkNotNull(initial.serverRuns)
+                            check(runs.ids.single() == started["run_ids"]!!.jsonArray.single().jsonPrimitive.content)
+                            val stopAction = ClientAction.CancelServerRuns(runs, initial.sessionGeneration)
+                            model.dispatch(stopAction.copy(generation = initial.sessionGeneration + 1))
+                            model.dispatch(stopAction.copy(expected = runs.copy(ids = setOf("different"))))
+                            check(!model.state.value.isBusy)
+                            delay(1_500)
+                            check(api.activeRuns(server, session.token, id) == runs)
+                            withContext(Dispatchers.IO) {
+                                fun capture(name: String) {
+                                    if (args.getString("captureStop") != "true") return
+                                    compose.waitForIdle()
+                                    android.os.SystemClock.sleep(350)
+                                    File(context.cacheDir, name).outputStream().use {
+                                        InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                                            .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                                    }
+                                }
+                                capture("stop-live.png")
+                                await(hasText("Stop")).performClick()
+                                await(hasText("Stop replies across devices?")).assertIsDisplayed()
+                                capture("stop-live-confirm.png")
+                                await(hasText("Stop replies")).performClick()
+                            }
+                            val stopped = withTimeout(5_000) {
+                                model.state.first { !it.isBusy && it.notice == "No replies are running in this chat." }
+                            }
+                            check(stopped.activeServerRuns == 0) { "Server cancellation unconfirmed" }
+                            check(stopped.draft == "Keep this draft" && stopped.conversation?.id == id)
+                            check(api.activeRuns(server, session.token, id).ids.isEmpty())
+                            val saved = api.loadConversation(server, session.token, id)
+                            check(saved.messages.last().id == answerId && !saved.messages.last().text.contains("## Section 20"))
+                            return@withTimeout
+                        }
                         val finished = model.state.first { it.activeServerRuns == 0 }
                         val answer = checkNotNull(finished.conversation).messages.last()
                         check(answer.id == answerId && answer.text.contains("## Section 20")) { "Missing final section" }
                         check(finished.draft == "Keep this draft")
                         check(api.loadConversation(server, session.token, id).messages.last().text == answer.text)
                     } finally {
-                        observer.cancelAndJoin()
+                        observer?.cancelAndJoin()
                     }
                 }
             } finally {
                 socket.cancel()
-                created?.let { api.deleteConversation(server, session.token, it) }
+                try {
+                    withContext(Dispatchers.IO) { activity?.close() }
+                } finally {
+                    created?.let { api.deleteConversation(server, session.token, it) }
+                }
             }
         }
     }
@@ -387,8 +466,8 @@ class ChatBetaLabTest {
             val checking = CompletableDeferred<Unit>()
             val cancelled = CompletableDeferred<Unit>()
             val gateway = object : OpenWebUiGateway by api {
-                override suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): Int {
-                    check(api.activeRuns(server, token, chatId) >= 0)
+                override suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): ServerRuns {
+                    val observed = api.activeRuns(server, token, chatId)
                     if (automatic && ++polls == 2) {
                         checking.complete(Unit)
                         if (leave) {
@@ -396,7 +475,7 @@ class ChatBetaLabTest {
                         }
                         throw ApiException(null, "Temporary outage", offline = true)
                     }
-                    return if (running) 1 else 0
+                    return observed.copy(ids = if (running) setOf("fixture") else emptySet())
                 }
                 override suspend fun saveConversation(server: ServerEndpoint, token: String, conversation: Conversation): Conversation {
                     writes++

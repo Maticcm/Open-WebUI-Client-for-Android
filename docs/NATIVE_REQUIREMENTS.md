@@ -74,8 +74,8 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-03.05 | Deduplicate socket events | P | P | - | - | - | Foreground reads coalesce and replace the saved snapshot. Event ID deduplication and replay tests remain open. |
 | CHAT-03.06 | Handle socket completion | P | P | - | - | K | ChatChangesTest filters terminal events for reconciliation. Active runs also poll. Isolated completion verification remains open. |
 | CHAT-04.01 | Cancel client stream | I | I | - | ChatBeta | - | Four v0.14 lab stop tests including real stream, chat-stop-tests.txt. UI and external providers remain open |
-| CHAT-04.02 | Cancel backend task | M | M | - | - | - | No native flow |
-| CHAT-04.03 | Cancel background run | M | M | - | - | - | No native flow |
+| CHAT-04.02 | Cancel backend task | I | I | - | ChatBeta | K | stopsLegacyServerTask passed with a non-admin account on 0.13.5. Legacy UI confirmation still needs a device run. |
+| CHAT-04.03 | Cancel background run | I | I | - | ChatBeta | K | stopsRealBackgroundRunAcrossDevices confirmed Stop in Compose on 0.14.0, empty run list and preserved draft. Concurrent runs remain open. |
 | CHAT-05.01 | List unfinished tasks | P | P | - | API | - | Run count and refresh guard on open; individual task list and live updates remain open. v0.14 endpoint and simulated active-run guard passed, active-run-test.txt |
 | CHAT-05.02 | Rejoin active generation | M | M | - | - | - | No native flow |
 | CHAT-05.03 | Restore unfinished messages | M | M | - | - | - | No native flow |

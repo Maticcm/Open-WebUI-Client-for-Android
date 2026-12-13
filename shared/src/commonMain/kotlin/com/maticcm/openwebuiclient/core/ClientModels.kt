@@ -117,7 +117,7 @@ data class ClientState(
     val foldersEnabled: Boolean = false,
     val conversation: Conversation? = null,
     val staleConversation: Boolean = false,
-    val activeServerRuns: Int? = null,
+    val serverRuns: ServerRuns? = null,
     val pendingUserSave: Boolean = false,
     val draft: String = "",
     val alternateDrafts: List<EditorDraft> = emptyList(),
@@ -139,6 +139,7 @@ data class ClientState(
     val reading: ReadingPreferences = ReadingPreferences(),
     val destination: Destination = Destination.SERVERS,
 ) {
+    val activeServerRuns: Int? get() = serverRuns?.ids?.size
     val canAttachFiles: Boolean get() = fileUploadAllowed && selectedModel?.let { it.fileUpload != false } == true
     val canAttachImages: Boolean get() = canAttachFiles && selectedModel?.vision != false
     val attachmentsSupported: Boolean get() =
@@ -183,6 +184,7 @@ sealed interface ClientAction {
     data class RemoveDraftAttachment(val id: String) : ClientAction
     data class SelectModel(val id: String) : ClientAction
     data class SetDefaultModel(val id: String?) : ClientAction
+    data class CancelServerRuns(val expected: ServerRuns, val generation: Long) : ClientAction
     data class RefreshConversation(val id: String) : ClientAction
     data class OpenConversation(val id: String) : ClientAction
     data class DeleteMessage(val chatId: String, val messageId: String) : ClientAction
@@ -232,7 +234,8 @@ interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
         onProcessing: () -> Unit,
     ): ChatAttachment
     suspend fun suggestTitle(server: ServerEndpoint, token: String, model: String, messages: List<ChatMessage>): String
-    suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): Int
+    suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): ServerRuns
+    suspend fun cancelServerRuns(server: ServerEndpoint, token: String, expected: ServerRuns)
     suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary>
     suspend fun getFolders(server: ServerEndpoint, token: String): List<ChatFolder>?
     suspend fun getFolderHistory(server: ServerEndpoint, token: String, folders: List<ChatFolder>): List<ConversationSummary>

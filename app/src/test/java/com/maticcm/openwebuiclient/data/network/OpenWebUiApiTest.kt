@@ -897,17 +897,53 @@ class OpenWebUiApiTest {
         assertTrue(runCatching { api.deleteMessage(lab(), "session", "chat", "a") }.exceptionOrNull() is ApiException)
     }
 
+    @Test fun cancellationRechecksIdentityAndNeverRepeatsAnAmbiguousPost() = runBlocking {
+        val api = OpenWebUiApi()
+        val snapshot = """{"run_ids":["one"]}"""
+        backend.enqueue(json(snapshot))
+        val expected = api.activeRuns(lab(), "session", "chat")
+        backend.takeRequest()
+        backend.enqueue(json("""{"run_ids":["new"]}"""))
+        assertTrue(runCatching { api.cancelServerRuns(lab(), "session", expected) }.exceptionOrNull() is ApiException)
+        assertEquals("GET", backend.takeRequest().method)
+        assertEquals(2, backend.requestCount)
+        backend.enqueue(json(snapshot))
+        backend.enqueue(MockResponse().setResponseCode(503).addHeader("Retry-After", "0"))
+        backend.enqueue(json("""{"status":true}"""))
+        assertTrue(runCatching { api.cancelServerRuns(lab(), "session", expected) }.exceptionOrNull() is ApiException)
+        assertEquals("GET", backend.takeRequest().method)
+        val stop = backend.takeRequest()
+        assertEquals("POST", stop.method)
+        assertEquals("/webui/api/v1/chats/chat/runs/cancel", stop.path)
+        assertEquals(4, backend.requestCount)
+    }
+
+    @Test fun olderAppShellFallsBackOnlyOnReadAndStopsThroughTaskRoute() = runBlocking {
+        val api = OpenWebUiApi()
+        repeat(2) {
+            backend.enqueue(MockResponse().setHeader("Content-Type", "text/html").setBody("<html></html>"))
+            backend.enqueue(json("""{"task_ids":["task"]}"""))
+        }
+        backend.enqueue(json("""{"status":true}"""))
+        val tasks = api.activeRuns(lab(), "session", "chat")
+        api.cancelServerRuns(lab(), "session", tasks)
+        repeat(4) { assertEquals("GET", backend.takeRequest().method) }
+        val stop = backend.takeRequest()
+        assertEquals("POST", stop.method)
+        assertEquals("/webui/api/tasks/chat/chat/stop", stop.path)
+    }
+
     @Test fun activeRunLookupSupportsBothServerContractsWithoutCancelling() = runBlocking {
         val api = OpenWebUiApi()
         backend.enqueue(json("""{"run_ids":["one","two","one"]}"""))
-        assertEquals(2, api.activeRuns(lab(), "session", "chat"))
+        assertEquals(2, api.activeRuns(lab(), "session", "chat").ids.size)
         val modern = backend.takeRequest()
         assertEquals("GET", modern.method)
         assertEquals("/webui/api/v1/chats/chat/runs", modern.path)
         assertEquals("Bearer session", modern.getHeader("Authorization"))
         backend.enqueue(MockResponse().setResponseCode(404))
         backend.enqueue(json("""{"task_ids":["legacy"]}"""))
-        assertEquals(1, api.activeRuns(lab(), "session", "chat"))
+        assertEquals(1, api.activeRuns(lab(), "session", "chat").ids.size)
         assertEquals("/webui/api/v1/chats/chat/runs", backend.takeRequest().path)
         assertEquals("/webui/api/tasks/chat/chat", backend.takeRequest().path)
         backend.enqueue(MockResponse().setResponseCode(403))

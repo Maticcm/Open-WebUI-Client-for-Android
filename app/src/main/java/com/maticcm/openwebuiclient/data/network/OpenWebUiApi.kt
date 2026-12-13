@@ -1,6 +1,8 @@
 package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.Account
+import com.maticcm.openwebuiclient.core.ServerRuns
+import com.maticcm.openwebuiclient.core.RunProtocol
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.AttachmentInput
 import com.maticcm.openwebuiclient.core.BrowserSessionChallenge
@@ -394,17 +396,38 @@ class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChan
             ?: throw ApiException(null, "The model did not return a usable title.")
     }
 
-    override suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): Int {
+    override suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): ServerRuns {
         require(chatId.isNotBlank())
         val (response, field) = try {
-            request(server, CHAT_PATH + listOf(chatId, "runs"), token).objectValue() to "run_ids"
+            request(server, CHAT_PATH + listOf(chatId, "runs"), token, htmlAsMissing = true).objectValue() to "run_ids"
         } catch (failure: ApiException) {
             if (failure.status !in listOf(404, 405, 501)) throw failure
             request(server, listOf("api", "tasks", "chat", chatId), token).objectValue() to "task_ids"
         }
         val ids = response[field] as? JsonArray ?: throw invalidResponse()
         if (ids.size > 1000 || ids.any { it !is JsonPrimitive || !it.isString || it.content.isBlank() }) throw invalidResponse()
-        return ids.distinct().size
+        return ServerRuns(chatId, ids.map { (it as JsonPrimitive).content }.toSet(),
+            if (field == "run_ids") RunProtocol.RUNS else RunProtocol.TASKS)
+    }
+
+    override suspend fun cancelServerRuns(server: ServerEndpoint, token: String, expected: ServerRuns) {
+        require(expected.ids.isNotEmpty())
+        if (activeRuns(server, token, expected.chatId) != expected) {
+            throw ApiException(409, "The active replies changed. Refresh before stopping them.")
+        }
+        val path = when (expected.protocol) {
+            RunProtocol.RUNS -> CHAT_PATH + listOf(expected.chatId, "runs", "cancel")
+            RunProtocol.TASKS -> listOf("api", "tasks", "chat", expected.chatId, "stop")
+        }
+        // Never replay the POST or try another endpoint after an uncertain acknowledgment.
+        val oneShot = object : RequestBody() {
+            override fun contentType() = JSON
+            override fun contentLength() = 2L
+            override fun isOneShot() = true
+            override fun writeTo(sink: okio.BufferedSink) { sink.writeUtf8("{}") }
+        }
+        val result = request(server, path, token, rawBody = oneShot).objectValue()
+        if (result["status"] != JsonPrimitive(true)) throw ApiException(null, "Stop was not confirmed. Refresh this chat.")
     }
 
     override suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary> {
@@ -711,6 +734,7 @@ class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChan
         delete: Boolean = false,
         rawBody: RequestBody? = null,
         onboarding: Boolean = false,
+        htmlAsMissing: Boolean = false,
     ): JsonElement = suspendCancellableCoroutine { continuation ->
         val request = buildRequest(server, path, token, body, query, delete, rawBody)
         val client = if (request.method == "GET") readHttp else http
@@ -727,6 +751,9 @@ class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChan
                     val payload = response.use {
                         it.requireSuccess()
                         when {
+                            // Open WebUI 0.13 serves its HTML app shell for unknown GET routes.
+                            htmlAsMissing && request.method == "GET" && it.body?.contentType()?.subtype == "html" ->
+                                throw ApiException(404, "This server uses an older API.")
                             onboarding -> it.readOnboardingResponse()
                             delete && it.code == 204 -> JsonObject(emptyMap())
                             else -> it.readJson()
