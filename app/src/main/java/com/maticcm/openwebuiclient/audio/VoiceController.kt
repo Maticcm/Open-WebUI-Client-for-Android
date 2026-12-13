@@ -24,6 +24,12 @@ internal class VoiceController(
         ?: config?.defaults ?: VoicePreferences()
     val realtime get() = options.realtime && config?.realtimeModel != null
     var error by mutableStateOf<String?>(null)
+    var overflowTranscript by mutableStateOf<String?>(null)
+        private set
+
+    fun dismissTranscript() {
+        overflowTranscript = null
+    }
     var call by mutableStateOf(false)
         private set
     var muted by mutableStateOf(false)
@@ -117,6 +123,7 @@ internal class VoiceController(
     }
 
     fun begin(handsFree: Boolean) {
+        if (overflowTranscript != null) return
         if (!scope.isActive || recording || transcribing || current().isBusy || !current().inSession()) return
         val allowed = config ?: return
         if (handsFree && (!allowed.call || (!realtime && !(allowed.dictate && allowed.read)))) return
@@ -291,6 +298,11 @@ internal class VoiceController(
                     return@launch
                 }
                 val combined = listOf(state.draft, result).filter(String::isNotBlank).joinToString(" ")
+                if (combined.length > 12_000) {
+                    end()
+                    overflowTranscript = result
+                    return@launch
+                }
                 if (call && state.selectedModel?.id != capturedModel) {
                     end()
                     dispatch(ClientAction.Draft(combined))

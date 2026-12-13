@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When dictation exceeds the message limit, Android keeps your draft and offers to copy the full transcript. It also checks for changes to the conversation and attachments before sending automatically.
+
 - **Continue in browser** opens your server’s sign-in page on Android. This experimental option requires native session support on the server. Chrome and Dex OIDC passed on Open WebUI 0.13.5 and 0.14.0.
 
 - Android saves unsent text encrypted on this device. Reopen a conversation to resume typing. Sign-out removes these drafts. Drafts remember uploaded files by server ID and restore the selected model when available. Uploads still in progress must be restarted.

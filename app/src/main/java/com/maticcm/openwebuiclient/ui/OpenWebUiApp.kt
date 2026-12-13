@@ -48,6 +48,7 @@ fun OpenWebUiApp(state: ClientState, onAction: (ClientAction) -> Unit) {
                 }
                 // Keep UI state inside its authenticated session, including during sign-out.
                 key(state.activeProfile?.id, state.accountName, state.sessionGeneration) {
+                    if (state.destination == Destination.CHAT && voice != null) TranscriptRecovery(voice)
                     if (state.destination == Destination.CHAT) state.unsavedVoice?.let {
                         VoiceRecovery(it, state.isBusy, onAction)
                     }

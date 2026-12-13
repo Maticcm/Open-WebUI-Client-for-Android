@@ -335,7 +335,7 @@ class VoiceLabTest {
                 voice.observe(state)
                 check(!voice.call && !voice.recording && actions.isEmpty() && state.draft == "Shared")
 
-                suspend fun dictate(changed: ClientState, initial: ClientState = empty) {
+                suspend fun dictate(changed: ClientState, initial: ClientState = empty, transcript: String = "Hello") {
                     actions.clear()
                     state = initial
                     pending = CompletableDeferred()
@@ -345,12 +345,25 @@ class VoiceLabTest {
                     check(voice.transcribing)
                     withTimeout(5000) { started.await() }
                     state = changed // No observe call. The result can arrive before recomposition.
-                    pending.complete("Hello")
+                    pending.complete(transcript)
                     withTimeout(5000) { while (voice.transcribing) delay(10) }
                 }
                 dictate(empty.copy(draft = "Shared"))
                 check(actions == listOf(ClientAction.Draft("Shared Hello")))
                 val file = ChatAttachment("one", "notes.txt", "text/plain")
+                val full = empty.copy(draft = "a".repeat(11_995), draftAttachments = listOf(file))
+                dictate(full, full)
+                check(actions.isEmpty() && state == full && voice.overflowTranscript == "Hello")
+                voice.begin(false)
+                check(!voice.recording)
+                voice.dismissTranscript()
+                val oversized = "茶".repeat(12_001)
+                dictate(empty, transcript = oversized)
+                check(actions.isEmpty() && voice.overflowTranscript == oversized)
+                voice.dismissTranscript()
+                val exact = "a".repeat(12_000)
+                dictate(empty, transcript = exact)
+                check(actions == listOf(ClientAction.Draft(exact), ClientAction.Send))
                 dictate(empty.copy(draftAttachments = listOf(file)))
                 check(actions == listOf(ClientAction.Draft("Hello")) && state.draftAttachments == listOf(file))
                 dictate(empty.copy(selectedModel = ChatModel("other", "Other")))

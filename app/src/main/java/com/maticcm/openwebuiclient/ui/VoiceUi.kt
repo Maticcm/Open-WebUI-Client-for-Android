@@ -34,8 +34,39 @@ import com.maticcm.openwebuiclient.audio.VoiceController
 import com.maticcm.openwebuiclient.core.*
 import com.maticcm.openwebuiclient.core.Role
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 internal val LocalVoice = staticCompositionLocalOf<VoiceController?> { null }
+
+@Composable
+internal fun TranscriptRecovery(voice: VoiceController) {
+    val transcript = voice.overflowTranscript ?: return
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var failed by remember(transcript) { mutableStateOf(false) }
+    InkDialog("Transcript too long", {}, "Copy transcript", {
+        scope.launch {
+            try {
+                clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("Transcript", transcript)))
+                voice.dismissTranscript()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failed = true
+            }
+        }
+    }, dismissible = false, showCancel = false) {
+        Text("The full transcript won’t fit in this message. Your draft is unchanged. Nothing was sent.",
+            style = MaterialTheme.typography.bodyMedium)
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(transcript, Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
+                style = MaterialTheme.typography.bodyMedium)
+        }
+        if (failed) Text("Couldn’t copy. Select the text above to copy it manually.",
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        InkButton("Discard transcript", voice::dismissTranscript, filled = false, destructive = true)
+    }
+}
 
 @Composable
 internal fun VoiceHost(state: ClientState, model: ClientViewModel, content: @Composable () -> Unit) {
