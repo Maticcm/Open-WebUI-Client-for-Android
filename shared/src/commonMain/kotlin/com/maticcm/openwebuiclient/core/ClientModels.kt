@@ -1,6 +1,9 @@
 package com.maticcm.openwebuiclient.core
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -15,7 +18,12 @@ data class ServerProfile(
     val defaultModelId: String? = null,
 )
 
-class Account(val token: String, val displayName: String, val captureSessionId: String? = null)
+class Account(val access: StateFlow<String>, val displayName: String, val captureSessionId: String? = null) {
+    constructor(token: String, displayName: String, captureSessionId: String? = null) :
+        this(MutableStateFlow(token).asStateFlow(), displayName, captureSessionId)
+
+    val token: String get() = access.value
+}
 data class SignInCapabilities(val passwordEnabled: Boolean = true, val ldapEnabled: Boolean = false)
 // These types deliberately avoid generated toString methods: state, authorization
 // codes, PKCE verifiers and refresh tokens must not appear in logs.
@@ -131,6 +139,7 @@ data class ClientState(
     val attachmentError: String? = null,
     val isSending: Boolean = false,
     val isBusy: Boolean = false,
+    val awaitingBrowser: Boolean = false,
     val restoringSession: Boolean = false,
     val isStreaming: Boolean = false,
     val notice: String? = null,
@@ -206,6 +215,8 @@ sealed interface ClientAction {
     data class Connect(val name: String, val address: String, val allowHttp: Boolean) : ClientAction
     data class SelectServer(val id: String) : ClientAction
     data class RemoveServer(val id: String) : ClientAction
+    data object BrowserSignIn : ClientAction
+    data object CancelBrowserSignIn : ClientAction
     class SignIn(val email: String, val password: String) : ClientAction
     class SignInLdap(val username: String, val password: String) : ClientAction
     data class SetAppearance(val appearance: Appearance) : ClientAction
