@@ -322,6 +322,23 @@ class VoiceLabTest {
             }
             try {
                 voice.configure()
+                val oldRequest = voice.permissionRequest(false)
+                state = empty.copy(conversation = Conversation("changed", "Other chat", emptyList()))
+                oldRequest(true)
+                check(!voice.recording && !voice.call)
+                state = empty
+                oldRequest(true)
+                check(!voice.recording)
+                val abandoned = voice.permissionRequest(true)
+                voice.end()
+                abandoned(true)
+                check(!voice.recording && !voice.call)
+                val denied = voice.permissionRequest(false)
+                denied(false)
+                check(voice.error != null && !voice.recording)
+                denied(true)
+                check(!voice.recording)
+                voice.error = null
                 state = empty.copy(pendingUserSave = true)
                 voice.begin(true)
                 check(!voice.call && !voice.recording)

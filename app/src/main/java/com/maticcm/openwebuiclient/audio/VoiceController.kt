@@ -122,6 +122,19 @@ internal class VoiceController(
         levels = levels.drop(1) + sqrt((value * 4f).coerceIn(0f, 1f))
     }
 
+    fun permissionRequest(handsFree: Boolean): (Boolean) -> Unit {
+        val target = VoiceCaptureTarget(current(), handsFree)
+        val requestEpoch = epoch
+        var consumed = false
+        return permission@{ allowed ->
+            if (consumed) return@permission
+            consumed = true
+            if (!scope.isActive || requestEpoch != epoch || !target.matches(current())) return@permission
+            if (allowed) begin(target.handsFree)
+            else error = "Microphone access is off. Allow it in Android app settings to speak."
+        }
+    }
+
     fun begin(handsFree: Boolean) {
         if (overflowTranscript != null) return
         if (!scope.isActive || recording || transcribing || current().isBusy || !current().inSession()) return

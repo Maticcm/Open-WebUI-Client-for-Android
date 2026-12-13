@@ -116,13 +116,15 @@ internal fun RowScope.VoiceToolbar(
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val haptic = LocalHapticFeedback.current
-    var handsFree by remember { mutableStateOf(false) }
+    var pending by remember(voice) { mutableStateOf<((Boolean) -> Unit)?>(null) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) voice?.begin(handsFree)
-        else voice?.error = "Microphone access is off. Allow it in Android app settings to speak."
+        val complete = pending
+        pending = null
+        complete?.invoke(allowed)
     }
     fun begin(call: Boolean) {
-        handsFree = call
+        if (pending != null || voice == null) return
+        pending = voice.permissionRequest(call)
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         if (call) focus.clearFocus()
         permission.launch(Manifest.permission.RECORD_AUDIO)

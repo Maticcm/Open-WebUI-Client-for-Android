@@ -14,6 +14,26 @@ class VoiceSubmissionTest {
     private val text = "Existing transcript"
     private val ready = before.copy(draft = text)
 
+    @Test fun delayedPermissionBelongsToTheOriginalEditorAndSession() {
+        val target = VoiceCaptureTarget(before, handsFree = false)
+        assertTrue(target.matches(before))
+        assertTrue(target.matches(before.copy(conversation = chat.copy(title = "Renamed"))))
+        assertFalse(target.matches(ready))
+        assertFalse(target.matches(before.copy(captureSessionId = "replacement")))
+        assertFalse(target.matches(before.copy(sessionGeneration = 3)))
+        assertFalse(target.matches(before.copy(activeProfile = null)))
+        assertFalse(target.matches(before.copy(conversation = chat.copy(id = "another"))))
+        assertFalse(target.matches(before.copy(conversation = chat.copy(messages = emptyList()))))
+        assertFalse(target.matches(before.copy(destination = Destination.SETTINGS)))
+        assertFalse(target.matches(before.copy(selectedModel = null)))
+        assertFalse(target.matches(before.copy(isStreaming = true)))
+        assertFalse(target.matches(before.copy(draftAttachments = listOf(ChatAttachment("1", "a.txt", "text/plain")))))
+        val welcome = before.copy(conversation = null, draft = "")
+        val call = VoiceCaptureTarget(welcome, handsFree = true)
+        assertTrue(call.matches(welcome))
+        assertFalse(call.matches(welcome.copy(conversation = chat)))
+    }
+
     @Test fun onlyTheOriginalEditorCanSend() {
         assertTrue(ready.canSubmitTranscript(before, text))
         assertTrue(ready.copy(conversation = null).canSubmitTranscript(before.copy(conversation = null), text))
