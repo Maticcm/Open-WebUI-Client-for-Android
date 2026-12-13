@@ -132,6 +132,50 @@ class ChatBetaLabTest {
 
     @Test fun stoppedReplyKeepsPartialTextInServerHistory() = stoppedReply(false)
 
+    @Test fun activeServerRunPreservesDraftAndRefreshes() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        runBlocking(Dispatchers.Main) {
+            val profiles = store.load()
+            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(profile))
+            val api = OpenWebUiApi()
+            val chat = api.saveConversation(profile.endpoint, session.token,
+                Conversation("", "Active-run guard fixture", listOf(ChatMessage(java.util.UUID.randomUUID().toString(), Role.USER, "Hello")), modelId = fixtureId))
+            var running = true
+            var writes = 0
+            val gateway = object : OpenWebUiGateway by api {
+                override suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): Int {
+                    check(api.activeRuns(server, token, chatId) >= 0)
+                    return if (running) 1 else 0
+                }
+                override suspend fun saveConversation(server: ServerEndpoint, token: String, conversation: Conversation): Conversation {
+                    writes++
+                    return api.saveConversation(server, token, conversation)
+                }
+            }
+            try {
+                val model = ClientViewModel(gateway, store)
+                withTimeout(60_000) {
+                    model.state.first { !it.isBusy && it.models.isNotEmpty() }
+                    model.dispatch(ClientAction.OpenConversation(chat.id))
+                    model.state.first { !it.isBusy && it.conversation?.id == chat.id && it.activeServerRuns == 1 }
+                    model.dispatch(ClientAction.Draft("Keep this draft"))
+                    model.dispatch(ClientAction.Send)
+                    check(model.state.value.draft == "Keep this draft" && writes == 0)
+                    running = false
+                    model.dispatch(ClientAction.RefreshConversation(chat.id))
+                    model.state.first { !it.isBusy && it.activeServerRuns == 0 }
+                    check(model.state.value.draft == "Keep this draft" && writes == 0)
+                }
+            } finally {
+                api.deleteConversation(profile.endpoint, session.token, chat.id)
+            }
+        }
+    }
+
     @Test fun stoppedReplyRetainsTextWhenSaveAcknowledgementIsLost() = stoppedReply(true)
 
     @Test fun stoppedReasoningKeepsPartialThoughtInServerHistory() = stoppedReply(false, reasoningOnly = true)
