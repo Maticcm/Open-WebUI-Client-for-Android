@@ -294,6 +294,7 @@ class VoiceLabTest {
     }
 
     @Test fun changingEditorDuringVoiceRequiresReview() = runBlocking {
+        var afterInsert: (ClientState) -> ClientState = { it }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val empty = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("test", "Test"),
             fileUploadAllowed = true)
@@ -315,7 +316,7 @@ class VoiceLabTest {
         withContext(Dispatchers.Main) {
             val voice = VoiceController(context, service, { state }, { action ->
                 actions.add(action)
-                if (action is ClientAction.Draft) state = state.copy(draft = action.text)
+                if (action is ClientAction.Draft) state = afterInsert(state.copy(draft = action.text))
             }, { _, _, _ -> error("Unexpected save") }) {
                 flow { emit(ByteArray(640)); awaitCancellation() }
             }
@@ -368,6 +369,12 @@ class VoiceLabTest {
                 check(actions == listOf(ClientAction.Draft("Hello")))
                 dictate(empty)
                 check(actions == listOf(ClientAction.Draft("Hello"), ClientAction.Send))
+                afterInsert = { it.copy(isBusy = true) }
+                dictate(empty)
+                check(actions == listOf(ClientAction.Draft("Hello")) && state.draft == "Hello")
+                afterInsert = { it.copy(attachmentError = "Upload failed") }
+                dictate(empty)
+                check(actions == listOf(ClientAction.Draft("Hello")) && state.draft == "Hello")
             } finally {
                 voice.dispose()
             }

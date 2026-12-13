@@ -297,16 +297,15 @@ internal class VoiceController(
                     error = "The model changed during your turn. Review the transcript before sending."
                     return@launch
                 }
-                val send = (call || (options.autoSend && initialEditor == state.editor())) &&
-                    !state.isBusy && !state.pendingUserSave && (state.activeServerRuns ?: 0) == 0 &&
-                    combined.length <= 12000 && state.selectedModel != null && state.attachmentsSupported
-                if (call && send) {
-                    busyTurn = true
-                    submittedDraft = combined
-                    if (origin == null) firstPrompt = combined.trim()
-                }
+                val send = call || (options.autoSend && initialEditor == state.editor())
                 dispatch(ClientAction.Draft(combined))
-                if (send && checkTarget() && current().editor() == state.editor().copy(text = combined)) {
+                val updated = current()
+                if (send && session == epoch && checkTarget(updated) && updated.canSubmitTranscript(state, combined)) {
+                    if (call) {
+                        busyTurn = true
+                        submittedDraft = combined
+                        if (origin == null) firstPrompt = combined.trim()
+                    }
                     dispatch(ClientAction.Send)
                 }
             } catch (e: CancellationException) {
