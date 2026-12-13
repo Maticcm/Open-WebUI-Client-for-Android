@@ -1,0 +1,29 @@
+# Open WebUI Client for iPhone
+
+This experimental client uses the canonical Kotlin sources in `../shared`. Make shared changes on `main` and let the synchronization workflow bring them here. The standalone build keeps the Android plugin out of the iOS toolchain.
+
+## Unsigned ARM64 build on Windows with WSL
+
+Install [xcross](https://xcross.sh/docs/compose/) with its Darwin SDK, a supported JDK and LLVM linker. Run these commands in Ubuntu from this directory. Use a Linux filesystem checkout for faster builds. For a private installation, set `XCROSS_CONFIG`, `GRADLE_USER_HOME`, `KONAN_DATA_DIR`, `JAVA_HOME` and `PATH` for that installation first.
+
+```sh
+sh prepare.sh
+xcross compose setup
+xcross compose doctor
+xcross compose build --configuration release --ipa
+```
+
+Preparation stages the repository wrapper and dependency catalog in ignored paths. Repeat it after syncing. Check the project and toolchain sections of doctor. Direct device deployment requires a connected phone and Apple credentials. Neither is used by this unsigned build.
+
+Pass the generated IPA path to `python3 verify_ipa.py <file.ipa>` to check the application identity, ARM64 executable, iOS device target, entry point and absence of signing material. The xcross runner starts the Kotlin Compose controller. Sign the archive separately before installation. Verify sign-in, model selection, chat, disconnection and relaunch on an iPhone before treating the build as tested.
+
+## Xcode on Apple Silicon
+
+Open `apple/OpenWebUI.xcodeproj` and select the OpenWebUIHost scheme. The SwiftUI host uses the same Kotlin view controller. Its build phase runs the Gradle wrapper, so Xcode must have access to a compatible JDK. For a simulator build, use an ARM64 simulator. To run the shared tests from this directory on a Mac:
+
+```sh
+sh prepare.sh
+./gradlew :composeApp:iosSimulatorArm64Test
+```
+
+Windows cross-compilation does not exercise Xcode or the simulator. Keep physical-device, simulator and archive checks separate in the project status.

@@ -1,0 +1,6 @@
+build/
+*.ipa
+/gradle/
+/gradlew
+/apple/**/xcuserdata/
+/apple/**/project.xcworkspace/

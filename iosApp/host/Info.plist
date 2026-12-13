@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>Open WebUI Client</string>
+    <key>CADisableMinimumFrameDurationOnPhone</key>
+    <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Check the Open WebUI server you enter on your local network.</string>
+    <key>UILaunchScreen</key>
+    <dict/>
+</dict>
+</plist>

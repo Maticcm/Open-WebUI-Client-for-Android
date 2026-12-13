@@ -1,0 +1,14 @@
+#include "../host/Configuration/Config.xcconfig"
+
+PRODUCT_MODULE_NAME = OpenWebUIHost
+IPHONEOS_DEPLOYMENT_TARGET = 15.0
+SDKROOT = iphoneos
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+TARGETED_DEVICE_FAMILY = 1
+SWIFT_VERSION = 5.0
+ENABLE_USER_SCRIPT_SANDBOXING = NO
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_FILE = ../host/Info.plist
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+FRAMEWORK_SEARCH_PATHS = $(inherited) "$(SRCROOT)/../composeApp/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+OTHER_LDFLAGS = $(inherited) -ObjC -framework OpenWebUI

@@ -1,0 +1,90 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        AAA000000000000000000001 = {
+            isa = PBXProject;
+            buildConfigurationList = AAA000000000000000000010;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            knownRegions = (en, Base);
+            mainGroup = AAA000000000000000000002;
+            productRefGroup = AAA000000000000000000003;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (AAA000000000000000000004);
+        };
+        AAA000000000000000000002 = {
+            isa = PBXGroup;
+            children = (
+                AAA000000000000000000005,
+                AAA000000000000000000006,
+                AAA000000000000000000007,
+                AAA000000000000000000003,
+            );
+            sourceTree = "<group>";
+        };
+        AAA000000000000000000003 = {
+            isa = PBXGroup;
+            children = (AAA000000000000000000008);
+            name = Products;
+            sourceTree = "<group>";
+        };
+        AAA000000000000000000004 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = AAA000000000000000000011;
+            buildPhases = (
+                AAA000000000000000000020,
+                AAA000000000000000000021,
+                AAA000000000000000000022,
+                AAA000000000000000000023,
+            );
+            buildRules = ();
+            dependencies = ();
+            name = OpenWebUIHost;
+            productName = OpenWebUIHost;
+            productReference = AAA000000000000000000008;
+            productType = "com.apple.product-type.application";
+        };
+        AAA000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenWebUIApp.swift; sourceTree = "<group>"; };
+        AAA000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = ../host/Assets.xcassets; sourceTree = "<group>"; };
+        AAA000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Host.xcconfig; sourceTree = "<group>"; };
+        AAA000000000000000000008 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = "Open WebUI Client.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+        AAA000000000000000000009 = {isa = PBXBuildFile; fileRef = AAA000000000000000000005; };
+        AAA00000000000000000000A = {isa = PBXBuildFile; fileRef = AAA000000000000000000006; };
+        AAA000000000000000000010 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (AAA000000000000000000012, AAA000000000000000000013);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        AAA000000000000000000011 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (AAA000000000000000000014, AAA000000000000000000015);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        AAA000000000000000000012 = {isa = XCBuildConfiguration; name = Debug; buildSettings = { SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; };
+        AAA000000000000000000013 = {isa = XCBuildConfiguration; name = Release; buildSettings = {}; };
+        AAA000000000000000000014 = {isa = XCBuildConfiguration; name = Debug; baseConfigurationReference = AAA000000000000000000007; buildSettings = {}; };
+        AAA000000000000000000015 = {isa = XCBuildConfiguration; name = Release; baseConfigurationReference = AAA000000000000000000007; buildSettings = {}; };
+        AAA000000000000000000020 = {
+            isa = PBXShellScriptBuildPhase;
+            alwaysOutOfDate = 1;
+            buildActionMask = 2147483647;
+            files = ();
+            inputPaths = ();
+            outputPaths = ();
+            name = "Build Compose framework";
+            runOnlyForDeploymentPostprocessing = 0;
+            shellPath = /bin/sh;
+            shellScript = "set -eu\ncd \"$SRCROOT/..\"\nsh prepare.sh\n./gradlew :composeApp:embedAndSignAppleFrameworkForXcode\n";
+        };
+        AAA000000000000000000021 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AAA000000000000000000009); runOnlyForDeploymentPostprocessing = 0; };
+        AAA000000000000000000022 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        AAA000000000000000000023 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (AAA00000000000000000000A); runOnlyForDeploymentPostprocessing = 0; };
+    };
+    rootObject = AAA000000000000000000001;
+}
