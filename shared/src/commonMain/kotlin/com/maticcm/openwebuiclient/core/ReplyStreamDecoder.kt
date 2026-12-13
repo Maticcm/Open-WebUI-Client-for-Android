@@ -28,10 +28,10 @@ fun JsonObject.citations(normalizeUrl: (String) -> String?): List<Citation> =
     }.distinct()
 
 fun JsonObject.replyEvents(container: String, normalizeUrl: (String) -> String? = { null }): List<ReplyEvent> {
-    if (get("error")?.let { it != JsonNull } == true) {
+    val choice = primaryChoice()
+    if (get("error")?.let { it != JsonNull } == true || choice?.string("finish_reason") == "error") {
         throw ApiException(null, "The model provider could not complete this response.")
     }
-    val choice = primaryChoice()
     if (choice?.string("finish_reason") in setOf("tool_calls", "function_call")) {
         throw ApiException(null, "This response requires a tool the client cannot run.")
     }
@@ -47,6 +47,7 @@ fun JsonObject.replyEvents(container: String, normalizeUrl: (String) -> String? 
 /** One per request. Transport adapters bound each UTF-8 line before passing it here. */
 class ReplyStreamDecoder(private val normalizeUrl: (String) -> String? = { null }) {
     private val event = StringBuilder()
+    private var errorEvent = false
     private var firstLine = true
     private var sawFinish = false
     var done = false
@@ -57,7 +58,9 @@ class ReplyStreamDecoder(private val normalizeUrl: (String) -> String? = { null 
         val line = if (firstLine) raw.removePrefix("\ufeff") else raw
         firstLine = false
         if (line.isNotEmpty()) {
-            if (line == "data" || line.startsWith("data:")) {
+            if (line == "event" || line.startsWith("event:")) {
+                errorEvent = line.substringAfter(':', "").removePrefix(" ") == "error"
+            } else if (line == "data" || line.startsWith("data:")) {
                 val data = line.substringAfter(':', "").removePrefix(" ")
                 if (data.length >= MAX_EVENT_CHARS - event.length) {
                     throw ApiException(null, "A streaming response exceeded the size supported by this client.")
@@ -66,6 +69,10 @@ class ReplyStreamDecoder(private val normalizeUrl: (String) -> String? = { null 
                 event.append(data)
             }
             return emptyList()
+        }
+        if (errorEvent) {
+            // A named error can contain arbitrary provider text, including sensitive data.
+            throw ApiException(null, "The model provider could not complete this response.")
         }
         if (event.isEmpty()) return emptyList()
         val payload = event.toString()
@@ -80,12 +87,16 @@ class ReplyStreamDecoder(private val normalizeUrl: (String) -> String? = { null 
             null
         } ?: throw ApiException(null, "The server returned an invalid streaming event.")
         val result = parsed.replyEvents("delta", normalizeUrl)
-        if (!parsed.primaryChoice()?.string("finish_reason").isNullOrBlank()) sawFinish = true
+        val reason = parsed.primaryChoice()?.string("finish_reason")
+        // A provider can start another phase after a finish marker. Usage and source
+        // metadata alone do not reopen the response, but new assistant output does.
+        if (result.any { it is ReplyEvent.Text || it is ReplyEvent.Reasoning }) sawFinish = false
+        if (!reason.isNullOrBlank()) sawFinish = true
         return result
     }
 
     fun end() {
-        if (!done && (!sawFinish || event.isNotEmpty())) {
+        if (!done && (!sawFinish || event.isNotEmpty() || errorEvent)) {
             throw ApiException(null, "The streaming response ended before it finished.")
         }
         done = true
