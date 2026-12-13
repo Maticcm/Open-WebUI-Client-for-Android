@@ -6,7 +6,7 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 
 ## Acceptance ledger · 12 December 2026
 
-[629 individual checks](NATIVE_REQUIREMENTS.md) break down the 115 contract families below. The family row below supplies the category, API paths or events, upstream links, version scope, permissions and inherited limits. For example, CHAT-09.05 is the message fork in CHAT-09. The acceptance ledger takes precedence over older family summaries for Android status. The historical [device audit](UI_UX_AUDIT.md) and [fixture review](design/review-report.md) provide the named evidence. Local screenshots and recordings are under the audit's evidence directory. They can contain identifying data and stay out of version control.
+[632 individual checks](NATIVE_REQUIREMENTS.md) break down the 115 contract families below. The family row below supplies the category, API paths or events, upstream links, version scope, permissions and inherited limits. For example, CHAT-09.05 is the message fork in CHAT-09. The acceptance ledger takes precedence over older family summaries for Android status. The historical [device audit](UI_UX_AUDIT.md) and [fixture review](design/review-report.md) provide the named evidence. Local screenshots and recordings are under the audit's evidence directory. They can contain identifying data and stay out of version control.
 
 <!-- coverage:start -->
 | Measure | Checks | Share |
@@ -16,7 +16,7 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 | UI completion | 65/632 | 10.28% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 84/632 | 13.29% |
-| Multiplatform portability | 32/632 | 5.06% |
+| Multiplatform portability | 35/632 | 5.54% |
 
 65 VERIFIED · 94 IMPLEMENTED · 20 PARTIAL · 451 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->

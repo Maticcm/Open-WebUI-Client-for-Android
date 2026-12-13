@@ -12,7 +12,7 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | UI completion | 65/632 | 10.28% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 84/632 | 13.29% |
-| Multiplatform portability | 32/632 | 5.06% |
+| Multiplatform portability | 35/632 | 5.54% |
 
 65 VERIFIED · 94 IMPLEMENTED · 20 PARTIAL · 451 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
@@ -21,9 +21,11 @@ Run `python docs/check_parity.py --write` after reviewing evidence. The denomina
 
 ## Active work
 
+- Shared streaming decoder (150028a) now handles text, reasoning, source metadata, JSON fallback and interrupted event streams. Android debug and test packages built. JVM and Android unit tests passed. On the disposable Pixel 10 with Open WebUI 0.14.0, ChatBetaLabTest.stopActualStreamingResponseAndReloadPartial stopped a live fixture stream and reloaded the partial text. Keep CHAT-04.02 open. The ordinary client stream has no server run ID and a chat-wide stop can affect other devices. Next verify native iPhone streaming and cancellation, then address interrupted-reply recovery.
+
 - Verified CHAT-12.03 and CHAT-12.04 on the v0.14 Pixel 10 lab. CHAT-15 read and unread and WORK-04 owner list, CRUD, search and tags passed device checks. Continue clone verification, startup, conflict recovery, prompt variables and remaining Workspace controls. Streaming recovery, queued text, generation parameters and every unfinished row in NATIVE_REQUIREMENTS.md remain in scope.
 - Pixel 10 passes one matched Perfetto run per build. Repeat after further changes and resolve the Pixel 7 renderer issue. Trace scripts and analysis in 698bbc8, e2adda8 and 2ac19fa.
-- Branch selection runs through common Compose (7d79e97 and 35f55db). An isolated ARM64 device framework compiled with xcross. iOS app and runtime checks remain outstanding.
+- Branch selection runs through common Compose (7d79e97 and 35f55db). Windows xcross now builds unsigned iPhone apps. See [platform evidence](PLATFORMS.md) for vphone sign-in and temporary chat, simulator screenshots and outstanding physical tests.
 
 ## Verification checkpoint
 

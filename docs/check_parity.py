@@ -67,9 +67,16 @@ begin, end = "<!-- coverage:start -->", "<!-- coverage:end -->"
 before, rest = source.split(begin)
 current, after = rest.split(end)
 write = parser.parse_args().write
+intro, replacements = re.subn(
+    r"\[\d+ individual checks\]\(NATIVE_REQUIREMENTS\.md\) break down the \d+ contract families",
+    f"[{len(rows)} individual checks](NATIVE_REQUIREMENTS.md) break down the {len(families)} contract families",
+    before,
+)
+if replacements != 1:
+    raise SystemExit("Missing or duplicate acceptance ledger summary.")
 if write:
-    matrix.write_text(before + begin + "\n" + result + "\n" + end + after, encoding="utf-8")
-elif result != current.strip():
+    matrix.write_text(intro + begin + "\n" + result + "\n" + end + after, encoding="utf-8")
+elif before != intro or result != current.strip():
     raise SystemExit("Stale coverage table. Review changes and run with --write.")
 
 def sync(path, marker, value):

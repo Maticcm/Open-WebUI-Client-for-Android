@@ -67,9 +67,9 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-02.05 | Cross-device invalidation | M | M | - | - | - | No native flow |
 | CHAT-02.06 | Reconcile concurrent edits | M | M | - | - | - | No native flow |
 | CHAT-02.07 | Recover after process death | P | P | - | ChatBeta | - | Pending user save survives process kill after server commit, c2-kill-clean-stage2.txt. Other chat state remains open |
-| CHAT-03.01 | Stream incremental text | V | V | - | ChatBeta | - | ChatBetaLabTest stream and reload, beta1-recovery-chat.txt, CHAT-01/03 |
-| CHAT-03.02 | Handle nonstreamed reply | I | I | - | API | - | See family |
-| CHAT-03.03 | Detect truncated stream | I | - | - | API | - | See family |
+| CHAT-03.01 | Stream incremental text | V | V | - | ChatBeta | K | Common SSE decoding and ReplyStreamDecoderTest. ChatBetaLabTest stream and reload, beta1-recovery-chat.txt, CHAT-01/03 |
+| CHAT-03.02 | Handle nonstreamed reply | I | I | - | API | K | Common replyEvents handles JSON fallback. ReplyStreamDecoderTest covers citations and assistant text. See family |
+| CHAT-03.03 | Detect truncated stream | I | - | - | API | K | ReplyStreamDecoderTest covers early EOF, incomplete trailing data and non-primary finish events. See family |
 | CHAT-03.04 | Reconnect incomplete reply | M | M | - | - | - | No native flow |
 | CHAT-03.05 | Deduplicate socket events | M | M | - | - | - | No native flow |
 | CHAT-03.06 | Handle socket completion | M | M | - | - | - | No native flow |
