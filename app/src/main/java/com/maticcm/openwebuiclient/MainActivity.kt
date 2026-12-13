@@ -28,7 +28,15 @@ import com.maticcm.openwebuiclient.ui.OpenWebUiApp
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<ClientViewModel> {
-        viewModelFactory { initializer { ClientViewModel(OpenWebUiApi(), ClientStore(applicationContext)) } }
+        val app = applicationContext
+        viewModelFactory {
+            initializer {
+                ClientViewModel(OpenWebUiApi(), ClientStore(app), openBrowser = { url ->
+                    app.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                        .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                })
+            }
+        }
     }
 
     override fun onStop() {

@@ -263,6 +263,25 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
         if (profile.endpoint.allowInsecure) Text("This connection uses unencrypted HTTP.",
             Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(22.dp))
+        if (state.awaitingBrowser) {
+            androidx.activity.compose.BackHandler { onAction(ClientAction.CancelBrowserSignIn) }
+            Text("Sign in through your browser, then return here.", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(16.dp))
+            InkButton("Cancel sign-in", { onAction(ClientAction.CancelBrowserSignIn) }, Modifier.fillMaxWidth())
+            return@SetupPage
+        }
+        val hasForm = capabilities.passwordEnabled || capabilities.ldapEnabled
+        if (!hasForm) state.notice?.let { SetupNotice(it) }
+        InkButton("Continue in browser", {
+            focus.clearFocus()
+            password = ""
+            onAction(ClientAction.BrowserSignIn)
+        }, Modifier.fillMaxWidth().heightIn(min = 50.dp).then(
+            if (hasForm) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+            else Modifier
+        ), leading = Glyph.Link, enabled = !state.isBusy, filled = !hasForm)
+        if (!hasForm) return@SetupPage
+        Spacer(Modifier.height(12.dp))
         InkField(email, { email = it.take(254) }, if (ldap) "Username" else "Email", Modifier.fillMaxWidth(), autofill = ContentType.Username,
             readOnly = state.isBusy, keyboardOptions = KeyboardOptions(keyboardType = if (ldap) KeyboardType.Text else KeyboardType.Email, imeAction = ImeAction.Next))
         Spacer(Modifier.height(16.dp))

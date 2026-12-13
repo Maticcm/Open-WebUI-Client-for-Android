@@ -18,7 +18,7 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 | Automated test coverage | 89/632 | 14.08% |
 | Multiplatform portability | 40/632 | 6.33% |
 
-66 VERIFIED · 97 IMPLEMENTED · 22 PARTIAL · 445 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+66 VERIFIED · 97 IMPLEMENTED · 23 PARTIAL · 444 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->
 
 This is coverage of the scoped client requirements, including requested native additions. It is not a census of every upstream behavior. Every check counts once in the common denominator, including blocked, configuration-dependent and backend-only checks. Only explicit NOT APPLICABLE findings with a reason are excluded. Rows are deliberately narrow. Successful creation of one conversation cannot verify title generation or synchronization.

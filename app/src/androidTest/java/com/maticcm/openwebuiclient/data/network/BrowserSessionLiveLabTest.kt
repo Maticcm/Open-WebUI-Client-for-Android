@@ -180,6 +180,38 @@ class BrowserSessionLiveLabTest {
                     check(store.loadUnsent(profile, renewed).isEmpty())
                     check(store.prepareRotation(profile, 4, identity, UUID.randomUUID().toString()) ==
                         BrowserRefreshTransition.Rejected.IDENTITY_CHANGED)
+
+                    // Exercise production launch, PKCE exchange and entry into chat. Only the
+                    // browser authorization page is replaced by the disposable lab user.
+                    withContext(Dispatchers.Main) {
+                        val launched = kotlinx.coroutines.CompletableDeferred<String>()
+                        val model = ClientViewModel(api, reopened, openBrowser = { launched.complete(it) })
+                        withTimeout(20_000) {
+                            model.state.first { it.destination == Destination.SIGN_IN && !it.isBusy }
+                            model.dispatch(ClientAction.BrowserSignIn)
+                            val page = launched.await().toHttpUrl()
+                            check(page.toString().startsWith(server.baseUrl + "/auth/sessions/"))
+                            val id = page.pathSegments.last()
+                            val redirectUrl = api.request(server, listOf("api", "v1", "auths", "sessions", id, "authorize"),
+                                token = account.token, body = JsonObject(emptyMap())).objectValue()
+                                .requiredString("redirect_uri").toHttpUrl()
+                            check(redirectUrl.host == "127.0.0.1")
+                            withContext(Dispatchers.IO) {
+                                Socket("127.0.0.1", redirectUrl.port).use { client ->
+                                    client.soTimeout = 2_000
+                                    val path = redirectUrl.encodedPath + "?" + checkNotNull(redirectUrl.encodedQuery)
+                                    client.getOutputStream().write(
+                                        "GET $path HTTP/1.1\r\nHost: 127.0.0.1:${redirectUrl.port}\r\n\r\n".toByteArray())
+                                    check(client.getInputStream().bufferedReader().readLine().startsWith("HTTP/1.1 200"))
+                                }
+                            }
+                            val chat = model.state.first { !it.isBusy && it.destination == Destination.CHAT }
+                            check(chat.draft.isEmpty() && chat.captureSessionId != record.ownerId && !chat.awaitingBrowser)
+                            check(store.browserSession(profile)?.record?.userId == record.userId)
+                            model.dispatch(ClientAction.SignOut)
+                            model.state.first { !it.isBusy && it.destination == Destination.SIGN_IN }
+                        }
+                    }
                 } finally {
                     val now = store.load()
                     store.saveProfiles(now.profiles.filterNot { it.id == profile.id },
@@ -196,5 +228,6 @@ class BrowserSessionLiveLabTest {
                 }
             }
         }
+        Unit
     }
 }

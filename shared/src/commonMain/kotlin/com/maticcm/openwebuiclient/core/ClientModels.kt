@@ -139,6 +139,7 @@ data class ClientState(
     val attachmentError: String? = null,
     val isSending: Boolean = false,
     val isBusy: Boolean = false,
+    val awaitingBrowser: Boolean = false,
     val restoringSession: Boolean = false,
     val isStreaming: Boolean = false,
     val notice: String? = null,
@@ -214,6 +215,8 @@ sealed interface ClientAction {
     data class Connect(val name: String, val address: String, val allowHttp: Boolean) : ClientAction
     data class SelectServer(val id: String) : ClientAction
     data class RemoveServer(val id: String) : ClientAction
+    data object BrowserSignIn : ClientAction
+    data object CancelBrowserSignIn : ClientAction
     class SignIn(val email: String, val password: String) : ClientAction
     class SignInLdap(val username: String, val password: String) : ClientAction
     data class SetAppearance(val appearance: Appearance) : ClientAction

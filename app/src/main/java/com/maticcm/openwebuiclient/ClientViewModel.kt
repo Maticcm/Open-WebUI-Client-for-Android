@@ -73,6 +73,7 @@ internal class ClientViewModel(
     private val store: ClientStore,
     private val browserSessions: BrowserSessionRepository? =
         (gateway as? OpenWebUiApi)?.let { BrowserSessionRepository(store, it) },
+    private val openBrowser: ((String) -> Unit)? = null,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(ClientState(isBusy = true, restoringSession = true))
     val state = mutableState.asStateFlow()
@@ -370,6 +371,8 @@ internal class ClientViewModel(
                 }
             }
             is ClientAction.RemoveServer -> remove(action.id)
+            ClientAction.BrowserSignIn -> browserSignIn()
+            ClientAction.CancelBrowserSignIn -> if (current.awaitingBrowser) work?.cancel()
             is ClientAction.SignIn -> signIn(action)
             is ClientAction.SignInLdap -> signInLdap(action)
             is ClientAction.SetAppearance -> {
@@ -516,6 +519,24 @@ internal class ClientViewModel(
         generation++
         update { it.copy(restoringSession = false, accountName = session.displayName,
             sessionGeneration = generation, captureSessionId = session.captureSessionId, destination = Destination.CHAT) }
+    }
+
+    private fun browserSignIn() {
+        val profile = current.activeProfile ?: return
+        val sessions = browserSessions ?: return
+        val launch = openBrowser ?: return
+        if (account != null || current.destination != Destination.SIGN_IN || profile.requiresHttpConsent()) return
+        operate {
+            update { it.copy(awaitingBrowser = true) }
+            try {
+                val restored = sessions.authorize(profile, launch) { update { it.copy(awaitingBrowser = false) } }
+                enterSession(profile, restored)
+            } catch (_: android.content.ActivityNotFoundException) {
+                throw ApiException(null, "No browser is available. Install a browser and try again.")
+            } finally {
+                update { it.copy(awaitingBrowser = false) }
+            }
+        }
     }
 
     private fun signIn(action: ClientAction.SignIn) {

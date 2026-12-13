@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Continue in browser** opens your server’s sign-in page on Android. This experimental option requires native session support on the server. Provider-specific redirects are still being tested.
+
 - Android saves unsent text encrypted on this device. Reopen a conversation to resume typing. Sign-out removes these drafts. Drafts remember uploaded files by server ID and restore the selected model when available. Uploads still in progress must be restarted.
 
 - Android can stop replies started on another device. Confirm **Stop** to cancel your active server replies in the open chat. Your draft stays in place.

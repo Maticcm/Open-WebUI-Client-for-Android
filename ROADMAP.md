@@ -24,7 +24,7 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 - [x] Password sign-in · AUTH-01.01 · verified
 - [x] Restore session · AUTH-01.02 · verified
 - [x] Handle expired token · AUTH-01.03 · verified
-- [ ] OIDC sign-in · AUTH-03.02 · missing
+- [ ] OIDC sign-in · AUTH-03.02 · partial
 
 **Reliable conversations**
 
@@ -77,7 +77,7 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Automated test coverage | 89/632 | 14.08% |
 | Multiplatform portability | 40/632 | 6.33% |
 
-66 VERIFIED · 97 IMPLEMENTED · 22 PARTIAL · 445 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+66 VERIFIED · 97 IMPLEMENTED · 23 PARTIAL · 444 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -130,7 +130,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Accept invitation · AUTH-02.02 · missing
 - [ ] Show pending approval · AUTH-02.03 · implemented
 - [ ] LDAP sign-in · AUTH-03.01 · implemented
-- [ ] OIDC sign-in · AUTH-03.02 · missing
+- [ ] OIDC sign-in · AUTH-03.02 · partial
 - [ ] OAuth account sign-in · AUTH-03.03 · missing
 - [ ] Trusted reverse-proxy identity · AUTH-03.04 · missing
 - [ ] SAML federation · AUTH-03.05 · missing

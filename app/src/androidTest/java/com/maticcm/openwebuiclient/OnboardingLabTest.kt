@@ -25,6 +25,39 @@ import org.junit.Test
 class OnboardingLabTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @Test fun browserCancellation() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("browserUiLab") == "true")
+        check(android.os.Build.HARDWARE.startsWith("ranchu") || android.os.Build.HARDWARE.startsWith("goldfish"))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = ClientStore(context)
+        val original = runBlocking { store.load() }
+        val test = ServerProfile(java.util.UUID.randomUUID().toString(), "Browser lab",
+            com.maticcm.openwebuiclient.core.ServerEndpoint("http://10.0.2.2:18080", allowInsecure = true))
+        runBlocking { store.saveProfiles(original.profiles + test, test.id) }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                val manual = args.getString("manualBrowser") == "true"
+                val start = await(hasText("Continue in browser") and isEnabled())
+                if (!manual) start.performClick()
+                val resumed = androidx.lifecycle.Lifecycle.State.RESUMED
+                compose.waitUntil(120_000) { scenario.state != resumed }
+                if (!manual) {
+                    compose.waitUntil(15_000) { scenario.state == androidx.lifecycle.Lifecycle.State.CREATED }
+                    context.startActivity(android.content.Intent(context, MainActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                }
+                compose.waitUntil(120_000) { scenario.state == resumed }
+                val cancel = await(hasText("Cancel sign-in"))
+                if (!manual) cancel.performClick()
+                await(hasText("Continue in browser") and isEnabled())
+                check(runBlocking { store.browserSession(test) } == null)
+            }
+        } finally {
+            runBlocking { store.saveProfiles(original.profiles, original.activeId) }
+        }
+    }
+
     private fun await(matcher: SemanticsMatcher): SemanticsNodeInteraction {
         compose.waitUntil(30_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().size == 1 }
         return compose.onNode(matcher)

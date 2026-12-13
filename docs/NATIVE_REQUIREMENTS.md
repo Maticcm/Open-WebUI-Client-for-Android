@@ -31,7 +31,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | AUTH-02.02 | Accept invitation | M | M | - | - | - | No native flow |
 | AUTH-02.03 | Show pending approval | I | I | - | - | - | See family |
 | AUTH-03.01 | LDAP sign-in | I | I | - | API | - | LDAP-only native sign-in and session restore checked on v0.14; directory binds and invalid passwords checked on v0.13.5 and v0.14. Light/dark fixture UI tested. Real enterprise directories, MFA, restricted users and more Android versions remain open. |
-| AUTH-03.02 | OIDC sign-in | M | M | - | - | - | Browser-session exchange and persisted rotation tested on 0.13.5 and 0.14.0. No user-facing provider flow yet. |
+| AUTH-03.02 | OIDC sign-in | P | I | - | - | - | Continue in browser opens the server sign-in page. Chrome launch and cancellation passed on API 37. Both server labs passed the Android flow with simulated browser approval. A configured OIDC provider remains unverified. |
 | AUTH-03.03 | OAuth account sign-in | M | M | - | - | - | No native flow |
 | AUTH-03.04 | Trusted reverse-proxy identity | M | M | - | - | - | No native flow |
 | AUTH-03.05 | SAML federation | M | M | - | - | - | No native flow |

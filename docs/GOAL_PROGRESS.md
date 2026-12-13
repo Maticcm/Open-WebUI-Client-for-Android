@@ -14,12 +14,15 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Automated test coverage | 89/632 | 14.08% |
 | Multiplatform portability | 40/632 | 6.33% |
 
-66 VERIFIED · 97 IMPLEMENTED · 22 PARTIAL · 445 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+66 VERIFIED · 97 IMPLEMENTED · 23 PARTIAL · 444 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
+
+- AUTH-03.02 is partial. Pixel 10 API 37 dark-mode inspection found the initial browser action hard to distinguish from text. Added a thin outline, then launched Chrome and returned to cancel via emulator MCP. OnboardingLabTest.browserCancellation passed. BrowserSessionLiveLabTest exercised the app action through chat entry on 0.13.5 and 0.14.0 with simulated approval. A real provider redirect remains open.
+
 
 - CHAT-02.07 on Pixel 10 API 37 and 0.14.0 passed ChatProcessKillLabTest.unsentTextAcrossProcesses with chatBetaLab true and unsentStage write, force-stop, then unsentStage restore. Separate new-chat and saved-chat text survived a PID change and both cleared after deletion. PendingUserSaveRaceTest checked the atomic send handoff. DraftIsolationLabTest passed both backend versions. The expanded test checked an attachment-only checkpoint, then recovered a saved-chat draft with its original PNG ID and confirmed access on the server. First edits, attachment changes, clears and activity stop trigger asynchronous writes. Continued typing checkpoints at roughly 300 ms intervals. Termination before commit can lose recent changes. Recovery does not resume incomplete uploads.
 
