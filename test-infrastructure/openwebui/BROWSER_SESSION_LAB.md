@@ -16,3 +16,11 @@ python test-infrastructure/openwebui/browser_session_lab.py --serial emulator-55
 Use port `18081` with the compatibility lab's administrator credentials for v0.13.5. The script validates the AVD and server version, transfers its one-use user credentials to the app's private directory over stdin, and removes that fixture and user in `finally`. It only connects to loopback. If cleanup reports an error, inspect the disposable lab before retrying.
 
 Add `--signout` to exercise bearer sign-out with a separate temporary user. Both current labs lack Redis: their password bearer token remains accepted after the server returns success. A successful response therefore does not establish token revocation. Test session-bound credentials and a Redis-enabled deployment separately.
+
+## Cross-account drafts
+
+With the same lab environment and matching debug and instrumentation APKs installed, run
+`python -B test-infrastructure/openwebui/browser_session_lab.py --serial emulator-5554 --port 18080 --drafts`.
+Repeat with port 18081 for 0.13.5. Use the verified disposable emulator serial.
+
+The harness creates two temporary ordinary users with identical display names. The Android test uses a temporary profile, signs in as A, B and A again, and checks typed and shared text before and after each sign-out. It restores the prior profile. The harness removes both users. This checks explicit sign-out, not process death or token expiry.

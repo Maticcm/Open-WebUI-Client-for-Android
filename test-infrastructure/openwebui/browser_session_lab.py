@@ -35,7 +35,9 @@ def request(port, method, path, token=None, body=None):
         connection.close()
 
 
-def run(serial, port, signout=False, stop_task=False):
+def run(serial, port, signout=False, stop_task=False, drafts=False):
+    if drafts and (signout or stop_task):
+        raise ValueError("Choose one lab scenario")
     if stop_task and (port != 18081 or signout):
         raise ValueError("Task cancellation requires the compatibility lab alone")
     admin_email = os.environ.pop("OWUI_LAB_ADMIN_EMAIL")
@@ -56,6 +58,7 @@ def run(serial, port, signout=False, stop_task=False):
     if request(port, "GET", "version").get("version") != expected:
         raise RuntimeError("Unexpected local Open WebUI version")
     admin = request(port, "POST", "v1/auths/signin", body={"email": admin_email, "password": admin_secret})["token"]
+    second_id = None
     user_id = None
     model_id = None
     try:
@@ -76,17 +79,27 @@ def run(serial, port, signout=False, stop_task=False):
                 raise RuntimeError("Unexpected temporary model")
             model_id = alias
             fixture["model"] = model_id
+        if drafts:
+            other = {"email": f"session-{uuid.uuid4().hex}@example.com", "password": secrets.token_hex(18) + "Ax7!"}
+            second = request(port, "POST", "v1/auths/add", token=admin,
+                             body={**other, "name": "Session Lab", "role": "user"})
+            second_id = str(uuid.UUID(second["id"]))
+            if second_id == user_id or second.get("email") != other["email"] or second.get("role") != "user":
+                raise RuntimeError("Unexpected second user identity")
+            fixture["other"] = other
         # The fixture goes over stdin to the debug app's private directory, not into adb arguments.
         adb("shell", "-T", f"run-as {APP} sh -c 'cat > browser-session-lab.json'", stdin=json.dumps(fixture))
         target = "com.maticcm.openwebuiclient.data.network.SignOutLiveLabTest" if signout else TEST
         if stop_task:
             target = APP + ".ChatBetaLabTest#stopsLegacyServerTask"
+        if drafts:
+            target = APP + ".DraftIsolationLabTest"
         result = adb("shell", "am", "instrument", "-w", "-r", "-e",
-                     "stopTaskLab" if stop_task else "browserSessionLab", "true",
+                     "draftIsolationLab" if drafts else "stopTaskLab" if stop_task else "browserSessionLab", "true",
                      "-e", "sessionPort", str(port), "-e", "class", target, RUNNER)
         if "OK (1 test)" not in result:
-            raise RuntimeError("Local lab test failed at " + str(re.findall(r"ChatBetaLabTest.kt:\d+", result)[:2]))
-        print(f"{'Stop task' if stop_task else 'Sign-out' if signout else 'Browser-session protocol'} passed on local port {port}")
+            raise RuntimeError("Local lab test failed at " + str(re.findall(r"(?:ChatBeta|DraftIsolation)LabTest.kt:\d+", result)[:2]))
+        print(f"{'Draft isolation' if drafts else 'Stop task' if stop_task else 'Sign-out' if signout else 'Browser-session protocol'} passed on local port {port}")
     finally:
         try:
             adb("shell", "run-as", APP, "rm", "-f", "browser-session-lab.json")
@@ -96,8 +109,12 @@ def run(serial, port, signout=False, stop_task=False):
                     if request(port, "POST", "v1/models/model/delete", token=admin, body={"id": model_id}) is not True:
                         raise RuntimeError("Temporary model cleanup was not confirmed")
             finally:
-                if user_id:
-                    request(port, "DELETE", "v1/users/" + user_id, token=admin)
+                try:
+                    if second_id:
+                        request(port, "DELETE", "v1/users/" + second_id, token=admin)
+                finally:
+                    if user_id:
+                        request(port, "DELETE", "v1/users/" + user_id, token=admin)
 
 
 if __name__ == "__main__":
@@ -106,5 +123,6 @@ if __name__ == "__main__":
     parser.add_argument("--port", required=True, type=int, choices=(18080, 18081))
     parser.add_argument("--signout", action="store_true", help="Test temporary-user bearer sign-out instead")
     parser.add_argument("--stop-task", action="store_true", help="Test 0.13 task cancellation instead")
+    parser.add_argument("--drafts", action="store_true", help="Check isolation between two temporary accounts")
     arguments = parser.parse_args()
-    run(arguments.serial, arguments.port, arguments.signout, arguments.stop_task)
+    run(arguments.serial, arguments.port, arguments.signout, arguments.stop_task, arguments.drafts)

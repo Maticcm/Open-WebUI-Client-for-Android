@@ -13,7 +13,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CONNECT-01.05 | Explicit HTTP consent | V | V | V | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
 | CONNECT-01.06 | Keep proxy prefix | I | - | - | Security | - | See family |
 | CONNECT-01.07 | Bind encrypted tokens to server identity | I | - | - | Security | - | See family |
-| CONNECT-01.08 | Prevent cross-account draft reuse | P | - | - | - | - | CameraRecoveryUiTest on Pixel 10 API 37 rejects delayed document results after an account switch with the same generation and restores camera results only to the original session. Text draft matrix pending. |
+| CONNECT-01.08 | Prevent cross-account draft reuse | V | - | - | DraftLab | - | DraftIsolationLabTest passed on Pixel 10 API 37 against 0.13.5 and 0.14.0. Two users with identical display names signed in A → B → A on one profile. Typed and shared text cleared on sign-out. CameraRecoveryUiTest separately checked delayed picker and camera results. |
 | CONNECT-02.01 | Load authenticated config | M | M | - | - | - | No native flow |
 | CONNECT-02.02 | Show instance branding | M | M | - | - | - | No native flow |
 | CONNECT-02.03 | Display server release notes | M | M | - | - | - | No native flow |

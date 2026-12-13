@@ -11,7 +11,7 @@ Android remains the release baseline. On iPhone the first milestone is a signed-
 The next milestone focuses on reliable sign-in, chat, attachments, voice and appearance. Advanced workspace, administration, collaboration and full upstream parity remain longer-term work. Counts distinguish implemented behavior from verified journeys.
 
 <!-- core-metrics:start -->
-**Core beta: 34/37 implemented; 21/37 verified.** This priority subset is distinct from the full parity inventory below.
+**Core beta: 35/37 implemented; 22/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
 
 <!-- core-checks:start -->
@@ -20,7 +20,7 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 - [x] Save server profile · CONNECT-01.01 · verified
 - [x] Probe version · CONNECT-01.04 · verified
 - [x] Explicit HTTP consent · CONNECT-01.05 · verified
-- [ ] Prevent cross-account draft reuse · CONNECT-01.08 · partial
+- [x] Prevent cross-account draft reuse · CONNECT-01.08 · verified
 - [x] Password sign-in · AUTH-01.01 · verified
 - [x] Restore session · AUTH-01.02 · verified
 - [x] Handle expired token · AUTH-01.03 · verified
@@ -70,14 +70,14 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 161/632 | 25.47% |
-| Verified feature parity | 65/632 | 10.28% |
+| Functional implementation | 162/632 | 25.63% |
+| Verified feature parity | 66/632 | 10.44% |
 | UI completion | 65/632 | 10.28% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 88/632 | 13.92% |
+| Automated test coverage | 89/632 | 14.08% |
 | Multiplatform portability | 40/632 | 6.33% |
 
-65 VERIFIED · 96 IMPLEMENTED · 24 PARTIAL · 445 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+66 VERIFIED · 96 IMPLEMENTED · 23 PARTIAL · 445 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -103,7 +103,7 @@ Counts cover applicable acceptance checks. Test coverage counts checks linked to
 Checked items have verified functionality. The UI, motion, test and portability columns are assessed separately in the ledger. Expand a category to see individual checks.
 
 <!-- checks:start -->
-<details><summary>Server connections (3/11 verified)</summary>
+<details><summary>Server connections (4/11 verified)</summary>
 
 - [x] Save server profile · CONNECT-01.01 · verified
 - [ ] Switch server · CONNECT-01.02 · implemented
@@ -112,7 +112,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [x] Explicit HTTP consent · CONNECT-01.05 · verified
 - [ ] Keep proxy prefix · CONNECT-01.06 · implemented
 - [ ] Bind encrypted tokens to server identity · CONNECT-01.07 · implemented
-- [ ] Prevent cross-account draft reuse · CONNECT-01.08 · partial
+- [x] Prevent cross-account draft reuse · CONNECT-01.08 · verified
 - [ ] Load authenticated config · CONNECT-02.01 · missing
 - [ ] Show instance branding · CONNECT-02.02 · missing
 - [ ] Display server release notes · CONNECT-02.03 · missing
