@@ -252,3 +252,5 @@ API 37 fixture captures in `verify-current/handoff-parity-dark.png` and `handoff
 After the standard voice buffering change, the API 37 dark listening screen was inspected with the lab model and the call was ended normally (`verify-current/voice-buffer-listening.png`). The microphone privacy indicator belongs to Android. Overflow, light theme, motion, and physical audio routing still need visual and interaction verification.
 
 LDAP-only sign-in was inspected and used against the v0.14 directory lab in dark mode (`verify-current/ldap-dark.png`). Fixture screens for both themes and the method switch were inspected (`ldap-ui-dark.png`, `ldap-ui-light.png`); those standalone fixture captures do not verify system-bar insets. Large text, TalkBack, motion and a real light-theme activity remain open.
+
+The voice queue limit now shows a paused-microphone explanation while accepted turns are processed. The standalone Compose fixture was inspected in both themes (`verify-current/voice-buffer-paused-dark.png`, `voice-buffer-paused-light.png`). Its host does not exercise activity system insets; motion, TalkBack and physical-device behavior remain open.

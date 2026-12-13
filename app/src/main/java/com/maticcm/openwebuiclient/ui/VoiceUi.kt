@@ -159,6 +159,8 @@ internal fun CallScreen(voice: VoiceController, state: ClientState, onAction: (C
         voice.disconnected -> "Disconnected"
         voice.connecting -> "Connecting…"
         voice.muted -> "Muted"
+        voice.bufferingAudio -> "Finishing queued turns…"
+        voice.resumingAudio -> "Resuming microphone…"
         voice.transcribing -> "Transcribing…"
         voice.remoteSpeaking || voice.audio.audible -> "Speaking"
         voice.speakingId != null -> "Thinking…"

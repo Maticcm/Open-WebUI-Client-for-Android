@@ -47,6 +47,7 @@ internal class VoiceController(
     private var streamPlayer: Job? = null
     private var online by mutableStateOf(false)
     private var epoch = 0
+    private var resumeGeneration = 0
     private var question = ""
     var liveText by mutableStateOf("")
         private set
@@ -73,6 +74,10 @@ internal class VoiceController(
     private var dictationLeaf: String? = null
     private var firstPrompt: String? = null
     var limitReached by mutableStateOf(false)
+        private set
+    var bufferingAudio by mutableStateOf(false)
+        private set
+    var resumingAudio by mutableStateOf(false)
         private set
 
     // Audio events can arrive before Compose observes a navigation or account change.
@@ -154,22 +159,39 @@ internal class VoiceController(
                     if (session == epoch && !online) disconnect("Voice server didn’t respond")
                 }
             }
-            capture = scope.launch(start = CoroutineStart.LAZY) {
-                try {
-                    val rate = if (bridge == null) 16000 else 24000
-                    (input?.invoke(rate) ?: audio.capture(rate)).collect { frame ->
-                        if (session == epoch && !muted && recording && !limitReached && checkTarget()) process(frame)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    if (session == epoch) disconnect("Microphone unavailable")
-                }
-            }
-            capture?.start()
+            startCapture(session)
         } catch (_: Exception) {
             disconnect("Couldn’t start audio")
         }
+    }
+
+    private fun startCapture(session: Int, previous: Job? = null) {
+        if (previous != null) {
+            val attempt = ++resumeGeneration
+            scope.launch {
+                delay(5_000)
+                if (session == epoch && resumeGeneration == attempt && resumingAudio) {
+                    disconnect("Microphone couldn’t resume. Try reconnecting.")
+                }
+            }
+        }
+        capture = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                previous?.join()
+                if (session != epoch || !recording) return@launch
+                if (previous != null) audio.acquire(call)
+                val rate = if (bridge == null) 16000 else 24000
+                (input?.invoke(rate) ?: audio.capture(rate)).collect { frame ->
+                    if (session == epoch && recording) resumingAudio = false
+                    if (session == epoch && !muted && recording && !limitReached && checkTarget()) process(frame)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (session == epoch) disconnect("Microphone unavailable")
+            }
+        }
+        capture?.start()
     }
 
     private fun process(frame: ByteArray) {
@@ -199,23 +221,35 @@ internal class VoiceController(
             if (current().isStreaming) dispatch(ClientAction.Stop)
         }
         if (turn != null) {
-            // A response may still be stopping when the speaker finishes a turn.
-            // Keep a small, bounded backlog instead of silently dropping it.
-            if (pendingAudio.size >= 3) {
-                disconnect("Voice couldn’t keep up. Please try that again.")
-                return
-            }
             pendingAudio.addLast(CapturedTurn(turn, speakingModel, speakingLanguage ?: options.language))
             speakingModel = null
             speakingLanguage = null
+            // Pause before a fourth turn can be accepted. Earlier audio stays
+            // queued, and listening resumes once it has been processed.
+            if (pendingAudio.size >= 3) {
+                bufferingAudio = true
+                recording = false
+                error = "Microphone paused while earlier turns are processed."
+                capture?.cancel()
+            }
             drainAudio()
         }
     }
 
     private fun drainAudio() {
         val state = current()
-        if (!call || disconnected || transcribing || busyTurn || state.isBusy || pendingAudio.isEmpty()) return
+        if (!call || disconnected || transcribing || busyTurn || state.isBusy) return
         if (!checkTarget(state) || stopForNewDraft(state)) return
+        if (pendingAudio.isEmpty()) {
+            if (bufferingAudio) {
+                bufferingAudio = false
+                resumingAudio = true
+                recording = true
+                if (error == "Microphone paused while earlier turns are processed.") error = null
+                startCapture(epoch, capture)
+            }
+            return
+        }
         val turn = pendingAudio.removeFirst()
         transcribe(turn.frames, turn.modelId, turn.language)
     }
@@ -362,7 +396,7 @@ internal class VoiceController(
             } finally {
                 if (queue === speech) {
                     speakingId = null
-                    if (!recording) audio.releaseFocus()
+                    if (!recording && !call) audio.releaseFocus()
                 }
             }
         }
@@ -381,7 +415,7 @@ internal class VoiceController(
         playback?.cancel()
         speakingId = null
         paused.value = false
-        if (!recording) audio.releaseFocus()
+        if (!recording && !call) audio.releaseFocus()
     }
 
     fun toggleMute() {
@@ -462,6 +496,8 @@ internal class VoiceController(
         recording = false
         transcribing = false
         limitReached = false
+        bufferingAudio = false
+        resumingAudio = false
         disconnected = false
         capture?.cancel()
         transcription?.cancel()

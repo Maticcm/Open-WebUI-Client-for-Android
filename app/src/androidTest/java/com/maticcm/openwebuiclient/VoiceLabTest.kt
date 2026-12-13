@@ -1,6 +1,7 @@
 package com.maticcm.openwebuiclient
 
 import android.os.ParcelFileDescriptor
+import android.media.AudioManager
 import androidx.test.platform.app.InstrumentationRegistry
 import com.maticcm.openwebuiclient.audio.VoiceController
 import com.maticcm.openwebuiclient.core.*
@@ -14,6 +15,88 @@ import org.junit.Test
 
 /** Explicit opt-in. Sends only the generated lab phrase to the disposable emulator lab. */
 class VoiceLabTest {
+    @Test fun oldResumeTimeoutCannotDisconnectNewCall() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var state = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("test", "Test"))
+        val input = Channel<ByteArray>(Channel.UNLIMITED)
+        var opens = 0
+        val service = object : VoiceService {
+            override suspend fun configuration() = VoiceConfig(true, true, true, false, emptyMap(),
+                "punctuation", null, VoicePreferences())
+            override suspend fun transcribe(wav: ByteArray, language: String) = ""
+            override suspend fun synthesize(input: String, voice: String) = error("Unexpected playback")
+            override fun connect(chat: Conversation?, model: String, receive: (VoiceEvent) -> Unit) = error("Unexpected bridge")
+        }
+        withContext(Dispatchers.Main) {
+            val voice = VoiceController(context, service, { state }, {}, { _, _, _ -> }) {
+                when (++opens) {
+                    1 -> input.receiveAsFlow()
+                    2 -> emptyFlow()
+                    else -> flow { awaitCancellation() }
+                }
+            }
+            try {
+                voice.configure()
+                voice.begin(true)
+                state = state.copy(isBusy = true)
+                val speech = ByteArray(640) { if (it % 2 == 0) 0 else 64 }
+                repeat(3) {
+                    repeat(7) { input.send(speech) }
+                    repeat(60) { input.send(ByteArray(640)) }
+                }
+                withTimeout(3_000) { while (!voice.bufferingAudio) delay(10) }
+                state = state.copy(isBusy = false)
+                voice.observe(state)
+                withTimeout(3_000) { while (!voice.resumingAudio) delay(10) }
+                voice.end()
+                voice.begin(true)
+                check(voice.call && voice.recording)
+                delay(5_300)
+                check(voice.call && voice.recording && !voice.disconnected)
+            } finally {
+                voice.dispose()
+                input.close()
+            }
+        }
+    }
+
+    @Test fun failedMicrophoneResumeDisconnectsClearly() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var state = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("test", "Test"))
+        val input = Channel<ByteArray>(Channel.UNLIMITED)
+        var opens = 0
+        val service = object : VoiceService {
+            override suspend fun configuration() = VoiceConfig(true, true, true, false, emptyMap(),
+                "punctuation", null, VoicePreferences())
+            override suspend fun transcribe(wav: ByteArray, language: String) = ""
+            override suspend fun synthesize(input: String, voice: String) = error("Unexpected playback")
+            override fun connect(chat: Conversation?, model: String, receive: (VoiceEvent) -> Unit) = error("Unexpected bridge")
+        }
+        withContext(Dispatchers.Main) {
+            val voice = VoiceController(context, service, { state }, {}, { _, _, _ -> }) {
+                if (++opens == 1) input.receiveAsFlow() else emptyFlow()
+            }
+            try {
+                voice.configure()
+                voice.begin(true)
+                state = state.copy(isBusy = true)
+                val speech = ByteArray(640) { if (it % 2 == 0) 0 else 64 }
+                repeat(3) {
+                    repeat(7) { input.send(speech) }
+                    repeat(60) { input.send(ByteArray(640)) }
+                }
+                withTimeout(3_000) { while (!voice.bufferingAudio) delay(10) }
+                state = state.copy(isBusy = false)
+                voice.observe(state)
+                withTimeout(8_000) { while (!voice.disconnected) delay(10) }
+                check(voice.error?.contains("couldn’t resume") == true && !voice.recording)
+            } finally {
+                voice.dispose()
+                input.close()
+            }
+        }
+    }
+
     @Test fun modelChangeDuringHandsFreeTranscriptionRequiresReview() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         var state = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("first", "First"))
@@ -56,14 +139,19 @@ class VoiceLabTest {
         }
     }
 
-    @Test fun handsFreeReportsWhenBufferedTurnsOverflow() = runBlocking {
+    @Test fun handsFreePausesAndDrainsBufferedTurnsInOrder() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         var state = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("test", "Test"))
         val input = Channel<ByteArray>(Channel.UNLIMITED)
+        val transcribed = mutableListOf<Int>()
         val service = object : VoiceService {
             override suspend fun configuration() = VoiceConfig(true, true, true, false, emptyMap(),
                 "punctuation", null, VoicePreferences())
-            override suspend fun transcribe(wav: ByteArray, language: String): String = error("Unexpected transcription")
+            override suspend fun transcribe(wav: ByteArray, language: String): String {
+                val firstSpeech = (44 until wav.size - 1 step 2).first { wav[it + 1] == 64.toByte() }
+                transcribed.add(wav[firstSpeech].toInt())
+                return ""
+            }
             override suspend fun synthesize(input: String, voice: String) = error("Unexpected playback")
             override fun connect(chat: Conversation?, model: String, receive: (VoiceEvent) -> Unit) = error("Unexpected bridge")
         }
@@ -74,13 +162,26 @@ class VoiceLabTest {
                 voice.begin(true)
                 check(voice.recording)
                 state = state.copy(isBusy = true)
-                val speech = ByteArray(640) { if (it % 2 == 0) 0 else 64 }
-                repeat(4) {
+                repeat(3) { turn ->
+                    val speech = ByteArray(640) { if (it % 2 == 0) (turn + 1).toByte() else 64 }
                     repeat(7) { input.send(speech) }
                     repeat(60) { input.send(ByteArray(640)) }
                 }
-                withTimeout(3_000) { while (!voice.disconnected) delay(10) }
-                check(voice.error?.contains("couldn’t keep up") == true && !voice.recording)
+                withTimeout(3_000) { while (!voice.bufferingAudio) delay(10) }
+                check(!voice.disconnected && !voice.recording)
+                val audioManager = context.getSystemService(AudioManager::class.java)
+                check(audioManager.mode == AudioManager.MODE_IN_COMMUNICATION)
+                voice.stopPlayback()
+                check(audioManager.mode == AudioManager.MODE_IN_COMMUNICATION)
+                state = state.copy(isBusy = false)
+                voice.observe(state)
+                withTimeout(3_000) { while (voice.bufferingAudio || !voice.recording || transcribed.size < 3) delay(10) }
+                check(transcribed == listOf(1, 2, 3) && voice.error == null)
+                val resumedSpeech = ByteArray(640) { if (it % 2 == 0) 4 else 64 }
+                repeat(7) { input.send(resumedSpeech) }
+                repeat(60) { input.send(ByteArray(640)) }
+                withTimeout(3_000) { while (transcribed.size < 4) delay(10) }
+                check(transcribed == listOf(1, 2, 3, 4))
             } finally {
                 voice.dispose()
                 input.close()
