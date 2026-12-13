@@ -31,6 +31,7 @@ import platform.UIKit.UIViewController
 fun MainViewController(): UIViewController = ComposeUIViewController {
     val chat = remember { DarwinChat() }
     DisposableEffect(chat) { onDispose { chat.close() } }
+    LaunchedEffect(chat) { chat.restore() }
     val state by chat.state.collectAsState()
     val dark = isSystemInDarkTheme()
     val palette = paletteFor(state.reading.theme.theme)
@@ -98,8 +99,17 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(26.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
         Label("Open WebUI Mobile", 15, strong = true, secondary = true)
+        if (state.restoringSession) {
+            Label(if (state.notice == null) "Reconnecting…" else "Connection paused", 30, strong = true)
+            state.notice?.let {
+                Label(it, secondary = true)
+                Action("Retry", full, enabled = idle, filled = true) { scope.launch { chat.restore() } }
+                Action("Forget saved session", full, enabled = idle) { scope.launch { chat.disconnect() } }
+            }
+            return@Column
+        }
         Label("Connect to your server", 32, strong = true)
-        Label("Use your Open WebUI email and password. Your session stays in memory until you disconnect or close the app.",
+        Label("Use your Open WebUI email and password. Your session is stored in this iPhone’s Keychain.",
             16, secondary = true, modifier = Modifier.padding(bottom = 16.dp))
         Entry(address, "https://your.server", KeyboardType.Uri, idle, full) { address = it }
         Entry(email, "Email", KeyboardType.Email, idle, full) { email = it }
@@ -142,7 +152,7 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
                         }.padding(16.dp))
                 }
             }
-            Action("Disconnect", Modifier.fillMaxWidth()) { chat.disconnect() }
+            Action("Sign out", Modifier.fillMaxWidth()) { scope.launch { chat.disconnect() } }
             return@Column
         }
         if (messages.isEmpty() && idle) {

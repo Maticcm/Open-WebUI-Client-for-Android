@@ -32,7 +32,7 @@ private suspend fun HttpResponse.payload(): JsonObject {
     return Json.parseToJsonElement(bodyAsText()).jsonObject
 }
 
-/** Sessions and temporary transcripts live only as long as this controller. */
+/** Only the signed-in session is persisted. Chat drafts and transcripts are temporary. */
 internal class DarwinChat {
     private val http = HttpClient(Darwin) {
         followRedirects = false
@@ -45,7 +45,7 @@ internal class DarwinChat {
         }
     }
     private var account: Account? = null
-    private val current = MutableStateFlow(ClientState())
+    private val current = MutableStateFlow(ClientState(restoringSession = true))
     val state = current.asStateFlow()
 
     fun close() = http.close()
@@ -53,9 +53,48 @@ internal class DarwinChat {
     fun select(model: ChatModel) = current.update { it.copy(selectedModel = model) }
     fun newChat() = current.update { it.copy(conversation = null, draft = "", notice = null) }
 
-    fun disconnect() {
+    suspend fun disconnect() = request {
+        if (!SessionStore.clear()) throw ApiException(null, "Unlock your phone and try signing out again.")
+        val user = account
+        val server = current.value.activeProfile?.endpoint
         account = null
-        current.value = ClientState()
+        current.value = ClientState(isBusy = true)
+        if (user != null && server != null) {
+            val confirmed = kotlinx.coroutines.withTimeoutOrNull(5_000) {
+                try {
+                    http.post(server.baseUrl + "/api/v1/auths/signout") {
+                        bearerAuth(user.token)
+                        contentType(ContentType.Application.Json)
+                        setBody("{}")
+                    }.payload()["status"]?.jsonPrimitive?.booleanOrNull == true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            if (confirmed != true) current.update {
+                it.copy(notice = "Signed out on this iPhone. The server couldn’t confirm sign-out.")
+            }
+        }
+    }
+
+    suspend fun restore() = request {
+        current.update { it.copy(restoringSession = true) }
+        val saved = try {
+            SessionStore.load()
+        } catch (_: Exception) {
+            throw ApiException(null, "Unable to open the saved session. Unlock your iPhone and retry.")
+        }
+        if (saved != null) {
+            try {
+                open(endpoint(saved.server), Account(saved.token, saved.name), remember = false)
+            } catch (failure: ApiException) {
+                if (failure.status != 401 || !SessionStore.clear()) throw failure
+                current.update { it.copy(notice = "Your session expired. Sign in again.") }
+            }
+        }
+        current.update { it.copy(restoringSession = false) }
     }
 
     private suspend fun request(action: suspend () -> Unit) {
@@ -81,10 +120,17 @@ internal class DarwinChat {
         }.payload()
         val token = auth["token"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: throw ApiException(null, "This server did not return a session. Check password sign-in support.")
-        val list = http.get(server.baseUrl + "/api/models") { bearerAuth(token) }.payload()
+        val user = Account(token, auth["name"]?.jsonPrimitive?.contentOrNull ?: email.trim())
+        open(server, user, remember = true)
+    }
+
+    private suspend fun open(server: ServerEndpoint, user: Account, remember: Boolean) {
+        val list = http.get(server.baseUrl + "/api/models") { bearerAuth(user.token) }.payload()
         val models = parseChatModels(list.getValue("data").jsonArray)
         if (models.isEmpty()) throw ApiException(null, "No models are available to this account.")
-        val user = Account(token, auth["name"]?.jsonPrimitive?.contentOrNull ?: email.trim())
+        if (remember && !SessionStore.save(PhoneSession(server.baseUrl, user.token, user.displayName))) {
+            throw ApiException(null, "Unable to save the session in Keychain. Unlock your iPhone and retry.")
+        }
         account = user
         current.update {
             it.copy(activeProfile = ServerProfile(server.baseUrl, Url(server.baseUrl).host, server),
