@@ -1,0 +1,64 @@
+# One-shot local smoke test. Never targets a USB device.
+[CmdletBinding()]
+param(
+    [string]$Ipa,
+    [switch]$WaitForImage,
+    [switch]$AlreadyRunning,
+    [ValidateRange(2,8)][int]$Cores = 6,
+    [string]$Evidence = "$env:LOCALAPPDATA\OpenWebUI-testing\runs"
+)
+$ErrorActionPreference = 'Stop'
+$root = "$env:LOCALAPPDATA\vphone-windows"
+$phone = "$root\phone"
+$program = "$env:LOCALAPPDATA\Programs\vphone-windows"
+$helper = Join-Path $PSScriptRoot 'vphone.py'
+$env:VPHONE_VM = $phone
+$env:VPHONE_HOME = $program
+if (!(Test-Path "$program\vphone.ps1")) { throw 'Install vphone-windows first.' }
+if ($Ipa) { $Ipa = (Resolve-Path -LiteralPath $Ipa).Path }
+if ($WaitForImage) {
+    $limit = (Get-Date).AddHours(8)
+    do {
+        $tail = Get-Content "$root\make.log" -Tail 1
+        if ($tail -like 'FAILED *') { throw $tail }
+        if ($tail -eq "DONE $phone") { break }
+        if ((Get-Date) -ge $limit) { throw 'Image preparation timed out.' }
+        Start-Sleep 15
+    } while ($true)
+}
+if (!(Test-Path "$phone\Disk.img")) { throw 'Missing local phone image.' }
+$run = Join-Path $Evidence (Get-Date -Format 'yyyyMMdd-HHmmss')
+New-Item -ItemType Directory -Path $run -Force | Out-Null
+if (!$AlreadyRunning) {
+    if (Get-NetTCPConnection -LocalPort 4455,4456 -State Listen -ErrorAction SilentlyContinue) {
+        throw 'Control ports already in use. Verify the running phone before using -AlreadyRunning.'
+    }
+    # Keep memory available for Android Studio and the concurrent Android emulator.
+    $env:VPHONE_TB_SIZE = '4096'
+    $env:VK_LOADER_DRIVERS_SELECT = '*nv-vk64.json'
+    $launcher = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList @(
+        '-NoProfile', '-File', ('"{0}\vphone.ps1"' -f $program), '-VM', ('"{0}"' -f $phone),
+        '-Smp', $Cores, '-Mem', '8G'
+    ) -RedirectStandardOutput "$run\boot.log" -RedirectStandardError "$run\boot.err"
+}
+$deadline = (Get-Date).AddMinutes(35)
+do {
+    if ($launcher -and $launcher.HasExited -and $launcher.ExitCode -ne 0) { throw "See $run\boot.err" }
+    $health = & python -B $helper health 2>> "$run\startup.log"
+    if ($LASTEXITCODE -eq 0 -and ($health -join '') -match '"status"\s*:\s*"ok"') { break }
+    if ((Get-Date) -gt $deadline) { throw "No healthy iPhone. Inspect $run and $phone\qemu.err.log" }
+    Start-Sleep 10
+} while ($true)
+Start-Sleep 20
+$install = @('install')
+if ($Ipa) { $install += $Ipa }
+& python -B $helper @install | Tee-Object "$run\install.log"
+if ($LASTEXITCODE) { throw 'Install or launch failed.' }
+Start-Sleep 18
+& python -B $helper shot "$run\launch.jpg"
+if ($LASTEXITCODE) { throw 'Screenshot failed.' }
+& python -B $helper status | Tee-Object "$run\status.log"
+$failed = $LASTEXITCODE
+& python -B $helper logs *> "$run\logs.txt"
+if ($failed) { throw "App process missing. Inspect $run" }
+Write-Output "Inspect the launch screenshot and logs in $run"
