@@ -14,6 +14,7 @@ import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
 import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.ServerEndpoint
+import com.maticcm.openwebuiclient.core.SignInCapabilities
 import com.maticcm.openwebuiclient.core.isRasterAttachmentType
 import java.io.IOException
 import java.net.ConnectException
@@ -91,19 +92,40 @@ class OpenWebUiApi : OpenWebUiGateway {
             if (failure.status in setOf(404, 405, 501)) return version
             throw failure
         }
+        validateSignInConfiguration(config)
+        return version
+    }
+
+    private fun validateSignInConfiguration(config: JsonObject) {
         val features = config.nested("features")
         val problem = when {
-            config.boolean("onboarding") == true -> "Set up the first administrator in Open WebUI in a browser, then reconnect."
+            config.boolean("onboarding") == true && features?.boolean("enable_ldap") != true ->
+                "Set up the first administrator in Open WebUI in a browser, then reconnect."
             features?.boolean("auth_trusted_header") == true ->
                 "This Open WebUI server uses a sign-in gateway. Ask your administrator about password access."
             features?.boolean("auth") == false ->
                 "This Open WebUI server runs without accounts. The app currently requires password sign-in."
-            features?.boolean("enable_login_form") == false ->
+            features?.boolean("enable_login_form") == false && features?.boolean("enable_ldap") != true ->
                 "Password sign-in is disabled on this Open WebUI server. Ask your administrator about access."
             else -> null
         }
         if (problem != null) throw ApiException(403, problem)
-        return version
+    }
+
+    override suspend fun signInCapabilities(server: ServerEndpoint): SignInCapabilities {
+        val config = try {
+            probeResource(server, "config")
+        } catch (failure: ApiException) {
+            // Version-only legacy servers keep the pre-existing password flow.
+            if (failure.status in setOf(404, 405, 501)) return SignInCapabilities()
+            throw failure
+        }
+        validateSignInConfiguration(config)
+        val features = config.nested("features")
+        return SignInCapabilities(
+            passwordEnabled = features?.boolean("enable_login_form") ?: true,
+            ldapEnabled = features?.boolean("enable_ldap") == true,
+        )
     }
 
     private suspend fun probeResource(server: ServerEndpoint, resource: String): JsonObject = try {
@@ -139,6 +161,37 @@ class OpenWebUiApi : OpenWebUiGateway {
             }
             throw ApiException(failure.status, message)
         }
+        return accountFromSignIn(result)
+    }
+
+    override suspend fun signInLdap(server: ServerEndpoint, username: String, password: String): Account {
+        // LDAP simple binds with an empty password can be treated as anonymous by
+        // directory servers. Current Open WebUI versions also reject them.
+        if (password.isBlank()) throw ApiException(400, "Enter your LDAP password.")
+        val result = try {
+            request(
+                server,
+                listOf("api", "v1", "auths", "ldap"),
+                onboarding = true,
+                body = buildJsonObject {
+                    put("user", username)
+                    put("password", password)
+                },
+            ).objectValue()
+        } catch (failure: ApiException) {
+            val message = when (failure.status) {
+                400, 401 -> "LDAP sign-in failed. Check your credentials or contact your server administrator."
+                403 -> "Sign-in is restricted. Ask your server administrator about account access."
+                404, 405 -> "LDAP sign-in is unavailable. Check the Open WebUI address and server version."
+                422 -> "Check your LDAP username and password."
+                else -> throw failure
+            }
+            throw ApiException(failure.status, message)
+        }
+        return accountFromSignIn(result)
+    }
+
+    private fun accountFromSignIn(result: JsonObject): Account {
         val token = result.string("token")?.takeIf(String::isNotBlank)
         if (token == null) {
             if (result.containsKey("challenge_token")) {

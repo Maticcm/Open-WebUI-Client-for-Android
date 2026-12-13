@@ -242,15 +242,18 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
     val focus = LocalFocusManager.current
     var email by rememberSaveable(profile.id) { mutableStateOf("") }
     var password by remember(profile.id) { mutableStateOf("") }
-    val ready = email.isNotBlank() && password.isNotEmpty() && !state.isBusy
+    val capabilities = state.signInCapabilities
+    var ldap by remember(profile.id, capabilities) { mutableStateOf(capabilities.ldapEnabled) }
+    val ready = email.isNotBlank() && password.isNotEmpty() && !state.isBusy &&
+        (if (ldap) capabilities.ldapEnabled else capabilities.passwordEnabled)
     fun submit() {
         if (!ready) return
         focus.clearFocus()
-        onAction(ClientAction.SignIn(email, password))
+        onAction(if (ldap) ClientAction.SignInLdap(email, password) else ClientAction.SignIn(email, password))
         password = ""
     }
     SetupPage {
-        SetupHeading("Sign in to Open WebUI", "Use your account on this server.", state.isBusy) {
+        SetupHeading("Sign in to Open WebUI", if (ldap) "Use your LDAP account on this server." else "Use your account on this server.", state.isBusy) {
             if (!state.isBusy) onAction(ClientAction.OpenServers)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -260,8 +263,8 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
         if (profile.endpoint.allowInsecure) Text("This connection uses unencrypted HTTP.",
             Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(22.dp))
-        InkField(email, { email = it.take(254) }, "Email", Modifier.fillMaxWidth(), autofill = ContentType.Username,
-            readOnly = state.isBusy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
+        InkField(email, { email = it.take(254) }, if (ldap) "Username" else "Email", Modifier.fillMaxWidth(), autofill = ContentType.Username,
+            readOnly = state.isBusy, keyboardOptions = KeyboardOptions(keyboardType = if (ldap) KeyboardType.Text else KeyboardType.Email, imeAction = ImeAction.Next))
         Spacer(Modifier.height(16.dp))
         InkField(password, {
             password = it.take(4096)
@@ -272,5 +275,14 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done))
         Spacer(Modifier.height(12.dp))
         SubmitSetup("Sign in", "Signing in…", state, ready, ::submit)
+        if (capabilities.ldapEnabled && capabilities.passwordEnabled) {
+            Spacer(Modifier.height(8.dp))
+            InkButton(if (ldap) "Use email instead" else "Use LDAP instead", {
+                ldap = !ldap
+                email = ""
+                password = ""
+                if (state.notice != null) onAction(ClientAction.DismissNotice)
+            }, enabled = !state.isBusy, filled = false)
+        }
     }
 }

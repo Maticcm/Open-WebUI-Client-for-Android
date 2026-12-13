@@ -5,14 +5,14 @@ Beta 1 focuses on connecting a server and completing a text conversation. The [t
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 155/629 | 24.64% |
+| Functional implementation | 156/629 | 24.80% |
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 79/629 | 12.56% |
+| Automated test coverage | 80/629 | 12.72% |
 | Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 90 IMPLEMENTED · 19 PARTIAL · 453 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 91 IMPLEMENTED · 19 PARTIAL · 452 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -64,7 +64,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Register · AUTH-02.01 · missing
 - [ ] Accept invitation · AUTH-02.02 · missing
 - [ ] Show pending approval · AUTH-02.03 · implemented
-- [ ] LDAP sign-in · AUTH-03.01 · missing
+- [ ] LDAP sign-in · AUTH-03.01 · implemented
 - [ ] OIDC sign-in · AUTH-03.02 · missing
 - [ ] OAuth account sign-in · AUTH-03.03 · missing
 - [ ] Trusted reverse-proxy identity · AUTH-03.04 · missing

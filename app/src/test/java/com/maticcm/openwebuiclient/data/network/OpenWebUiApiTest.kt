@@ -10,6 +10,7 @@ import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.ServerEndpoint
+import com.maticcm.openwebuiclient.core.SignInCapabilities
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -93,6 +94,81 @@ class OpenWebUiApiTest {
         val entity = Json.parseToJsonElement(request.body.readUtf8()).objectValue()
         assertEquals("fixture@example.test", entity.string("email"))
         assertEquals("synthetic-password", entity.string("password"))
+    }
+
+    @Test
+    fun ldapSignInPreservesUsernameAndPasswordAndUsesServerPrefix() = runBlocking {
+        backend.enqueue(json("""{"token":"ldap-session","name":"Directory user"}"""))
+        val account = api.signInLdap(lab(), " User.Ž ", "  synthetic-password  ")
+        assertEquals("ldap-session", account.token)
+        assertEquals("Directory user", account.displayName)
+        val request = backend.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/webui/api/v1/auths/ldap", request.path)
+        assertNull(request.getHeader("Authorization"))
+        val body = Json.parseToJsonElement(request.body.readUtf8()).objectValue()
+        assertEquals(setOf("user", "password"), body.keys)
+        assertEquals(" User.Ž ", body.string("user"))
+        assertEquals("  synthetic-password  ", body.string("password"))
+    }
+
+    @Test
+    fun ldapSignInRejectsBlankPasswordAndPreservesMfaAndPendingResponses() {
+        val blank = assertThrows(ApiException::class.java) { runBlocking { api.signInLdap(lab(), "user", "  ") } }
+        assertEquals(400, blank.status)
+        assertNull(backend.takeRequest(200, TimeUnit.MILLISECONDS))
+        backend.enqueue(json("""{"challenge_token":"opaque"}"""))
+        val mfa = assertThrows(ApiException::class.java) { runBlocking { api.signInLdap(lab(), "user", "password") } }
+        assertTrue(mfa.message.orEmpty().contains("second sign-in factor"))
+        backend.enqueue(json("""{"next_step":"pending"}"""))
+        val pending = assertThrows(ApiException::class.java) { runBlocking { api.signInLdap(lab(), "user", "password") } }
+        assertTrue(pending.message.orEmpty().contains("awaiting approval"))
+        backend.enqueue(json("""{"name":"No token"}"""))
+        assertThrows(ApiException::class.java) { runBlocking { api.signInLdap(lab(), "user", "password") } }
+    }
+
+    @Test
+    fun ldapFailureDoesNotRetryAsPasswordOrExposeServerDetails() {
+        backend.enqueue(json("""{"detail":"secret directory detail"}""").setResponseCode(400))
+        val failure = assertThrows(ApiException::class.java) { runBlocking { api.signInLdap(lab(), "user", "password") } }
+        assertEquals(400, failure.status)
+        assertFalse(failure.message.orEmpty().contains("secret"))
+        assertEquals("/webui/api/v1/auths/ldap", backend.takeRequest().path)
+        assertNull(backend.takeRequest(200, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun publicSignInCapabilitiesRespectLdapOnlyAndLegacyDefaults() = runBlocking {
+        backend.enqueue(json("""{"features":{"enable_ldap":true,"enable_login_form":false}}"""))
+        assertEquals(SignInCapabilities(passwordEnabled = false, ldapEnabled = true), api.signInCapabilities(lab()))
+        assertEquals("/webui/api/config", backend.takeRequest().path)
+        backend.enqueue(json("""{"features":{}}"""))
+        assertEquals(SignInCapabilities(), api.signInCapabilities(lab()))
+        backend.enqueue(MockResponse().setResponseCode(404))
+        assertEquals(SignInCapabilities(), api.signInCapabilities(lab()))
+        backend.enqueue(MockResponse().setResponseCode(403))
+        assertThrows(ApiException::class.java) { runBlocking { api.signInCapabilities(lab()) } }
+        backend.enqueue(json("""{"features":{"enable_ldap":true,"auth_trusted_header":true}}"""))
+        assertThrows(ApiException::class.java) { runBlocking { api.signInCapabilities(lab()) } }
+        Unit
+    }
+
+    @Test
+    fun serverProbeAllowsLdapOnlyButStillRejectsTrustedHeader() = runBlocking {
+        backend.enqueue(json("""{"version":"0.14.0"}"""))
+        backend.enqueue(json("""{"features":{"enable_ldap":true,"enable_login_form":false}}"""))
+        assertEquals("0.14.0", api.probe(lab()))
+        backend.enqueue(json("""{"version":"0.14.0"}"""))
+        backend.enqueue(json("""{"features":{"enable_ldap":true,"auth_trusted_header":true}}"""))
+        val failure = assertThrows(ApiException::class.java) { runBlocking { api.probe(lab()) } }
+        assertEquals(403, failure.status)
+    }
+
+    @Test
+    fun serverProbeAllowsFirstLdapUserToInitializeTheServer() = runBlocking {
+        backend.enqueue(json("""{"version":"0.14.0"}"""))
+        backend.enqueue(json("""{"onboarding":true,"features":{"enable_ldap":true,"enable_login_form":false}}"""))
+        assertEquals("0.14.0", api.probe(lab()))
     }
 
     @Test

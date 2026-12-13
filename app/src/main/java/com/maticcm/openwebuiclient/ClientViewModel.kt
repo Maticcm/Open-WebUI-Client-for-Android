@@ -27,6 +27,7 @@ import com.maticcm.openwebuiclient.core.PromptLibrary
 import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.ServerProfile
+import com.maticcm.openwebuiclient.core.SignInCapabilities
 import com.maticcm.openwebuiclient.core.UnsavedVoice
 import com.maticcm.openwebuiclient.core.VoiceTurnQueue
 import com.maticcm.openwebuiclient.core.isRasterAttachmentType
@@ -333,6 +334,7 @@ internal class ClientViewModel(
             }
             is ClientAction.RemoveServer -> remove(action.id)
             is ClientAction.SignIn -> signIn(action)
+            is ClientAction.SignInLdap -> signInLdap(action)
             is ClientAction.SetAppearance -> {
                 update { it.copy(appearance = action.appearance) }
                 persistPreference { store.saveAppearance(action.appearance) }
@@ -394,7 +396,7 @@ internal class ClientViewModel(
         generation++
         update {
             it.copy(
-                activeProfile = profile, accountName = null, pendingUserSave = false, sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(),
+                activeProfile = profile, accountName = null, signInCapabilities = SignInCapabilities(), pendingUserSave = false, sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(),
                 selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, activeServerRuns = null,
                 draft = if (switchingServers) "" else it.draft,
                 workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
@@ -407,8 +409,34 @@ internal class ClientViewModel(
             update { it.copy(destination = Destination.SERVERS, notice = "Confirm HTTP access for this saved server or connect using HTTPS.") }
             return
         }
-        val restored = store.loadSession(profile) ?: return
+        val restored = store.loadSession(profile)
+        if (restored == null) {
+            refreshSignInCapabilities(profile)
+            return
+        }
         enterSession(profile, restored)
+    }
+
+    private suspend fun refreshSignInCapabilities(profile: ServerProfile) {
+        val capabilities = try {
+            kotlinx.coroutines.withTimeoutOrNull(5_000) { gateway.signInCapabilities(profile.endpoint) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: ApiException) {
+            if (failure.status == 403 && current.activeProfile?.id == profile.id) {
+                update { it.copy(signInCapabilities = SignInCapabilities(false, false), notice = failure.message) }
+                return
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+        if (capabilities != null && current.activeProfile?.id == profile.id) {
+            update { it.copy(signInCapabilities = capabilities) }
+        } else if (capabilities == null && current.activeProfile?.id == profile.id) {
+            update { it.copy(signInCapabilities = SignInCapabilities(false, false),
+                notice = it.notice ?: "Couldn’t load sign-in methods. Check your connection and reconnect to refresh them.") }
+        }
     }
 
     private suspend fun enterSession(profile: ServerProfile, session: Account) {
@@ -433,9 +461,19 @@ internal class ClientViewModel(
 
     private fun signIn(action: ClientAction.SignIn) {
         val profile = current.activeProfile ?: return
-        if (profile.requiresHttpConsent()) return
+        if (profile.requiresHttpConsent() || !current.signInCapabilities.passwordEnabled) return
         operate {
             val signedIn = gateway.signIn(profile.endpoint, action.email.trim(), action.password)
+            store.saveSession(profile, signedIn)
+            enterSession(profile, checkNotNull(store.loadSession(profile)) { "Unable to restore the saved session." })
+        }
+    }
+
+    private fun signInLdap(action: ClientAction.SignInLdap) {
+        val profile = current.activeProfile ?: return
+        if (profile.requiresHttpConsent() || !current.signInCapabilities.ldapEnabled) return
+        operate {
+            val signedIn = gateway.signInLdap(profile.endpoint, action.username, action.password)
             store.saveSession(profile, signedIn)
             enterSession(profile, checkNotNull(store.loadSession(profile)) { "Unable to restore the saved session." })
         }
@@ -1100,6 +1138,7 @@ internal class ClientViewModel(
         operate {
             store.saveSession(profile, null)
             clearAccount(Destination.SIGN_IN)
+            refreshSignInCapabilities(profile)
         }
     }
 
@@ -1158,7 +1197,8 @@ internal class ClientViewModel(
                     val profile = current.activeProfile
                     clearAccount(Destination.SIGN_IN)
                     if (profile != null) runCatching { store.saveSession(profile, null) }
-                    update { it.copy(notice = "Your session expired. Sign in again to continue.") }
+                    if (profile != null) refreshSignInCapabilities(profile)
+                    update { it.copy(notice = it.notice ?: "Your session expired. Sign in again to continue.") }
                 } else {
                     update { it.copy(notice = failure(error)) }
                 }

@@ -7,14 +7,14 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 155/629 | 24.64% |
+| Functional implementation | 156/629 | 24.80% |
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 79/629 | 12.56% |
+| Automated test coverage | 80/629 | 12.72% |
 | Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 90 IMPLEMENTED · 19 PARTIAL · 453 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 91 IMPLEMENTED · 19 PARTIAL · 452 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
@@ -68,3 +68,5 @@ Indented fenced code now removes the opening fence indentation for display while
 Standard voice capture now buffers a bounded number of detected turns when transcription or chat work is busy. Six API 37 deterministic controller checks passed, including session change and explicit overflow. Two existing v0.14 lab tests passed after renewing the lab session: Whisper transcription, playback and history, plus text-turn lost-acknowledgment recovery. These do not prove overlapping real audio or exactly-once capture; overflow still ends the call and clears queued audio. Evidence is in `verify-current/voice-buffer-final-device.txt` and `voice-buffer-live-lab-retry.txt`.
 
 A buffered turn retains the model and language from speech detection. A model change before transcription completes moves the result to the composer for review rather than sending it under the new model. All nine controller and live lab cases passed in `verify-current/voice-model-guard-device.txt`. The Whisper test now removes its own synthetic chat. Backgrounding and disconnect still discard buffered audio; see I6.
+
+Native LDAP sign-in now reads the server's advertised methods, supports LDAP-only and mixed-method servers, and preserves the entered username. A v0.14 LDAP-only native sign-in and session restore passed on API 37; isolated v0.13.5 and v0.14 servers backed by OpenLDAP accepted valid and rejected invalid credentials (`verify-current/ldap-negative-v13.txt` and `ldap-negative-v14.txt`). The v0.13.5 run initialized its first LDAP account. Fixture tests cover the method switch in both themes. Enterprise directory variants, MFA, full light-theme activity and broader accessibility remain unverified.

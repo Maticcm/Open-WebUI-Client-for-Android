@@ -16,6 +16,7 @@ data class ServerProfile(
 )
 
 class Account(val token: String, val displayName: String, val captureSessionId: String? = null)
+data class SignInCapabilities(val passwordEnabled: Boolean = true, val ldapEnabled: Boolean = false)
 data class ChatModel(
     val id: String,
     val name: String,
@@ -90,6 +91,7 @@ data class ReadingPreferences(
 data class ClientState(
     val profiles: List<ServerProfile> = emptyList(),
     val activeProfile: ServerProfile? = null,
+    val signInCapabilities: SignInCapabilities = SignInCapabilities(),
     val accountName: String? = null,
     val sessionGeneration: Long = 0,
     val captureSessionId: String? = null,
@@ -188,6 +190,7 @@ sealed interface ClientAction {
     data class SelectServer(val id: String) : ClientAction
     data class RemoveServer(val id: String) : ClientAction
     class SignIn(val email: String, val password: String) : ClientAction
+    class SignInLdap(val username: String, val password: String) : ClientAction
     data class SetAppearance(val appearance: Appearance) : ClientAction
     data class SetReading(val reading: ReadingPreferences) : ClientAction
 }
@@ -198,7 +201,9 @@ data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Bo
 
 interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
     suspend fun probe(server: ServerEndpoint): String
+    suspend fun signInCapabilities(server: ServerEndpoint): SignInCapabilities
     suspend fun signIn(server: ServerEndpoint, email: String, password: String): Account
+    suspend fun signInLdap(server: ServerEndpoint, username: String, password: String): Account
     suspend fun getModels(server: ServerEndpoint, token: String): List<ChatModel>
     suspend fun getChatPermissions(server: ServerEndpoint, token: String): ChatPermissions
     suspend fun uploadAttachment(
