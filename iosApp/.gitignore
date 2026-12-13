@@ -5,3 +5,4 @@ build/
 /apple/**/xcuserdata/
 /apple/**/project.xcworkspace/
 /iosApp/.build/
+/__pycache__/

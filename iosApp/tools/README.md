@@ -1,0 +1,24 @@
+# Test the client on vphone for Windows
+
+Use Python 3.10+ and an already booted, disposable [vphone-windows](https://github.com/atomsprout/vphone-windows) instance. Run from the repository root in PowerShell. No Python packages are needed.
+
+```powershell
+$tool = "iosApp/tools/vphone.py"
+python -B $tool verify
+python -B $tool health
+python -B $tool install
+python -B $tool status
+python -B $tool shot "$env:TEMP/owui-onboarding.jpg"
+python -B $tool tap 0.5 0.4
+python -B $tool swipe 0.5 0.8 0.5 0.2 350
+python -B $tool perf 3
+python -B $tool crashes
+python -B $tool logs
+```
+
+- `verify` works offline. `install` checks the same archive, uploads a verified snapshot and requests a launch through the installed vphoned helper. This can unlock the guest. Use `launch` to reopen an installed app on an unlocked phone.
+- Pass an explicit IPA to `verify` or `install` for reproducible runs. Otherwise the newest structurally valid archive wins by modification time. Set `OWUI_IPA_DIR` to restrict discovery to one trusted directory. Defaults include `iosApp/build/xcross-ios`, `%LOCALAPPDATA%/OpenWebUI-testing` and the workstation's `D:/Tools/Android-Codex/evidence/ios-*/OpenWebUI.ipa`. Only use trusted build outputs. Bundle checks and a printed hash do not authenticate the publisher.
+- The guest daemon uses localhost port 4456. `shot` uses the installed vphone-ctl PowerShell script. Override the installation folder with `VPHONE_HOME`. Pointer commands use [QMP](https://github.com/atomsprout/vphone-windows/blob/main/tools/qmp.py) at 127.0.0.1:4455. Coordinates range from 0 to 1 from the top left. Divide screenshot pixels by full width and height. Swipe duration is in milliseconds.
+- `status` and `perf` require a matching process. CPU is measured over the requested seconds with 100% representing one core. If iOS omits bundle IDs, other apps named Runner can match. Confirm the foreground screen separately. `crashes` lists matching historical [CrashReporter filenames](https://github.com/atomsprout/vphone-windows/blob/main/tools/crash-summary.py). Compare before and after the test. A missing process alone cannot distinguish a crash from normal termination.
+- `logs` filters the last MiB of each guest serial and emulator error log in `%LOCALAPPDATA%/vphone-windows/phone`. Set `VPHONE_VM` to use another phone directory. Keep logs and captures private and redact sensitive information before sharing.
+- `python -B iosApp/tools/test_vphone.py` runs offline mocked tests. Record the archive digest, app state, screenshots and outcomes separately for real VM and physical device checks.
