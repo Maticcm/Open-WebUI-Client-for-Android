@@ -27,14 +27,16 @@ if ($Ipa) {
     if ($LASTEXITCODE) { throw 'Unexpected app, architecture or signature.' }
 }
 if ($WaitForImage) {
-    $limit = (Get-Date).AddHours(8)
-    do {
-        $tail = Get-Content "$root\make.log" -Tail 1
-        if ($tail -like 'FAILED *') { throw $tail }
-        if ($tail -eq "DONE $phone") { break }
-        if ((Get-Date) -ge $limit) { throw 'Image preparation timed out.' }
-        Start-Sleep 15
-    } while ($true)
+    # The maker needs exclusive append access during startup. Observe its process
+    # instead of polling make.log while the WSL setup is still writing it.
+    $maker = Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" |
+        Where-Object { $_.CommandLine -match '(?i)-File\s+"?[^"]*vphone-make\.ps1(?:["\s]|$)' }
+    foreach ($process in $maker) {
+        $running = Get-Process -Id $process.ProcessId -ErrorAction SilentlyContinue
+        if ($running -and !$running.WaitForExit(28800000)) { throw 'Image preparation timed out.' }
+    }
+    $tail = Get-Content "$root\make.log" -Tail 1
+    if ($tail -ne "DONE $phone") { throw "Image is not ready. Last maker status: $tail" }
 }
 if (!(Test-Path "$phone\Disk.img")) { throw 'Missing local phone image.' }
 $run = Join-Path $Evidence (Get-Date -Format 'yyyyMMdd-HHmmss')
