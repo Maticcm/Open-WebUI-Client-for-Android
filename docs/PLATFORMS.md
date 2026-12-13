@@ -27,6 +27,13 @@ The Windows lab built iOS source `62474fc` with shared core `150028a` in an isol
 
 The guest reported no app crashes. These checks cover local cancellation in a temporary chat. They do not establish server-side cancellation or reconnect behavior.
 
+### Native answer layout
+
+Repeated the reading demo on vphone with iOS revision `054da4c`. Visual review confirmed a formatted heading, bold text, bullet alignment, Kotlin code panel, two-column table and source label. Sign-out returned to empty fields. No guest crash was reported. Math and Mermaid still display source on iOS. The virtual GPU reported sRGB translation differences, so physical color accuracy remains unverified.
+
+- Tested local IPA SHA-256 `68f1d1cae28115086c3e2e3b13d86a86aed5dca2c4e6cd3cd87fc04a4887f5c7`
+- Unsigned production IPA SHA-256 `5b194566af32de6d4b31cb87bfde6eed83bfd08580145aefb4e296ff374dba72` (build only)
+
 ## First iPhone acceptance
 
 - [ ] Cold launch after signing and installation, then relaunch.
