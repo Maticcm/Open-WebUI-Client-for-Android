@@ -38,7 +38,7 @@ The archived `OpenWebUIShared.framework/OpenWebUIShared` matched the WSL build b
 ## What an iPhone client still needs
 
 1. Move the screen state and actions behind a common presenter. Keep Android lifecycle and permission handling in the Android host. Render shared screens from an iOS `ComposeUIViewController` entry point.
-2. Provide an iOS gateway for authenticated streaming, uploads, downloads and cancellation. Keep credentials in Keychain, scope cached content by server and account, and invalidate pending work on session changes.
+2. Extend the Darwin gateway from authenticated temporary streams and local cancellation to persistent chats, uploads and downloads. Keep credentials in Keychain, scope cached content by server and account, and invalidate pending work on session changes.
 3. Implement native audio capture, speech, routing, interruption and recovery with iOS audio services. Integrate document and photo selection, camera consent, sharing, keyboard insets and navigation gestures.
 4. Supply app metadata, permission descriptions, fonts and notices, app icons and the required entitlements. Check that release packaging includes every resource and excludes test credentials.
 

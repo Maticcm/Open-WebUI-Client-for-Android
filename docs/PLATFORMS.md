@@ -17,6 +17,16 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 - While Android tests ran, a four-second iOS sample showed 79 MB resident and 0.19% of one guest CPU core at rest. The first scripted input did not appear after a one-second focus delay. Repeating with four seconds succeeded. No app crash report or Vulkan device loss was observed. Software keyboard, input latency, animation frame pacing and sustained load remain open.
 - Android's Pixel 10 API 37 emulator passed eight history and palette checks, including selecting colors and resetting appearance at 200% font scale.
 
+### Streaming and recovery
+
+The Windows lab built iOS source `62474fc` with shared core `150028a` in an isolated checkout. The disposable HTTP IPA (SHA-256 `1bab76d3e219c8ebd9542d6e69f907fad4837fa036d00652ee9243c1640d3543`) ran against Open WebUI 0.14.0 with the repository's [model fixture](../test-infrastructure/openwebui/mock.py).
+
+1. Send “Show the scroll demo”. Stop appeared during generation. Stopping in section 12 kept the partial response and restored the original draft.
+2. Resend the draft. The response reached section 20, Stop disappeared and the composer cleared.
+3. Start a new chat and send “Show the reading demo”. Expanding reasoning revealed its text. The source appeared beneath the answer. Headings and tables still showed raw Markdown in this build.
+
+The guest reported no app crashes. These checks cover local cancellation in a temporary chat. They do not establish server-side cancellation or reconnect behavior.
+
 ## First iPhone acceptance
 
 - [ ] Cold launch after signing and installation, then relaunch.

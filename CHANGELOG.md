@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Share reply decoding across platforms. The experimental iPhone client now streams temporary replies and restores the prompt when stopped.
+
 - Ignore delayed Android audio-focus events after starting another voice call.
 - Share password request formatting and model decoding between Android and iPhone.
 - Add a tested-core sync workflow for the experimental iOS branch.
