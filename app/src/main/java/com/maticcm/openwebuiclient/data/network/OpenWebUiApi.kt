@@ -10,6 +10,8 @@ import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.ChatModel
+import com.maticcm.openwebuiclient.core.parseChatModels
+import com.maticcm.openwebuiclient.core.passwordRequest
 import com.maticcm.openwebuiclient.core.ChatPermissions
 import com.maticcm.openwebuiclient.core.ChatSearchPage
 import com.maticcm.openwebuiclient.core.Conversation
@@ -150,10 +152,7 @@ class OpenWebUiApi : OpenWebUiGateway {
                 server,
                 listOf("api", "v1", "auths", "signin"),
                 onboarding = true,
-                body = buildJsonObject {
-                    put("email", email.trim())
-                    put("password", password)
-                },
+                body = passwordRequest(email, password),
             ).objectValue()
         } catch (failure: ApiException) {
             val message = when (failure.status) {
@@ -285,19 +284,7 @@ class OpenWebUiApi : OpenWebUiGateway {
 
     override suspend fun getModels(server: ServerEndpoint, token: String): List<ChatModel> =
         request(server, listOf("api", "models"), token)
-            .objectValue().array("data").mapNotNull { item ->
-                val value = item as? JsonObject ?: return@mapNotNull null
-                val id = value.string("id")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-                val metadata = value.nested("info")?.nested("meta")
-                val capabilities = metadata?.nested("capabilities")
-                ChatModel(
-                    id = id,
-                    name = value.string("name")?.takeIf(String::isNotBlank) ?: id,
-                    description = metadata?.string("description")?.takeIf(String::isNotBlank)?.take(1000),
-                    fileUpload = capabilities?.boolean("file_upload"),
-                    vision = capabilities?.boolean("vision"),
-                )
-            }.distinctBy { it.id }
+            .objectValue().array("data").let(::parseChatModels)
 
     override suspend fun getChatPermissions(server: ServerEndpoint, token: String): ChatPermissions {
         val session = request(server, listOf("api", "v1", "auths", ""), token).objectValue()
