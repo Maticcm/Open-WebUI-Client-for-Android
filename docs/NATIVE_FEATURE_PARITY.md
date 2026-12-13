@@ -16,7 +16,7 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 | UI completion | 65/632 | 10.28% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 85/632 | 13.45% |
-| Multiplatform portability | 35/632 | 5.54% |
+| Multiplatform portability | 36/632 | 5.70% |
 
 65 VERIFIED · 94 IMPLEMENTED · 21 PARTIAL · 450 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->

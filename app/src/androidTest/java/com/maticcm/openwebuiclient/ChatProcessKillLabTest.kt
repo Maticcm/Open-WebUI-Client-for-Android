@@ -27,6 +27,45 @@ class ChatProcessKillLabTest {
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
     }
 
+    @Test fun restoreInterruptedAfterRestart() {
+        requireLab()
+        assumeTrue(InstrumentationRegistry.getArguments().getString("restoreInterrupted") == "true")
+        val file = File(context.filesDir, "interrupted-lab.json")
+        val info = JSONObject(file.readText())
+        val id = info.getString("id")
+        check(info.getInt("pid") != Process.myPid())
+        val store = ClientStore(context)
+        runBlocking(Dispatchers.Main) {
+            val profiles = store.load()
+            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(profile))
+            val api = OpenWebUiApi()
+            val original = api.loadConversation(profile.endpoint, session.token, id)
+            check(original.messages.single().text == "Show the interrupted demo")
+            val record = checkNotNull(store.interrupted(profile, session, id))
+            checkNotNull(record.restore(original))
+            try {
+                withTimeout(60_000) {
+                    val model = ClientViewModel(api, store)
+                    model.state.first { !it.isBusy && it.models.isNotEmpty() }
+                    model.dispatch(ClientAction.OpenConversation(id))
+                    val state = model.state.first { !it.isBusy && it.conversation?.id == id }
+                    check(state.staleConversation && state.conversation == record.restore(original))
+                    val answer = checkNotNull(state.conversation).messages.last()
+                    check(answer.text.startsWith("## A readable") && answer.reasoning.isEmpty())
+                    model.dispatch(ClientAction.OpenConversation(id))
+                    model.state.first { !it.isBusy && !it.staleConversation }
+                    check(store.interrupted(profile, session, id) == null)
+                    check(api.loadConversation(profile.endpoint, session.token, id).messages == original.messages)
+                }
+            } finally {
+                api.deleteConversation(profile.endpoint, session.token, id)
+                file.delete()
+            }
+        }
+    }
+
     @Test fun stage1CommitThenKillBeforeAcknowledgement() {
         requireLab()
         check(!marker.exists()) { "An earlier fixture must be cleaned up before this test." }

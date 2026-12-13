@@ -1,6 +1,10 @@
 package com.maticcm.openwebuiclient.data.local
 
 import android.os.Build
+import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.Conversation
+import com.maticcm.openwebuiclient.core.InterruptedReply
+import com.maticcm.openwebuiclient.core.Role
 import androidx.test.platform.app.InstrumentationRegistry
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.ServerEndpoint
@@ -36,6 +40,25 @@ class PendingUserSaveRaceTest {
             assertEquals(second, store.loadPendingUserSave(profile, account))
             store.clearPendingUserSave(profile, account, newEnvelope)
             assertNull(store.loadPendingUserSave(profile, account))
+            val chat = Conversation("chat", "Test", listOf(ChatMessage("u", Role.USER, "Question")))
+            val reply = checkNotNull(InterruptedReply.capture(chat,
+                ChatMessage("a", Role.ASSISTANT, "Partial", modelId = "test")))
+            store.saveInterrupted(profile, account, reply)
+            assertNull(store.interrupted(profile, account, "other"))
+            assertEquals(reply, store.interrupted(profile, account, chat.id) { it.replyId == "old" })
+            store.saveSession(profile, null)
+            assertNull(store.interrupted(profile, account, chat.id))
+            store.saveSession(profile, Account("new-token", "Other"))
+            val other = checkNotNull(store.loadSession(profile))
+            assertNull(store.interrupted(profile, other, chat.id))
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking { store.saveInterrupted(profile, account, reply) }
+            }
+            store.saveInterrupted(profile, other, reply)
+            val changed = profile.copy(endpoint = ServerEndpoint("https://changed.test"))
+            store.saveProfiles(original.profiles + changed, original.activeId)
+            assertNull(store.interrupted(profile, other, chat.id))
+            assertNull(store.loadSession(changed))
         } finally {
             val current = store.load()
             store.saveProfiles(current.profiles.filterNot { it.id == profile.id }, current.activeId.takeUnless { it == profile.id })

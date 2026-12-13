@@ -278,10 +278,24 @@ class ChatBetaLabTest {
                         check(partial.startsWith("## A readable"))
                         check(stopped.notice?.contains("interrupted") == true)
                         model.dispatch(ClientAction.Send)
-                        model.dispatch(ClientAction.OpenConversation(id))
-                        val read = model.state.first { !it.isBusy && !it.staleConversation }
+                        if (InstrumentationRegistry.getArguments().getString("stopAfterInterruption") == "true") {
+                            val marker = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "interrupted-lab.json")
+                            check(marker.createNewFile())
+                            marker.writeText(JSONObject().put("id", id).put("pid", android.os.Process.myPid()).toString())
+                            chatId = null // Stage two owns cleanup in a new instrumentation process.
+                            return@withTimeout
+                        }
+                        val restarted = ClientViewModel(tracking, ClientStore(InstrumentationRegistry.getInstrumentation().targetContext))
+                        restarted.state.first { !it.isBusy && it.models.isNotEmpty() }
+                        restarted.dispatch(ClientAction.OpenConversation(id))
+                        val recovered = restarted.state.first { !it.isBusy && it.conversation?.id == id }
+                        check(recovered.staleConversation && recovered.conversation?.unconfirmedReply == true)
+                        check(recovered.conversation?.messages?.last()?.text == partial)
+                        restarted.dispatch(ClientAction.OpenConversation(id))
+                        val read = restarted.state.first { !it.isBusy && !it.staleConversation }
                         check(read.conversation?.messages?.single()?.text == question)
                         check(writes == 1 && requests == 1)
+                        check(store.interrupted(profile, session, id) == null)
                     } else {
                         check(!stopped.staleConversation)
                         check(api.loadConversation(profile.endpoint, session.token, id).messages.last().text == partial)

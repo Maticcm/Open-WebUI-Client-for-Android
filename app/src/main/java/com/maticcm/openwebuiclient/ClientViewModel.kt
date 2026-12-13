@@ -2,6 +2,7 @@ package com.maticcm.openwebuiclient
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.maticcm.openwebuiclient.core.InterruptedReply
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.TitleSuggestion
@@ -590,6 +591,9 @@ internal class ClientViewModel(
             } catch (failure: ApiException) {
                 if (!failure.offline) {
                     cache.remove(id)
+                    if (failure.status in listOf(403, 404)) {
+                        recoveryOrNull { store.interrupted(profile, session, id) { true } }
+                    }
                     if (failure.status in listOf(403, 404) && current.conversation?.id == id) {
                         update { it.copy(conversation = null, staleConversation = false, draft = "", draftAttachments = emptyList()) }
                     }
@@ -602,11 +606,19 @@ internal class ClientViewModel(
                 kotlinx.coroutines.withTimeoutOrNull(5_000) { gateway.activeRuns(profile.endpoint, session.token, id) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { null }
+            val discardId = current.conversation?.takeIf { it.id == id && it.unconfirmedReply }
+                ?.messages?.lastOrNull()?.id
+            val recovered = if (stale) null else recoveryOrNull {
+                store.interrupted(profile, session, id) { record ->
+                    record.replyId == discardId || record.restore(conversation) == null
+                }?.restore(conversation)
+            }
             val editor = editorFor(id)
             update {
                 it.copy(
-                    conversation = conversation,
-                    staleConversation = stale,
+                    conversation = recovered ?: conversation,
+                    staleConversation = stale || recovered != null,
+                    notice = if (recovered != null) "Recovered an interrupted reply. Reload to discard the local copy." else it.notice,
                     activeServerRuns = runs,
                     selectedModel = it.models.find { model -> model.id == (editor.modelId ?: conversation.modelId) }
                         ?: it.selectedModel,
@@ -749,6 +761,7 @@ internal class ClientViewModel(
 
     private fun delete(id: String) = authenticated { profile, session ->
         gateway.deleteConversation(profile.endpoint, session.token, id)
+        recoveryOrNull { store.interrupted(profile, session, id) { true } }
         cache.remove(id)
         drafts.remove(id)
         val editor = if (current.conversation?.id == id) drafts.remove(null) ?: EditorDraft() else null
@@ -1032,6 +1045,15 @@ internal class ClientViewModel(
         authenticated { profile, session -> generate(profile, session, branch, chat) }
     }
 
+    private suspend fun <T> recoveryOrNull(block: suspend () -> T): T? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // Local recovery is optional. Do not lose a live reply or block reading server history.
+        null
+    }
+
     private suspend fun generate(profile: ServerProfile, session: Account, branch: Conversation, previous: Conversation) {
         val model = requireNotNull(branch.modelId)
         val reply = ChatMessage(identifier(), Role.ASSISTANT, "", modelId = model)
@@ -1088,13 +1110,23 @@ internal class ClientViewModel(
         } catch (error: Exception) {
             val interrupted = !awaitingSave && (response.isNotEmpty() || reasoning.isNotEmpty())
             if ((awaitingSave || interrupted) && error is ApiException && error.status !in listOf(401, 403, 404)) {
+                update { it.copy(isStreaming = false) }
+                val retained = if (interrupted && previous.messages.lastOrNull()?.role == Role.USER) {
+                    InterruptedReply.capture(branch, message())?.let { record ->
+                        recoveryOrNull { store.saveInterrupted(profile, session, record) }
+                    }
+                } else null
                 // A failed acknowledgement may still have committed. An interrupted stream
                 // has no final write. In both cases reload by reading, never replay a turn.
                 cache.remove(branch.id)
                 reloadChatId = branch.id
                 update { it.copy(conversation = branch.withReply(message()).copy(unconfirmedReply = true),
                     staleConversation = true,
-                    notice = if (interrupted) "Response interrupted. This partial reply is only on this device." else null) }
+                    notice = when {
+                        retained != null -> "Response interrupted. This partial reply is only on this device."
+                        interrupted -> "Response interrupted. Copy the reply before leaving."
+                        else -> null
+                    }) }
             } else {
                 update { it.copy(conversation = previous) }
                 throw error

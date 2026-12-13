@@ -12,7 +12,7 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | UI completion | 65/632 | 10.28% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 85/632 | 13.45% |
-| Multiplatform portability | 35/632 | 5.54% |
+| Multiplatform portability | 36/632 | 5.70% |
 
 65 VERIFIED · 94 IMPLEMENTED · 21 PARTIAL · 450 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
@@ -21,7 +21,7 @@ Run `python docs/check_parity.py --write` after reviewing evidence. The denomina
 
 ## Active work
 
-- Shared streaming decoder (150028a) now handles text, reasoning, source metadata, JSON fallback and interrupted event streams. Android debug and test packages built. JVM and Android unit tests passed. On the disposable Pixel 10 with Open WebUI 0.14.0, ChatBetaLabTest.stopActualStreamingResponseAndReloadPartial stopped a live fixture stream and reloaded the partial text. Keep CHAT-04.02 open. The ordinary client stream has no server run ID and a chat-wide stop can affect other devices. The [iPhone lab](PLATFORMS.md) also passed streaming, Stop, draft recovery and retry. On Android the interrupted demo now ends after one text delta without a finish marker. Five Pixel 10 API 37 checks passed against the local lab and Compose, including recovery without duplicate writes or generation. Test cross-session recovery next.
+- Shared streaming decoder (150028a) now handles text, reasoning, source metadata, JSON fallback and interrupted event streams. Android debug and test packages built. JVM and Android unit tests passed. On the disposable Pixel 10 with Open WebUI 0.14.0, ChatBetaLabTest.stopActualStreamingResponseAndReloadPartial stopped a live fixture stream and reloaded the partial text. Keep CHAT-04.02 open. The ordinary client stream has no server run ID and a chat-wide stop can affect other devices. The [iPhone lab](PLATFORMS.md) also passed streaming, Stop, draft recovery and retry. On Android the interrupted demo now ends after one text delta without a finish marker. Five Pixel 10 API 37 checks passed against the local lab and Compose, including recovery without duplicate writes or generation. A separate force-stop and new PID verified encrypted recovery in the same saved session. See [reproduction steps](INTERRUPTED_REPLY.md). Live-run resumption and killing the process before an interruption is detected remain open.
 
 - Verified CHAT-12.03 and CHAT-12.04 on the v0.14 Pixel 10 lab. CHAT-15 read and unread and WORK-04 owner list, CRUD, search and tags passed device checks. Continue clone verification, startup, conflict recovery, prompt variables and remaining Workspace controls. Streaming recovery, queued text, generation parameters and every unfinished row in NATIVE_REQUIREMENTS.md remain in scope.
 - Pixel 10 passes one matched Perfetto run per build. Repeat after further changes and resolve the Pixel 7 renderer issue. Trace scripts and analysis in 698bbc8, e2adda8 and 2ac19fa.

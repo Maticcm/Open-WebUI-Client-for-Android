@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.maticcm.openwebuiclient.core.InterruptedReply
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.Appearance
 import com.maticcm.openwebuiclient.core.ReadingPreferences
@@ -65,6 +66,7 @@ class ClientStore(context: Context) {
                 if (profilesById[old.id]?.endpoint != old.endpoint) {
                     preferences.remove(sessionKey(old.id))
                     preferences.remove(pendingUserSaveKey(old.id))
+                    preferences.remove(interruptedKey(old.id))
                 }
             }
             preferences[PROFILES] = json.encodeToString(profileList, profiles)
@@ -120,7 +122,40 @@ class ClientStore(context: Context) {
             if (encrypted == null) preferences.remove(key) else preferences[key] = encrypted
             // A new encrypted session is a new security boundary even for the same profile.
             preferences.remove(pendingUserSaveKey(profile.id))
+            preferences.remove(interruptedKey(profile.id))
         }
+    }
+
+    internal suspend fun saveInterrupted(profile: ServerProfile, account: Account, reply: InterruptedReply) {
+        val session = requireNotNull(account.captureSessionId)
+        val encrypted = withContext(Dispatchers.IO) {
+            val key = checkNotNull(SessionKeys.get(create = false))
+            Base64.encodeToString(InterruptedReplyCipher.encrypt(reply, profile, session, key), Base64.NO_WRAP)
+        }
+        store.edit { preferences ->
+            val encoded = preferences[sessionKey(profile.id)]
+            check(preferences.containsProfile(profile) && encoded != null && sessionFingerprint(encoded) == session)
+            preferences[interruptedKey(profile.id)] = encrypted
+        }
+    }
+
+    /** Compare the ciphertext before clearing so a delayed reload cannot remove a newer reply. */
+    internal suspend fun interrupted(profile: ServerProfile, account: Account, chatId: String,
+                                     discard: (InterruptedReply) -> Boolean = { false }): InterruptedReply? {
+        val session = account.captureSessionId ?: return null
+        val snapshot = store.data.first()
+        val key = interruptedKey(profile.id)
+        val envelope = snapshot[key] ?: return null
+        val encoded = snapshot[sessionKey(profile.id)] ?: return null
+        if (!snapshot.containsProfile(profile) || sessionFingerprint(encoded) != session) return null
+        val reply = withContext(Dispatchers.IO) {
+            InterruptedReplyCipher.decrypt(Base64.decode(envelope, Base64.NO_WRAP), profile, session,
+                checkNotNull(SessionKeys.get(create = false)))
+        }
+        if (reply.chatId != chatId) return null
+        if (!discard(reply)) return reply
+        store.edit { if (it[key] == envelope) it.remove(key) }
+        return null
     }
 
     internal suspend fun savePendingUserSave(profile: ServerProfile, account: Account, pending: PendingUserSaveRecord): String {
@@ -185,6 +220,7 @@ private val json = Json { ignoreUnknownKeys = true }
 private val profileList = ListSerializer(ServerProfile.serializer())
 
 private fun sessionKey(id: String) = stringPreferencesKey("session:$id")
+private fun interruptedKey(id: String) = stringPreferencesKey("interrupted-reply:$id")
 private fun pendingUserSaveKey(id: String) = stringPreferencesKey("pending-user-save:$id")
 private fun sessionFingerprint(encoded: String): String = java.security.MessageDigest.getInstance("SHA-256")
     .digest(encoded.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }

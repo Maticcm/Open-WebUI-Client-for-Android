@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Keep an interrupted Android reply visible for copying before you reload server history.
+- Reopen a chat after a connection loss to copy the latest interrupted Android reply, even after restarting the app. Reload discards the local copy.
 
 - Share reply decoding across platforms. The experimental iPhone client now streams temporary replies and restores the prompt when stopped.
 
