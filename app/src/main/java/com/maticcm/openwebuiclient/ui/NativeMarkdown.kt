@@ -59,12 +59,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maticcm.openwebuiclient.R
+import com.maticcm.openwebuiclient.core.CodeTokenKind
 import com.maticcm.openwebuiclient.core.ColumnAlignment
 import com.maticcm.openwebuiclient.core.InlineSegment
 import com.maticcm.openwebuiclient.core.MarkdownBlock as Block
 import com.maticcm.openwebuiclient.core.ReadingPreferences
 import com.maticcm.openwebuiclient.core.parseInlineSegments
 import com.maticcm.openwebuiclient.core.parseMarkdown
+import com.maticcm.openwebuiclient.core.tokenizeCode
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
@@ -72,8 +74,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-private fun inlineSegments(text: String): List<InlineSegment> =
-    remember(text) { parseInlineSegments(text) }
+private fun inlineSegments(text: String, streaming: Boolean): List<InlineSegment> =
+    remember(text, streaming) { parseInlineSegments(text, streaming = streaming) }
 
 @Composable
 private fun markdownBlocks(text: String, streaming: Boolean): List<Block> {
@@ -101,17 +103,24 @@ internal fun Markdown(
     modifier: Modifier = Modifier,
     reading: ReadingPreferences = ReadingPreferences(),
     streaming: Boolean = false,
+    contentColor: Color = Color.Unspecified,
 ) {
     val blocks = markdownBlocks(text, streaming)
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val codeFont = reading.typography.codeFont.family
-    val resolvedContentColor = if (LocalContentColor.current == Color.Black && colors.background.luminance() < 0.5f) {
-        colors.onSurface
-    } else {
-        LocalContentColor.current
+    val effectiveContentColor = when {
+        contentColor != Color.Unspecified -> contentColor
+        LocalContentColor.current == Color.Black && colors.background.luminance() < 0.5f -> colors.onSurface
+        else -> LocalContentColor.current
     }
-    CompositionLocalProvider(LocalContentColor provides resolvedContentColor) {
+    val mutedMode = contentColor != Color.Unspecified
+    val linkAccent = if (mutedMode) effectiveContentColor else colors.primary
+    val markerColor = if (mutedMode) effectiveContentColor else colors.primary
+    val checkboxFill = if (mutedMode) effectiveContentColor else colors.onSurface
+    val checkboxCheck = if (mutedMode) colors.surface else colors.surface
+
+    CompositionLocalProvider(LocalContentColor provides effectiveContentColor) {
         SelectionContainer(modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(if (reading.compactSpacing) 8.dp else 12.dp)) {
             blocks.forEach { block ->
@@ -123,9 +132,9 @@ internal fun Markdown(
                             else -> typography.titleMedium
                         }
                         InlineMathText(
-                            segments = inlineSegments(block.body),
+                            segments = inlineSegments(block.body, streaming),
                             style = style.forReading(reading),
-                            accent = colors.primary,
+                            accent = linkAccent,
                             codeBackground = colors.surfaceContainerHigh,
                             codeFont = codeFont,
                             reading = reading,
@@ -136,27 +145,27 @@ internal fun Markdown(
                         val checked = block.checked
                         val style = typography.bodyLarge.forReading(reading)
                         if (checked == null) {
-                            Text(block.marker, color = colors.primary, style = style)
+                            Text(block.marker, color = markerColor, style = style)
                         } else {
                             val size = with(LocalDensity.current) { style.fontSize.toDp() * .88f }
                             val inset = with(LocalDensity.current) { (style.lineHeight.toDp() - size) / 2 }
                             val outline = RoundedCornerShape(size * .24f)
                             Box(
                                 Modifier.padding(top = inset.coerceAtLeast(0.dp)).size(size)
-                                    .then(if (checked) Modifier.background(colors.onSurface, outline)
+                                    .then(if (checked) Modifier.background(checkboxFill, outline)
                                         else Modifier.border(1.dp, colors.onSurfaceVariant, outline))
                                     .clearAndSetSemantics {
                                         contentDescription = if (checked) "Completed task" else "Open task"
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (checked) AppIcon(Glyph.Check, color = colors.surface, size = size * .9f)
+                                if (checked) AppIcon(Glyph.Check, color = checkboxCheck, size = size * .9f)
                             }
                         }
                         InlineMathText(
-                            segments = inlineSegments(block.body),
+                            segments = inlineSegments(block.body, streaming),
                             style = style,
-                            accent = colors.primary,
+                            accent = linkAccent,
                             codeBackground = colors.surfaceContainerHigh,
                             codeFont = codeFont,
                             reading = reading,
@@ -164,9 +173,9 @@ internal fun Markdown(
                         )
                     }
                     is Block.Quote -> InlineMathText(
-                        segments = inlineSegments(block.body),
+                        segments = inlineSegments(block.body, streaming),
                         style = typography.bodyLarge.forReading(reading).copy(fontStyle = FontStyle.Italic),
-                        accent = colors.primary,
+                        accent = linkAccent,
                         codeBackground = colors.surfaceContainerHigh,
                         codeFont = codeFont,
                         reading = reading,
@@ -176,7 +185,7 @@ internal fun Markdown(
                     is Block.Math -> MathBlock(block.latex, block.closed, streaming, reading)
                     is Block.Mermaid -> MermaidBlock(block.source, block.closed, streaming, reading)
                     is Block.Code -> CodeBlock(block.source, block.language, reading)
-                    is Block.Table -> TableBlock(block, reading)
+                    is Block.Table -> TableBlock(block, reading, streaming, linkAccent)
                     Block.Rule -> HorizontalDivider(color = colors.outlineVariant)
                 }
             }
@@ -185,17 +194,46 @@ internal fun Markdown(
     }
 }
 
+internal data class SyntaxPalette(
+    val keyword: Color,
+    val type: Color,
+    val function: Color,
+    val string: Color,
+    val number: Color,
+    val comment: Color,
+    val property: Color,
+    val added: Color,
+    val removed: Color,
+)
+
 @Composable
 private fun CodeBlock(source: String, language: String, reading: ReadingPreferences) {
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val dark = colors.background == colorResource(R.color.chat_dark_background)
-    val keyword = colorResource(if (dark) R.color.chat_dark_code_keyword else R.color.chat_light_code_keyword)
-    val string = colorResource(if (dark) R.color.chat_dark_code_string else R.color.chat_light_code_string)
-    val comment = colorResource(if (dark) R.color.chat_dark_code_comment else R.color.chat_light_code_comment)
-    val highlighted = remember(source, language, keyword, string, comment) {
-        highlightCode(source, language, keyword, string, comment)
+    val dark = colors.background.luminance() < 0.5f
+    val palette = SyntaxPalette(
+        keyword = colorResource(if (dark) R.color.chat_dark_code_keyword else R.color.chat_light_code_keyword),
+        type = colorResource(if (dark) R.color.chat_dark_code_type else R.color.chat_light_code_type),
+        function = colorResource(if (dark) R.color.chat_dark_code_function else R.color.chat_light_code_function),
+        string = colorResource(if (dark) R.color.chat_dark_code_string else R.color.chat_light_code_string),
+        number = colorResource(if (dark) R.color.chat_dark_code_number else R.color.chat_light_code_number),
+        comment = colorResource(if (dark) R.color.chat_dark_code_comment else R.color.chat_light_code_comment),
+        property = colorResource(if (dark) R.color.chat_dark_code_property else R.color.chat_light_code_property),
+        added = colorResource(if (dark) R.color.chat_dark_code_added else R.color.chat_light_code_added),
+        removed = colorResource(if (dark) R.color.chat_dark_code_removed else R.color.chat_light_code_removed),
+    )
+    // A terminating line break belongs to the copied source, but should not add
+    // an empty visual line below the last line of code.
+    val displaySource = remember(source) {
+        when {
+            source.endsWith("\r\n") -> source.dropLast(2)
+            source.endsWith("\n") || source.endsWith("\r") -> source.dropLast(1)
+            else -> source
+        }
+    }
+    val highlighted = remember(displaySource, language, palette) {
+        highlightCode(displaySource, language, palette)
     }
     Column(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(colors.surfaceContainer),
@@ -213,8 +251,17 @@ private fun CodeBlock(source: String, language: String, reading: ReadingPreferen
             })
         }
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp)) {
-            Text(highlighted, style = TextStyle(fontFamily = reading.typography.codeFont.family, fontSize = 13.sp, lineHeight = 20.sp)
-                .forReading(reading, applyTypeface = false))
+            Text(
+                text = highlighted,
+                softWrap = false,
+                color = colors.onSurface,
+                style = TextStyle(
+                    fontFamily = reading.typography.codeFont.family,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    fontFeatureSettings = CODE_FONT_FEATURES,
+                ).forReading(reading, applyTypeface = false),
+            )
         }
     }
 }
@@ -263,50 +310,35 @@ private fun SaveCodeAction(source: String) {
     }, modifier = Modifier.scale(1f, -1f), enabled = source.isNotEmpty() && pending == null)
 }
 
-private val codeKeywords = mapOf(
-    "kotlin" to "val var fun class object interface if else when for in while is as return import package null true false",
-    "java" to "new final public private protected static void class interface if else for while return import package null true false",
-    "javascript" to "let const var function class new if else for while return import export from async await null true false",
-    "typescript" to "let const var function class interface type new if else for while return import export from async await null true false",
-    "python" to "def class if elif else for in while return import from as async await None True False",
-    "json" to "null true false",
-).mapValues { (_, words) -> words.split(" ").toSet() }
-
-private val codeAliases = mapOf("kt" to "kotlin", "js" to "javascript", "ts" to "typescript", "py" to "python")
-
-private const val CodeTokenPattern = """"(?:\\[^\n]|[^"\\\n])*+"|'(?:\\[^\n]|[^'\\\n])*+'|\b[\p{L}_][\p{L}\p{N}_]*\b|\b\d+(?:\.\d+)?\b"""
-private val slashCommentTokens = Regex("""//[^\n]*|""" + CodeTokenPattern)
-private val hashCommentTokens = Regex("""#[^\n]*|""" + CodeTokenPattern)
-private val jsonTokens = Regex(CodeTokenPattern)
-
-private fun highlightCode(source: String, language: String, keyword: Color, literal: Color, comment: Color): AnnotatedString {
-    val name = language.lowercase()
-    val id = codeAliases[name] ?: name
-    val keywords = codeKeywords[id] ?: return AnnotatedString(source)
-    // Keep formatting work bounded for large model outputs.
-    if (source.length > 16_000) return AnnotatedString(source)
-    val tokens = when (id) {
-        "python" -> hashCommentTokens
-        "json" -> jsonTokens
-        else -> slashCommentTokens
-    }
+internal fun highlightCode(source: String, language: String, palette: SyntaxPalette): AnnotatedString {
+    val tokens = tokenizeCode(source, language)
+    if (tokens.isEmpty()) return AnnotatedString(source)
     return buildAnnotatedString {
         append(source)
-        tokens.findAll(source).forEach { token ->
-            val value = token.value
-            val color = when {
-                value.startsWith("//") || value.startsWith("#") -> comment
-                value.startsWith("\"") || value.startsWith("'") || value.first().isDigit() -> literal
-                value in keywords -> keyword
-                else -> return@forEach
+        for (token in tokens) {
+            val style = when (token.kind) {
+                CodeTokenKind.KEYWORD -> SpanStyle(color = palette.keyword)
+                CodeTokenKind.TYPE -> SpanStyle(color = palette.type)
+                CodeTokenKind.FUNCTION -> SpanStyle(color = palette.function)
+                CodeTokenKind.STRING -> SpanStyle(color = palette.string)
+                CodeTokenKind.NUMBER -> SpanStyle(color = palette.number)
+                CodeTokenKind.COMMENT -> SpanStyle(color = palette.comment, fontStyle = FontStyle.Italic)
+                CodeTokenKind.PROPERTY -> SpanStyle(color = palette.property)
+                CodeTokenKind.ADDED -> SpanStyle(color = palette.added)
+                CodeTokenKind.REMOVED -> SpanStyle(color = palette.removed)
             }
-            addStyle(SpanStyle(color = color), token.range.first, token.range.last + 1)
+            addStyle(style, token.start, token.end)
         }
     }
 }
 
 @Composable
-private fun TableBlock(table: Block.Table, reading: ReadingPreferences) {
+private fun TableBlock(
+    table: Block.Table,
+    reading: ReadingPreferences,
+    streaming: Boolean,
+    linkAccent: Color,
+) {
     val rows = table.rows
     val colors = MaterialTheme.colorScheme
     val columns = table.alignments.size
@@ -324,10 +356,10 @@ private fun TableBlock(table: Block.Table, reading: ReadingPreferences) {
                     repeat(columns) { column ->
                         val cell = cells.getOrElse(column) { "" }
                         InlineMathText(
-                            segments = inlineSegments(cell),
+                            segments = inlineSegments(cell, streaming),
                             style = (if (index == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium)
                                 .forReading(reading),
-                            accent = colors.primary,
+                            accent = linkAccent,
                             codeBackground = colors.surfaceContainerHigh,
                             codeFont = reading.typography.codeFont.family,
                             reading = reading,

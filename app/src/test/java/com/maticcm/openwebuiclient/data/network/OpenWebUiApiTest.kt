@@ -697,6 +697,26 @@ class OpenWebUiApiTest {
         assertTrue(runCatching { api.deleteMessage(lab(), "session", "chat", "a") }.exceptionOrNull() is ApiException)
     }
 
+    @Test fun activeRunLookupSupportsBothServerContractsWithoutCancelling() = runBlocking {
+        val api = OpenWebUiApi()
+        backend.enqueue(json("""{"run_ids":["one","two","one"]}"""))
+        assertEquals(2, api.activeRuns(lab(), "session", "chat"))
+        val modern = backend.takeRequest()
+        assertEquals("GET", modern.method)
+        assertEquals("/webui/api/v1/chats/chat/runs", modern.path)
+        assertEquals("Bearer session", modern.getHeader("Authorization"))
+        backend.enqueue(MockResponse().setResponseCode(404))
+        backend.enqueue(json("""{"task_ids":["legacy"]}"""))
+        assertEquals(1, api.activeRuns(lab(), "session", "chat"))
+        assertEquals("/webui/api/v1/chats/chat/runs", backend.takeRequest().path)
+        assertEquals("/webui/api/tasks/chat/chat", backend.takeRequest().path)
+        backend.enqueue(MockResponse().setResponseCode(403))
+        assertTrue(runCatching { api.activeRuns(lab(), "session", "chat") }.exceptionOrNull() is ApiException)
+        assertEquals("/webui/api/v1/chats/chat/runs", backend.takeRequest().path)
+        backend.enqueue(json("""{"run_ids":[""]}"""))
+        assertTrue(runCatching { api.activeRuns(lab(), "session", "chat") }.exceptionOrNull() is ApiException)
+    }
+
     private fun json(body: String) = MockResponse()
         .setHeader("Content-Type", "application/json")
         .setBody(body)

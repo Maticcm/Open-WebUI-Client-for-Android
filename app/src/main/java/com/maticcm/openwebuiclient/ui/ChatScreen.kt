@@ -117,7 +117,7 @@ internal fun ChatScreen(
     var revisionId by rememberSaveable(chat?.id) { mutableStateOf<String?>(null) }
     var deletingId by rememberSaveable(chat?.id) { mutableStateOf<String?>(null) }
     val canEdit = state.chatEditAllowed && chat?.supportsBranchEdits == true && !state.staleConversation &&
-        voice?.recording != true && voice?.transcribing != true && state.selectedModel != null
+        voice?.recording != true && voice?.transcribing != true && (state.activeServerRuns ?: 0) == 0 && state.selectedModel != null
     if (chat != null && revisionId != null) {
         val original = chat.messages.find { it.id == revisionId }
         if (original == null) {
@@ -166,6 +166,17 @@ internal fun ChatScreen(
                     InkButton("Check history", { onAction(ClientAction.CheckPendingUserSave) }, enabled = !state.isBusy, filled = false)
                     InkButton("Allow retry", { onAction(ClientAction.AllowPendingUserRetry) }, enabled = !state.isBusy, filled = false)
                 }
+            }
+        }
+        if ((state.activeServerRuns ?: 0) > 0 && !state.staleConversation && !state.pendingUserSave &&
+            !state.isStreaming && chat?.unconfirmedReply == false) {
+            Row(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("A response is running. Refresh before sending another message.",
+                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                InkButton("Refresh", { onAction(ClientAction.RefreshConversation(chat.id)) },
+                    enabled = !state.isBusy, filled = false)
             }
         }
         if (state.staleConversation) {
@@ -226,7 +237,7 @@ internal fun ChatScreen(
                         state.conversation?.id, messages, state.isStreaming,
                         reading = state.reading, busy = state.isBusy,
                         onEdit = if (canEdit) ({ revisionId = it }) else null,
-                        onSelectBranch = if (state.staleConversation || state.isBusy ||
+                        onSelectBranch = if (state.staleConversation || state.isBusy || (state.activeServerRuns ?: 0) > 0 ||
                             voice?.recording == true || voice?.transcribing == true) null else { from, to ->
                             state.conversation?.let { chat ->
                                 voice?.stopPlayback()
@@ -240,13 +251,13 @@ internal fun ChatScreen(
                             { messageId -> onAction(ClientAction.ForkConversation(chatId, messageId)) }
                         },
                         onDelete = if ((state.chatDeleteMessageAllowed || state.chatDeleteResponseAllowed) && chat?.supportsBranchEdits == true &&
-                            !state.staleConversation && !state.pendingUserSave && !state.isBusy && !state.isStreaming &&
+                            !state.staleConversation && !state.pendingUserSave && !state.isBusy && !state.isStreaming && (state.activeServerRuns ?: 0) == 0 &&
                             chat.unconfirmedReply.not() && voice?.recording != true && voice?.transcribing != true) {
                             { messageId -> deletingId = messageId }
                         } else null,
                         deleteUserMessages = state.chatDeleteMessageAllowed,
                         deleteResponses = state.chatDeleteResponseAllowed,
-                        onRegenerate = if (!state.staleConversation && state.selectedModel != null) {
+                        onRegenerate = if (!state.staleConversation && (state.activeServerRuns ?: 0) == 0 && state.selectedModel != null) {
                             { onAction(ClientAction.Regenerate) }
                         } else null,
                     )
@@ -268,7 +279,7 @@ internal fun ChatScreen(
                 onAction(ClientAction.Send)
             },
             onStop = { onAction(ClientAction.Stop) },
-            canSend = !state.staleConversation && !state.pendingUserSave && state.selectedModel != null && !state.isBusy && state.attachmentsSupported,
+            canSend = !state.staleConversation && !state.pendingUserSave && (state.activeServerRuns ?: 0) == 0 && state.selectedModel != null && !state.isBusy && state.attachmentsSupported,
             streaming = state.isStreaming,
             animate = state.reading.animateComposer,
             focusRequester = focusRequester,
@@ -609,7 +620,28 @@ private fun AssistantReply(
         }
         if (message.reasoning.isNotBlank()) {
             DetailPanel("Model reasoning") {
-                Markdown(message.reasoning, Modifier.fillMaxWidth(), reading, streaming)
+                val guideColor = colors.outlineVariant
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            val strokeWidth = 2.dp.toPx()
+                            drawRoundRect(
+                                color = guideColor,
+                                size = androidx.compose.ui.geometry.Size(strokeWidth, size.height),
+                                cornerRadius = CornerRadius(strokeWidth / 2f, strokeWidth / 2f),
+                            )
+                        }
+                        .padding(start = 12.dp),
+                ) {
+                    Markdown(
+                        text = message.reasoning,
+                        modifier = Modifier.fillMaxWidth(),
+                        reading = reading,
+                        streaming = streaming,
+                        contentColor = colors.onSurfaceVariant,
+                    )
+                }
             }
         }
         if (text.isNotBlank()) Markdown(text, Modifier.fillMaxWidth(), reading, streaming)

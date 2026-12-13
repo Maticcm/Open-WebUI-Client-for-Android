@@ -44,6 +44,9 @@ class VoiceLabTest {
                 state = empty.copy(pendingUserSave = true)
                 voice.begin(true)
                 check(!voice.call && !voice.recording)
+                state = empty.copy(activeServerRuns = 1)
+                voice.begin(true)
+                check(!voice.call && !voice.recording)
                 state = empty
                 voice.begin(true)
                 check(voice.call && voice.recording)
@@ -80,6 +83,8 @@ class VoiceLabTest {
                 dictate(branch("second"), branch("first"))
                 check(actions.isEmpty())
                 dictate(empty.copy(pendingUserSave = true))
+                check(actions == listOf(ClientAction.Draft("Hello")))
+                dictate(empty.copy(activeServerRuns = 1))
                 check(actions == listOf(ClientAction.Draft("Hello")))
                 dictate(empty)
                 check(actions == listOf(ClientAction.Draft("Hello"), ClientAction.Send))

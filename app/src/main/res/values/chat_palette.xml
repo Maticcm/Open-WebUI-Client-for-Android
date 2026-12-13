@@ -25,9 +25,15 @@
     <color name="chat_light_on_error">#FFFFFFFF</color>
     <color name="chat_light_error_container">#FFFFE6E3</color>
     <color name="chat_light_on_error_container">#FF762322</color>
-    <color name="chat_light_code_keyword">#FF683F7D</color>
-    <color name="chat_light_code_string">#FF825019</color>
+    <color name="chat_light_code_keyword">#FF6F42C1</color>
+    <color name="chat_light_code_type">#FF0550AE</color>
+    <color name="chat_light_code_function">#FF0B6E7D</color>
+    <color name="chat_light_code_string">#FF116329</color>
+    <color name="chat_light_code_number">#FFB35900</color>
     <color name="chat_light_code_comment">#FF666666</color>
+    <color name="chat_light_code_property">#FF9A3412</color>
+    <color name="chat_light_code_added">#FF116329</color>
+    <color name="chat_light_code_removed">#FFA33434</color>
     <color name="chat_dark_primary">#FFF5F5F5</color>
     <color name="chat_dark_on_primary">#FF111111</color>
     <color name="chat_dark_primary_container">#FF292929</color>
@@ -53,7 +59,13 @@
     <color name="chat_dark_on_error">#FF690005</color>
     <color name="chat_dark_error_container">#FF541E1D</color>
     <color name="chat_dark_on_error_container">#FFFFDCD7</color>
-    <color name="chat_dark_code_keyword">#FFDBB7F1</color>
-    <color name="chat_dark_code_string">#FFF2BB82</color>
-    <color name="chat_dark_code_comment">#FFA3A3A3</color>
+    <color name="chat_dark_code_keyword">#FFD2A8FF</color>
+    <color name="chat_dark_code_type">#FF79C0FF</color>
+    <color name="chat_dark_code_function">#FF56D4DD</color>
+    <color name="chat_dark_code_string">#FFA5D6A7</color>
+    <color name="chat_dark_code_number">#FFF2BB82</color>
+    <color name="chat_dark_code_comment">#FF9A9A9A</color>
+    <color name="chat_dark_code_property">#FFFFA657</color>
+    <color name="chat_dark_code_added">#FF7EE787</color>
+    <color name="chat_dark_code_removed">#FFFFA198</color>
 </resources>

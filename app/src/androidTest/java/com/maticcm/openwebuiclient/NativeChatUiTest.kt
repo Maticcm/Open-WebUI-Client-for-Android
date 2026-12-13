@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -90,6 +91,23 @@ class NativeChatUiTest {
         compose.onNodeWithText("Delete response").performClick()
         compose.onNodeWithText("Delete", useUnmergedTree = false).performClick()
         compose.runOnIdle { assertEquals(listOf(ClientAction.DeleteMessage("chat", "a")), actions) }
+    }
+
+    @Test fun activeServerRunKeepsDraftAndOffersRefresh() {
+        val message = com.maticcm.openwebuiclient.core.ChatMessage("q", com.maticcm.openwebuiclient.core.Role.USER, "Question")
+        val model = ChatModel("m", "Model")
+        val state = ClientState(
+            conversation = com.maticcm.openwebuiclient.core.Conversation("chat", "Chat", listOf(message)),
+            selectedModel = model, models = listOf(model), destination = Destination.CHAT,
+            activeServerRuns = 1, draft = "Draft remains",
+        )
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent { OpenWebUiApp(state) { actions.add(it) } }
+        compose.onNodeWithText("A response is running. Refresh before sending another message.").assertExists()
+        compose.onNodeWithContentDescription("Message").assertExists()
+        compose.onNodeWithContentDescription("Send message").assertIsNotEnabled()
+        compose.onNodeWithText("Refresh").performClick()
+        compose.runOnIdle { assertEquals(listOf(ClientAction.RefreshConversation("chat")), actions) }
     }
 
 }

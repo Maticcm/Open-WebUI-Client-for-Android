@@ -103,6 +103,7 @@ data class ClientState(
     val foldersEnabled: Boolean = false,
     val conversation: Conversation? = null,
     val staleConversation: Boolean = false,
+    val activeServerRuns: Int? = null,
     val pendingUserSave: Boolean = false,
     val draft: String = "",
     val chatEditAllowed: Boolean = false,
@@ -165,6 +166,7 @@ sealed interface ClientAction {
     data class RemoveDraftAttachment(val id: String) : ClientAction
     data class SelectModel(val id: String) : ClientAction
     data class SetDefaultModel(val id: String?) : ClientAction
+    data class RefreshConversation(val id: String) : ClientAction
     data class OpenConversation(val id: String) : ClientAction
     data class DeleteMessage(val chatId: String, val messageId: String) : ClientAction
     data class EditTurn(val id: String, val messageId: String, val text: String) : ClientAction
@@ -206,6 +208,7 @@ interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
         onProcessing: () -> Unit,
     ): ChatAttachment
     suspend fun suggestTitle(server: ServerEndpoint, token: String, model: String, messages: List<ChatMessage>): String
+    suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): Int
     suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary>
     suspend fun getFolders(server: ServerEndpoint, token: String): List<ChatFolder>?
     suspend fun getFolderHistory(server: ServerEndpoint, token: String, folders: List<ChatFolder>): List<ConversationSummary>

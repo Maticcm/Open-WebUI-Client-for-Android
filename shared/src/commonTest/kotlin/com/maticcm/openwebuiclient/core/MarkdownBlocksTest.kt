@@ -13,7 +13,7 @@ class MarkdownBlocksTest {
     @Test fun fencesRequireMatchingCharacterLengthAndOwnLine() {
         val code = assertIs<MarkdownBlock.Code>(parseMarkdown("~~~~js\n~~~\n~~~~x\n~~~~").single())
         assertEquals("js", code.language)
-        assertEquals("~~~\n~~~~x", code.source)
+        assertEquals("~~~\n~~~~x\n", code.source)
     }
 
     @Test fun escapedTablePipesAreLiteralData() {
@@ -75,7 +75,7 @@ class MarkdownBlocksTest {
     @Test fun literalLatexInsideCodeBlocksIsPreserved() {
         val blocks = parseMarkdown("```latex\n$$\\frac{1}{2}$$\n\\(x\\)\n```")
         assertEquals(
-            MarkdownBlock.Code("latex", "$$\\frac{1}{2}$$\n\\(x\\)"),
+            MarkdownBlock.Code("latex", "$$\\frac{1}{2}$$\n\\(x\\)\n"),
             blocks.single(),
         )
     }
@@ -85,5 +85,38 @@ class MarkdownBlocksTest {
             parseMarkdown("| Expr | Norm |\n|---|---|\n| $|x|$ | $\\|v\\|$ |").single(),
         )
         assertEquals(listOf("$|x|$", "$\\|v\\|$"), table.rows.last())
+    }
+
+    @Test fun trailingMathOpenersAndQuotedBlockMathAreParsed() {
+        val blocks = parseMarkdown(
+            "Formula: \$\$\n\\frac{a}{b}\n\$\$\n\n> \$\$\n> x^2 + y^2\n> \$\$",
+        )
+        assertEquals(
+            listOf(
+                MarkdownBlock.Text("Formula:"),
+                MarkdownBlock.Math("\\frac{a}{b}", closed = true),
+                MarkdownBlock.Quote("\$\$\nx^2 + y^2\n\$\$"),
+            ),
+            blocks,
+        )
+    }
+
+    @Test fun codeBlocksPreserveExactIndentationAndCharacters() {
+        val raw = "  val a = \"--quotes-- != <= >= => ->\""
+        val block = assertIs<MarkdownBlock.Code>(parseMarkdown("   ```kotlin\n$raw\n   ```").single())
+        assertEquals("kotlin", block.language)
+        assertEquals("$raw\n", block.source)
+    }
+
+    @Test fun fencedCodePreservesOriginalLineEndingsAndStreamingTail() {
+        fun source(markdown: String) = assertIs<MarkdownBlock.Code>(parseMarkdown(markdown).single()).source
+        assertEquals("val x = 1\n", source("```kotlin\nval x = 1\n```"))
+        assertEquals("a\r\nb\r\n", source("```txt\r\na\r\nb\r\n```"))
+        assertEquals("a\rb\r", source("```txt\ra\rb\r```"))
+        assertEquals("", source("```\n```"))
+        assertEquals("\n", source("```\n\n```"))
+        assertEquals("partial", source("```\npartial"))
+        assertEquals("partial\n", source("```\npartial\n"))
+        assertEquals("", source("```"))
     }
 }

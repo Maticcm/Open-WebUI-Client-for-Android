@@ -121,12 +121,19 @@
     if (key === activeThemeKey) return;
     activeThemeKey = key;
 
-    var baseTheme = themeConfig.dark ? 'dark' : 'default';
+    try {
+      if (window.mermaid.mermaidAPI && typeof window.mermaid.mermaidAPI.reset === 'function') {
+        window.mermaid.mermaidAPI.reset();
+      }
+    } catch (_e) {
+      // Ignore reset errors on older builds.
+    }
+
     window.mermaid.initialize({
       startOnLoad: false,
       securityLevel: 'strict',
       suppressErrorRendering: true,
-      theme: baseTheme,
+      theme: 'base',
       themeVariables: themeConfig.themeVariables || {},
       flowchart: { useMaxWidth: false, htmlLabels: false },
       sequence: { useMaxWidth: false },
@@ -179,8 +186,8 @@
     svgEl.setAttribute('width', '100%');
     svgEl.setAttribute('height', '100%');
     svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-    svgEl.style.maxWidth = '100%';
-    svgEl.style.maxHeight = '100%';
+    svgEl.style.maxWidth = 'min(100%, ' + Math.round(width * 1.45) + 'px)';
+    svgEl.style.maxHeight = 'min(100%, ' + Math.round(height * 1.45) + 'px)';
 
     return { width: width, height: height };
   }
@@ -211,6 +218,11 @@
     var seq = ++activeRenderSeq;
     var diagram = document.getElementById('diagram');
     var svgDomId = 'mmd_' + seq + '_' + Date.now();
+
+    if (!keepLastGood) {
+      diagram.innerHTML = '';
+      hasLastGood = false;
+    }
 
     try {
       if (!window.mermaid) {

@@ -305,8 +305,132 @@ private fun tryParseBlockMath(lines: List<String>, startIndex: Int): BlockMathRe
     return null
 }
 
+private fun findTrailingBlockMathOpener(trimmed: String): Int {
+    if (!trimmed.endsWith("$$") && !trimmed.endsWith("\\[")) return -1
+    val openerIndex = trimmed.length - 2
+    if (!isEvenBackslashesBefore(trimmed, openerIndex)) return -1
+    // Ensure the trailing opener is not inside an inline code span or matched earlier.
+    var inCode = false
+    var ticks = 0
+    var i = 0
+    while (i < openerIndex) {
+        if (trimmed[i] == '`') {
+            var count = 0
+            while (i + count < openerIndex && trimmed[i + count] == '`') count++
+            if (!inCode) {
+                inCode = true
+                ticks = count
+            } else if (count == ticks) {
+                inCode = false
+                ticks = 0
+            }
+            i += count
+        } else if (trimmed[i] == '\\') {
+            i += 2
+        } else {
+            i++
+        }
+    }
+    if (inCode) return -1
+    // If line ends with `$$`, ensure it isn't the closing of an earlier `$$` on the same line.
+    if (trimmed.endsWith("$$")) {
+        var count = 0
+        var j = 0
+        while (j + 1 < trimmed.length) {
+            if (trimmed[j] == '\\') {
+                j += 2
+            } else if (trimmed[j] == '$' && trimmed[j + 1] == '$') {
+                count++
+                j += 2
+            } else {
+                j++
+            }
+        }
+        if (count % 2 == 0) return -1
+    }
+    return openerIndex
+}
+
+private fun parseMultiLineBlockMathFromOpener(
+    opener: String,
+    lines: List<String>,
+    startIndex: Int,
+): BlockMathResult {
+    val bodyLines = mutableListOf<String>()
+    var i = startIndex + 1
+    var closed = false
+    while (i < lines.size) {
+        val current = lines[i]
+        val currentTrimmed = current.trim()
+        val closePos = if (opener == "$$") {
+            findUnescapedDollarPair(currentTrimmed, 0)
+        } else {
+            findUnescapedClosingBracketMath(currentTrimmed, 0)
+        }
+        if (closePos >= 0 && currentTrimmed.substring(closePos + 2).isBlank()) {
+            val beforeClose = currentTrimmed.substring(0, closePos)
+            if (beforeClose.isNotBlank()) bodyLines += beforeClose
+            closed = true
+            i++
+            break
+        }
+        bodyLines += current
+        i++
+    }
+    return BlockMathResult(
+        MarkdownBlock.Math(bodyLines.joinToString("\n").trim(), closed = closed),
+        i,
+    )
+}
+
+private fun stripQuotePrefix(line: String): String {
+    val afterMarker = line.trimStart().drop(1)
+    return if (afterMarker.startsWith(' ')) afterMarker.drop(1) else afterMarker
+}
+
+private fun collectQuoteBlock(lines: List<String>, startIndex: Int): Pair<String, Int> {
+    val first = stripQuotePrefix(lines[startIndex])
+    val firstTrimmed = first.trim()
+    val opensDollar = firstTrimmed.startsWith("$$") && findUnescapedDollarPair(firstTrimmed, 2) < 0
+    val opensBracket = firstTrimmed.startsWith("\\[") && findUnescapedClosingBracketMath(firstTrimmed, 2) < 0
+    if (!opensDollar && !opensBracket) {
+        return first.trimStart() to (startIndex + 1)
+    }
+
+    val collected = mutableListOf(first)
+    var i = startIndex + 1
+    while (i < lines.size && lines[i].trimStart().startsWith(">")) {
+        val qLine = stripQuotePrefix(lines[i])
+        collected += qLine
+        val qTrimmed = qLine.trim()
+        val closes = if (opensDollar) {
+            findUnescapedDollarPair(qTrimmed, 0) >= 0
+        } else {
+            findUnescapedClosingBracketMath(qTrimmed, 0) >= 0
+        }
+        i++
+        if (closes) break
+    }
+    return collected.joinToString("\n").trim() to i
+}
+
 fun parseMarkdown(content: String): List<MarkdownBlock> = buildList {
     val lines = content.lineSequence().toList()
+    // Keep source offsets separately from lineSequence, which removes line endings.
+    // Code copying must preserve CRLF, lone CR and the final newline before a fence.
+    val lineStarts = buildList {
+        add(0)
+        var offset = 0
+        while (offset < content.length) {
+            when (content[offset++]) {
+                '\r' -> {
+                    if (offset < content.length && content[offset] == '\n') offset++
+                    add(offset)
+                }
+                '\n' -> add(offset)
+            }
+        }
+    }
     var index = 0
     val paragraph = StringBuilder()
     var hardBreak = false
@@ -320,9 +444,10 @@ fun parseMarkdown(content: String): List<MarkdownBlock> = buildList {
     while (index < lines.size) {
         val line = lines[index]
         val trimmed = line.trim()
+        val leadingSpaces = line.takeWhile { it == ' ' }.length
         val heading = headingLine.matchEntire(trimmed)
         val item = itemLine.matchEntire(line)
-        val delimiter = trimmed.firstOrNull()?.takeIf { it == '`' || it == '~' }
+        val delimiter = if (leadingSpaces <= 3) trimmed.firstOrNull()?.takeIf { it == '`' || it == '~' } else null
         val fenceLength = if (delimiter == null) 0 else trimmed.takeWhile { it == delimiter }.length
         val alignment = tableAlignment(line, lines.getOrNull(index + 1))
         when {
@@ -331,20 +456,25 @@ fun parseMarkdown(content: String): List<MarkdownBlock> = buildList {
                 val code = mutableListOf<String>()
                 val language = trimmed.drop(fenceLength).trim().takeWhile { !it.isWhitespace() }
                 index++
+                val codeStart = lineStarts.getOrElse(index) { content.length }
                 var closed = false
                 while (index < lines.size) {
-                    val candidate = lines[index].trim()
-                    if (candidate.length >= fenceLength && candidate.all { it == delimiter }) {
+                    val candidateLine = lines[index]
+                    val candidateLead = candidateLine.takeWhile { it == ' ' }.length
+                    val candidate = candidateLine.trim()
+                    if (candidateLead <= 3 && candidate.length >= fenceLength && candidate.all { it == delimiter }) {
                         closed = true
                         break
                     }
-                    code += lines[index++]
+                    code += candidateLine
+                    index++
                 }
                 val source = code.joinToString("\n")
                 if (language.equals("mermaid", ignoreCase = true)) {
                     add(MarkdownBlock.Mermaid(source, closed))
                 } else {
-                    add(MarkdownBlock.Code(language, source))
+                    val codeEnd = if (closed) lineStarts[index] else content.length
+                    add(MarkdownBlock.Code(language, content.substring(codeStart, codeEnd)))
                 }
             }
             trimmed.isBlank() -> flushParagraph()
@@ -374,7 +504,10 @@ fun parseMarkdown(content: String): List<MarkdownBlock> = buildList {
                     }
                     trimmed.startsWith(">") -> {
                         flushParagraph()
-                        add(MarkdownBlock.Quote(trimmed.drop(1).trimStart()))
+                        val (quoteBody, nextIdx) = collectQuoteBlock(lines, index)
+                        add(MarkdownBlock.Quote(quoteBody))
+                        index = nextIdx
+                        continue
                     }
                     alignment != null -> {
                         flushParagraph()
@@ -385,6 +518,20 @@ fun parseMarkdown(content: String): List<MarkdownBlock> = buildList {
                         continue
                     }
                     else -> {
+                        val trailingOpener = findTrailingBlockMathOpener(trimmed)
+                        if (trailingOpener > 0) {
+                            val prefix = trimmed.substring(0, trailingOpener).trimEnd()
+                            if (prefix.isNotEmpty()) {
+                                if (paragraph.isNotEmpty()) paragraph.append(if (hardBreak) '\n' else ' ')
+                                paragraph.append(prefix)
+                            }
+                            flushParagraph()
+                            val opener = trimmed.substring(trailingOpener)
+                            val parsed = parseMultiLineBlockMathFromOpener(opener, lines, index)
+                            add(parsed.block)
+                            index = parsed.nextIndex
+                            continue
+                        }
                         if (paragraph.isNotEmpty()) paragraph.append(if (hardBreak) '\n' else ' ')
                         val slashBreak = line.takeLastWhile { it == '\\' }.length % 2 == 1 &&
                             !lines.getOrNull(index + 1).isNullOrBlank()

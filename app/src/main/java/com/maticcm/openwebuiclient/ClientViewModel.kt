@@ -230,7 +230,7 @@ internal class ClientViewModel(
             ClientAction.NewChat -> if (!current.isBusy) {
                 val editor = editorFor(null)
                 update {
-                    it.copy(conversation = null, staleConversation = false, draft = editor.text, draftAttachments = editor.files,
+                    it.copy(conversation = null, staleConversation = false, activeServerRuns = null, draft = editor.text, draftAttachments = editor.files,
                         attachmentError = null, notice = null,
                         selectedModel = it.models.find { model -> model.id == (editor.modelId ?: it.activeProfile?.defaultModelId) } ?: it.selectedModel)
                 }
@@ -291,6 +291,10 @@ internal class ClientViewModel(
                 }
             }
             is ClientAction.SetDefaultModel -> setDefaultModel(action.id)
+            is ClientAction.RefreshConversation -> if (!current.staleConversation && !current.pendingUserSave &&
+                !current.isBusy && current.conversation?.id == action.id && current.conversation?.unconfirmedReply == false) {
+                open(action.id, force = true)
+            }
             is ClientAction.OpenConversation -> open(action.id)
             is ClientAction.DeleteMessage -> deleteMessage(action)
             is ClientAction.EditTurn -> editTurn(action)
@@ -391,7 +395,7 @@ internal class ClientViewModel(
         update {
             it.copy(
                 activeProfile = profile, accountName = null, pendingUserSave = false, sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(),
-                selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false,
+                selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, activeServerRuns = null,
                 draft = if (switchingServers) "" else it.draft,
                 workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
                 draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
@@ -530,8 +534,8 @@ internal class ClientViewModel(
         }
     }
 
-    private fun open(id: String) {
-        if (current.conversation?.id == id && !current.staleConversation && reloadChatId != id) return
+    private fun open(id: String, force: Boolean = false) {
+        if (!force && current.conversation?.id == id && !current.staleConversation && reloadChatId != id) return
         authenticated { profile, session ->
             val now = android.os.SystemClock.elapsedRealtime()
             var stale = false
@@ -551,11 +555,16 @@ internal class ClientViewModel(
                 stale = true
                 cache.get(id, android.os.SystemClock.elapsedRealtime()) ?: throw failure
             }
+            val runs = if (stale) null else try {
+                kotlinx.coroutines.withTimeoutOrNull(5_000) { gateway.activeRuns(profile.endpoint, session.token, id) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
             val editor = editorFor(id)
             update {
                 it.copy(
                     conversation = conversation,
                     staleConversation = stale,
+                    activeServerRuns = runs,
                     selectedModel = it.models.find { model -> model.id == (editor.modelId ?: conversation.modelId) }
                         ?: it.selectedModel,
                     destination = Destination.CHAT,
@@ -593,7 +602,7 @@ internal class ClientViewModel(
         val state = current
         val chat = state.conversation ?: return
         val index = chat.messages.indexOfFirst { it.id == action.messageId }
-        if (index < 0 || !chat.supportsBranchEdits || state.isBusy || state.isStreaming || state.staleConversation ||
+        if (index < 0 || !chat.supportsBranchEdits || state.isBusy || state.isStreaming || (state.activeServerRuns ?: 0) > 0 || state.staleConversation ||
             state.pendingUserSave || chat.unconfirmedReply || chat.id != action.chatId) return
         val message = chat.messages[index]
         if (message.role == Role.USER && (!state.chatDeleteMessageAllowed || (index == 0 && message.alternatives.size < 2))) return
@@ -628,7 +637,7 @@ internal class ClientViewModel(
     private fun editTurn(action: ClientAction.EditTurn) {
         val state = current
         val source = state.conversation ?: return
-        if (!state.chatEditAllowed || state.staleConversation || state.isBusy || source.id != action.id) return
+        if (!state.chatEditAllowed || state.staleConversation || state.isBusy || (state.activeServerRuns ?: 0) > 0 || source.id != action.id) return
         val revision = source.reviseTurn(action.messageId, action.text, identifier(), state.selectedModel?.id) ?: return
         authenticated { profile, session ->
             val saved = try {
@@ -647,7 +656,7 @@ internal class ClientViewModel(
 
     private fun selectBranch(action: ClientAction.SelectBranch) {
         val chat = current.conversation ?: return
-        if (current.isBusy || current.staleConversation || chat.id != action.id) return
+        if (current.isBusy || current.staleConversation || (current.activeServerRuns ?: 0) > 0 || chat.id != action.id) return
         val from = chat.messages.find { it.id == action.fromMessageId } ?: return
         if (from.id == action.toMessageId || action.toMessageId !in from.alternatives) return
         authenticated { profile, session ->
@@ -817,7 +826,7 @@ internal class ClientViewModel(
     private data class EditorDraft(val text: String = "", val files: List<ChatAttachment> = emptyList(), val modelId: String? = null)
 
     private fun send() {
-        if (current.staleConversation || current.pendingUserSave) return
+        if (current.staleConversation || current.pendingUserSave || (current.activeServerRuns ?: 0) > 0) return
         val prompt = current.draft.trim()
         val files = current.draftAttachments
         val model = current.selectedModel ?: return
@@ -965,7 +974,7 @@ internal class ClientViewModel(
     }
 
     private fun regenerate() {
-        if (current.staleConversation) return
+        if (current.staleConversation || (current.activeServerRuns ?: 0) > 0) return
         val chat = current.conversation ?: return
         val model = current.selectedModel ?: return
         val branch = chat.replyBranch(model.id) ?: return
@@ -1045,7 +1054,8 @@ internal class ClientViewModel(
         update { state ->
             val entry = ConversationSummary(conversation.id, conversation.title, conversation.pinned, conversation.archived,
                 conversation.folderId, conversation.updatedAt)
-            state.withConversationSummary(entry).copy(conversation = conversation, staleConversation = false)
+            state.withConversationSummary(entry).copy(conversation = conversation, staleConversation = false,
+                activeServerRuns = if (state.conversation?.id == conversation.id) state.activeServerRuns else null)
         }
     }
 
@@ -1112,7 +1122,7 @@ internal class ClientViewModel(
         }
         update {
             it.copy(accountName = null, pendingUserSave = false, sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(), selectedModel = null,
-                history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, draft = "",
+                history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, activeServerRuns = null, draft = "",
                 workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)
         }

@@ -37,6 +37,8 @@ private val cjkRanges = arrayOf(
 private const val EXTRA_SURROUNDING_CHARS =
     ".,;:?!~'\"()[]{}<>@#$%^&*-_=+/\\|`。，、､;；„“‘’“”（）「」『』［］《》【】‹›«»…⋯‐‑–—:：？！～⇒"
 
+private const val ASCII_PUNCTUATION = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+
 /**
  * Matches Open WebUI's `ALLOWED_SURROUNDING_CHARS` boundary check so math delimiters
  * recognize punctuation, whitespace, and CJK scripts without falsely matching currency.
@@ -145,7 +147,14 @@ private fun findClosingCodeSpan(text: String, start: Int, tickCount: Int): Int {
     return -1
 }
 
-private val urlPattern = Regex("""^https?://[^\s)]+$""")
+private fun stripSingleCodeSpanPadding(raw: String): String {
+    if (raw.length >= 2 && raw.first() == ' ' && raw.last() == ' ' && raw.any { it != ' ' }) {
+        return raw.substring(1, raw.length - 1)
+    }
+    return raw
+}
+
+private val urlPattern = Regex("""^https?://[^\s<>]+$""")
 
 private fun tryMatchLink(text: String, start: Int): Triple<String, String, Int>? {
     if (text[start] != '[') return null
@@ -173,14 +182,89 @@ private fun tryMatchLink(text: String, start: Int): Triple<String, String, Int>?
         }
     }
     if (closeBracket <= start + 1 || text.getOrNull(closeBracket + 1) != '(') return null
-    val closeParen = text.indexOf(')', closeBracket + 2)
+
+    var parenDepth = 0
+    var j = closeBracket + 2
+    var closeParen = -1
+    while (j < text.length) {
+        val ch = text[j]
+        when {
+            ch == '\n' || ch.isWhitespace() -> return null
+            ch == '\\' -> j += 2
+            ch == '(' -> {
+                parenDepth++
+                j++
+            }
+            ch == ')' -> {
+                if (parenDepth == 0) {
+                    closeParen = j
+                    break
+                }
+                parenDepth--
+                j++
+            }
+            else -> j++
+        }
+    }
     if (closeParen < 0) return null
-    val newlineBeforeParen = text.indexOf('\n', closeBracket + 2)
-    if (newlineBeforeParen in 0 until closeParen) return null
     val url = text.substring(closeBracket + 2, closeParen)
     if (!urlPattern.matches(url)) return null
     val label = text.substring(start + 1, closeBracket)
     return Triple(label, url, closeParen + 1)
+}
+
+private fun tryMatchAngleAutolink(text: String, start: Int): Pair<String, Int>? {
+    if (text[start] != '<') return null
+    val close = text.indexOf('>', start + 1)
+    if (close <= start + 1) return null
+    val inside = text.substring(start + 1, close)
+    if (inside.any { it.isWhitespace() || it == '<' }) return null
+    if (!urlPattern.matches(inside)) return null
+    return inside to (close + 1)
+}
+
+private fun isAllowedAutolinkPrefix(prev: Char?): Boolean =
+    prev == null || prev.isWhitespace() || prev in "([{\"'«「（"
+
+private fun tryMatchBareAutolink(text: String, start: Int): Triple<String, String, Int>? {
+    if (!isAllowedAutolinkPrefix(text.getOrNull(start - 1))) return null
+    val isHttps = text.startsWith("https://", start, ignoreCase = true)
+    val isHttp = !isHttps && text.startsWith("http://", start, ignoreCase = true)
+    val isWww = !isHttps && !isHttp && text.startsWith("www.", start, ignoreCase = true)
+    if (!isHttps && !isHttp && !isWww) return null
+
+    var end = start
+    while (end < text.length) {
+        val ch = text[end]
+        if (ch.isWhitespace() || ch in "<>\"'`") break
+        end++
+    }
+    var raw = text.substring(start, end)
+    while (raw.isNotEmpty()) {
+        val last = raw.last()
+        when {
+            last in ".,;:!?*_~'\"" -> raw = raw.dropLast(1)
+            last == ')' && raw.count { it == ')' } > raw.count { it == '(' } -> raw = raw.dropLast(1)
+            last == ']' && raw.count { it == ']' } > raw.count { it == '[' } -> raw = raw.dropLast(1)
+            last == '}' && raw.count { it == '}' } > raw.count { it == '{' } -> raw = raw.dropLast(1)
+            else -> break
+        }
+    }
+
+    val hostStart = when {
+        isHttps -> 8
+        isHttp -> 7
+        else -> 4
+    }
+    if (raw.length <= hostStart) return null
+    val host = raw.substring(hostStart).substringBefore('/').substringBefore('?').substringBefore('#')
+    if (host.isEmpty() || '.' !in host && !host.startsWith("localhost", ignoreCase = true) && !host.all { it.isDigit() || it == '.' }) {
+        return null
+    }
+    if (isWww && host.substringAfterLast('.').length < 2) return null
+
+    val url = if (isWww) "https://$raw" else raw
+    return Triple(raw, url, start + raw.length)
 }
 
 private fun findClosingDelimiterOutsideMathAndCode(
@@ -251,14 +335,19 @@ private fun findClosingDelimiterOutsideMathAndCode(
     return -1
 }
 
-fun parseInlineSegments(text: String): List<InlineSegment> {
+fun parseInlineSegments(text: String, streaming: Boolean = false): List<InlineSegment> {
     if (text.isEmpty()) return emptyList()
     val raw = mutableListOf<InlineSegment>()
-    parseInto(text, SpanStyleFlags(), raw)
+    parseInto(text, SpanStyleFlags(), streaming, raw)
     return mergeAdjacentText(raw)
 }
 
-private fun parseInto(text: String, style: SpanStyleFlags, out: MutableList<InlineSegment>) {
+private fun parseInto(
+    text: String,
+    style: SpanStyleFlags,
+    streaming: Boolean,
+    out: MutableList<InlineSegment>,
+) {
     var i = 0
     val plain = StringBuilder()
 
@@ -278,22 +367,13 @@ private fun parseInto(text: String, style: SpanStyleFlags, out: MutableList<Inli
     while (i < text.length) {
         val ch = text[i]
 
-        // 1. Escaped dollar sign outside math/code stays literal `$`.
-        if (ch == '\\' && text.getOrNull(i + 1) == '$') {
-            plain.append('$')
-            i += 2
-            continue
-        }
-
-        // 2. Inline code spans have highest precedence and preserve literal LaTeX.
+        // 1. Inline code spans have highest precedence and preserve literal LaTeX and backslashes.
         if (ch == '`') {
             var ticks = 0
             while (i + ticks < text.length && text[i + ticks] == '`') ticks++
             val close = findClosingCodeSpan(text, i + ticks, ticks)
             if (close >= 0) {
-                val body = text.substring(i + ticks, close).let {
-                    if (ticks > 1) it.trim() else it
-                }
+                val body = stripSingleCodeSpanPadding(text.substring(i + ticks, close))
                 if (body.isNotEmpty()) {
                     flushPlain()
                     out += InlineSegment.Text(
@@ -313,36 +393,44 @@ private fun parseInto(text: String, style: SpanStyleFlags, out: MutableList<Inli
             continue
         }
 
-        // 3. Backslash-based math delimiters: \(...\), \[...\], \ce{...}, \pu{...}.
-        if (ch == '\\' && isEvenBackslashesBefore(text, i)) {
-            val next = text.getOrNull(i + 1)
-            val prev = text.getOrNull(i - 1)
-            if (next == '(' && isAllowedMathSurroundingChar(prev)) {
+        // 2. Backslash-based math delimiters: \(...\), \[...\], \ce{...}, \pu{...},
+        //    followed by CommonMark ASCII punctuation backslash escapes.
+        if (ch == '\\' && i + 1 < text.length) {
+            val next = text[i + 1]
+            if (next == '(') {
                 val close = findClosingEscapedDelimiter(text, i + 2, ')')
                 if (close >= 0) {
-                    val after = text.getOrNull(close + 2)
                     val body = text.substring(i + 2, close).trim()
-                    if (body.isNotEmpty() && isAllowedMathSurroundingChar(after)) {
+                    if (body.isNotEmpty()) {
                         flushPlain()
                         out += InlineSegment.Math(body, displayMode = false)
                         i = close + 2
                         continue
                     }
                 }
-            } else if (next == '[' && isAllowedMathSurroundingChar(prev)) {
+                if (streaming) {
+                    plain.append("\\(")
+                    i += 2
+                    continue
+                }
+            } else if (next == '[') {
                 val close = findClosingEscapedDelimiter(text, i + 2, ']')
                 if (close >= 0) {
-                    val after = text.getOrNull(close + 2)
                     val body = text.substring(i + 2, close).trim()
-                    if (body.isNotEmpty() && isAllowedMathSurroundingChar(after)) {
+                    if (body.isNotEmpty()) {
                         flushPlain()
                         out += InlineSegment.Math(body, displayMode = true)
                         i = close + 2
                         continue
                     }
                 }
+                if (streaming) {
+                    plain.append("\\[")
+                    i += 2
+                    continue
+                }
             } else if ((text.startsWith("\\ce{", i) || text.startsWith("\\pu{", i)) &&
-                isAllowedMathSurroundingChar(prev)
+                isAllowedMathSurroundingChar(text.getOrNull(i - 1))
             ) {
                 val closeBrace = findClosingBrace(text, i + 3)
                 if (closeBrace >= 0) {
@@ -356,9 +444,15 @@ private fun parseInto(text: String, style: SpanStyleFlags, out: MutableList<Inli
                     }
                 }
             }
+
+            if (next in ASCII_PUNCTUATION) {
+                plain.append(next)
+                i += 2
+                continue
+            }
         }
 
-        // 4. Dollar-based math delimiters: $$...$$ and $...$.
+        // 3. Dollar-based math delimiters: $$...$$ and $...$.
         if (ch == '$') {
             val prev = text.getOrNull(i - 1)
             if (text.getOrNull(i + 1) == '$') {
@@ -392,13 +486,46 @@ private fun parseInto(text: String, style: SpanStyleFlags, out: MutableList<Inli
             }
         }
 
-        // 5. Markdown links [label](https://...).
+        // 4. Markdown links [label](https://...) and angle-bracket autolinks <https://...>.
         if (ch == '[') {
             val link = tryMatchLink(text, i)
             if (link != null) {
                 flushPlain()
-                parseInto(link.first, style.copy(linkUrl = link.second), out)
+                parseInto(link.first, style.copy(linkUrl = link.second), streaming, out)
                 i = link.third
+                continue
+            }
+        }
+
+        if (ch == '<' && style.linkUrl == null) {
+            val angleLink = tryMatchAngleAutolink(text, i)
+            if (angleLink != null) {
+                flushPlain()
+                out += InlineSegment.Text(
+                    text = angleLink.first,
+                    bold = style.bold,
+                    italic = style.italic,
+                    strikethrough = style.strikethrough,
+                    linkUrl = angleLink.first,
+                )
+                i = angleLink.second
+                continue
+            }
+        }
+
+        // 5. Bare plain-text URL autolinks (https://, http://, www.).
+        if ((ch == 'h' || ch == 'H' || ch == 'w' || ch == 'W') && style.linkUrl == null) {
+            val bare = tryMatchBareAutolink(text, i)
+            if (bare != null) {
+                flushPlain()
+                out += InlineSegment.Text(
+                    text = bare.first,
+                    bold = style.bold,
+                    italic = style.italic,
+                    strikethrough = style.strikethrough,
+                    linkUrl = bare.second,
+                )
+                i = bare.third
                 continue
             }
         }
@@ -408,7 +535,7 @@ private fun parseInto(text: String, style: SpanStyleFlags, out: MutableList<Inli
             val close = findClosingDelimiterOutsideMathAndCode(text, i + 2, "**")
             if (close > i + 2) {
                 flushPlain()
-                parseInto(text.substring(i + 2, close), style.copy(bold = true), out)
+                parseInto(text.substring(i + 2, close), style.copy(bold = true), streaming, out)
                 i = close + 2
                 continue
             }
@@ -417,7 +544,7 @@ private fun parseInto(text: String, style: SpanStyleFlags, out: MutableList<Inli
             val close = findClosingDelimiterOutsideMathAndCode(text, i + 2, "__", requireWordBoundaryForUnderscore = true)
             if (close > i + 2) {
                 flushPlain()
-                parseInto(text.substring(i + 2, close), style.copy(bold = true), out)
+                parseInto(text.substring(i + 2, close), style.copy(bold = true), streaming, out)
                 i = close + 2
                 continue
             }
@@ -428,7 +555,7 @@ private fun parseInto(text: String, style: SpanStyleFlags, out: MutableList<Inli
             val close = findClosingDelimiterOutsideMathAndCode(text, i + 2, "~~")
             if (close > i + 2) {
                 flushPlain()
-                parseInto(text.substring(i + 2, close), style.copy(strikethrough = true), out)
+                parseInto(text.substring(i + 2, close), style.copy(strikethrough = true), streaming, out)
                 i = close + 2
                 continue
             }
@@ -439,7 +566,7 @@ private fun parseInto(text: String, style: SpanStyleFlags, out: MutableList<Inli
             val close = findClosingDelimiterOutsideMathAndCode(text, i + 1, "*")
             if (close > i + 1) {
                 flushPlain()
-                parseInto(text.substring(i + 1, close), style.copy(italic = true), out)
+                parseInto(text.substring(i + 1, close), style.copy(italic = true), streaming, out)
                 i = close + 1
                 continue
             }
@@ -451,7 +578,7 @@ private fun parseInto(text: String, style: SpanStyleFlags, out: MutableList<Inli
             val close = findClosingDelimiterOutsideMathAndCode(text, i + 1, "_", requireWordBoundaryForUnderscore = true)
             if (close > i + 1) {
                 flushPlain()
-                parseInto(text.substring(i + 1, close), style.copy(italic = true), out)
+                parseInto(text.substring(i + 1, close), style.copy(italic = true), streaming, out)
                 i = close + 1
                 continue
             }

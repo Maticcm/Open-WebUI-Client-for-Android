@@ -2,6 +2,7 @@ package com.maticcm.openwebuiclient.ui
 
 import android.content.ClipData
 import android.content.Context
+import android.graphics.Paint
 import android.util.LruCache
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
@@ -25,11 +26,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,6 +67,10 @@ import io.ratex.RaTeXRenderer
 import kotlin.math.ceil
 import kotlinx.coroutines.launch
 
+internal const val CODE_FONT_FEATURES = "liga 0, clig 0, calt 0, dlig 0, rlig 0"
+
+private class Ref<T>(var value: T)
+
 internal sealed interface MathOutcome {
     data class Success(val displayList: DisplayList) : MathOutcome
     data class Failure(val message: String) : MathOutcome
@@ -79,12 +81,22 @@ internal object LatexCache {
 
     private val cache = LruCache<Key, MathOutcome>(256)
     private val equationWrapper = Regex("""^\\begin\{(equation\*?)\}([\s\S]*?)\\end\{\1\}$""")
+    private val alignWrapper = Regex("""^\\begin\{(align\*?)\}([\s\S]*?)\\end\{\1\}$""")
+    private val gatherWrapper = Regex("""^\\begin\{(gather\*?)\}([\s\S]*?)\\end\{\1\}$""")
     private val labelCommand = Regex("""\\label\{[^}]*\}""")
 
     fun normalizeLatex(latex: String): String {
-        val trimmed = latex.trim()
-        val unwrapped = equationWrapper.matchEntire(trimmed)?.groupValues?.get(2)?.trim() ?: trimmed
-        return labelCommand.replace(unwrapped, "").trim()
+        var current = latex.trim()
+        equationWrapper.matchEntire(current)?.let {
+            current = it.groupValues[2].trim()
+        }
+        alignWrapper.matchEntire(current)?.let {
+            current = "\\begin{aligned}\n${it.groupValues[2].trim()}\n\\end{aligned}"
+        }
+        gatherWrapper.matchEntire(current)?.let {
+            current = "\\begin{gathered}\n${it.groupValues[2].trim()}\n\\end{gathered}"
+        }
+        return labelCommand.replace(current, "").trim()
     }
 
     fun parseCached(
@@ -92,6 +104,7 @@ internal object LatexCache {
         latex: String,
         displayMode: Boolean,
         colorArgb: Int,
+        cacheFailure: Boolean = true,
     ): MathOutcome {
         val normalized = normalizeLatex(latex)
         if (normalized.isEmpty()) return MathOutcome.Failure("Empty expression")
@@ -105,7 +118,7 @@ internal object LatexCache {
         } catch (t: Throwable) {
             MathOutcome.Failure(t.message ?: "Invalid LaTeX")
         }
-        if (outcome is MathOutcome.Success || cache.size() < 240) {
+        if (outcome is MathOutcome.Success || (cacheFailure && cache.size() < 240)) {
             cache.put(key, outcome)
         }
         return outcome
@@ -131,20 +144,26 @@ internal fun MathBlock(
     val scope = rememberCoroutineScope()
 
     val baseStyle = MaterialTheme.typography.bodyLarge.forReading(reading)
-    val mathFontSizeSp = baseStyle.fontSize * 1.08f
+    val mathFontSizeSp = baseStyle.fontSize * 1.14f
     val mathFontSizePx = with(density) { mathFontSizeSp.toPx() }
 
-    val outcome = remember(latex, colorArgb) {
-        LatexCache.parseCached(context, latex, displayMode = true, colorArgb = colorArgb)
+    val outcome = remember(latex, colorArgb, closed, streaming) {
+        LatexCache.parseCached(
+            context = context,
+            latex = latex,
+            displayMode = true,
+            colorArgb = colorArgb,
+            cacheFailure = closed || !streaming,
+        )
     }
 
-    var lastValid by remember { mutableStateOf<DisplayList?>(null) }
+    val lastValid = remember { Ref<DisplayList?>(null) }
     val activeDisplayList = when (outcome) {
         is MathOutcome.Success -> {
-            lastValid = outcome.displayList
+            lastValid.value = outcome.displayList
             outcome.displayList
         }
-        is MathOutcome.Failure -> if (streaming && !closed) lastValid else null
+        is MathOutcome.Failure -> if (streaming && !closed) lastValid.value else null
     }
 
     if (activeDisplayList != null) {
@@ -175,7 +194,7 @@ internal fun MathBlock(
                 Box(
                     Modifier
                         .widthIn(min = containerMinWidth)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(Modifier.size(widthDp, heightDp)) {
@@ -199,10 +218,11 @@ internal fun MathBlock(
         ) {
             Text(
                 text = latex,
-                color = colors.onSurfaceVariant,
+                color = if (contentColor != colors.onSurface) contentColor else colors.onSurfaceVariant,
                 style = baseStyle.copy(
                     fontFamily = reading.typography.codeFont.family,
                     fontSize = baseStyle.fontSize * 0.9f,
+                    fontFeatureSettings = CODE_FONT_FEATURES,
                 ),
             )
         }
@@ -287,11 +307,17 @@ private fun InlineMathRunText(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val fontSizePx = with(density) { style.fontSize.toPx() }
+    val bodyFontSizePx = with(density) { style.fontSize.toPx() }
+    val mathFontSizePx = bodyFontSizePx * 1.12f
+    val textCenterAboveBaselinePx = remember(bodyFontSizePx) {
+        val paint = Paint().apply { textSize = bodyFontSizePx }
+        val fm = paint.fontMetrics
+        (-fm.ascent - fm.descent) / 2f
+    }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val maxWidthPx = if (constraints.hasBoundedWidth) constraints.maxWidth.toFloat() else Float.MAX_VALUE
-        val parsedInline = remember(segments, colorArgb, fontSizePx) {
+        val parsedInline = remember(segments, colorArgb, mathFontSizePx) {
             buildMap<String, RaTeXRenderer?> {
                 for (seg in segments) {
                     if (seg is InlineSegment.Math && seg.latex !in this) {
@@ -299,7 +325,7 @@ private fun InlineMathRunText(
                         put(
                             seg.latex,
                             (outcome as? MathOutcome.Success)?.let {
-                                RaTeXRenderer(it.displayList, fontSizePx) { fontId -> RaTeXFontLoader.getTypeface(fontId) }
+                                RaTeXRenderer(it.displayList, mathFontSizePx) { fontId -> RaTeXFontLoader.getTypeface(fontId) }
                             },
                         )
                     }
@@ -307,11 +333,11 @@ private fun InlineMathRunText(
             }
         }
 
-        val hasOversizedInline = parsedInline.values.any { r -> r != null && r.widthPx > maxWidthPx * 0.96f }
+        val hasOversizedInline = parsedInline.values.any { r -> r != null && r.widthPx > maxWidthPx * 0.94f }
         if (hasOversizedInline) {
             // Split oversized inline formulas into horizontally scrollable strips so they never clip.
             val chunked = remember(segments, parsedInline, maxWidthPx) {
-                splitOversizedInline(segments, parsedInline, maxWidthPx * 0.96f)
+                splitOversizedInline(segments, parsedInline, maxWidthPx * 0.94f)
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 chunked.forEach { piece ->
@@ -331,7 +357,8 @@ private fun InlineMathRunText(
                             codeBackground = codeBackground,
                             codeFont = codeFont,
                             textAlign = textAlign,
-                            fontSizePx = fontSizePx,
+                            bodyFontSizePx = bodyFontSizePx,
+                            textCenterAboveBaselinePx = textCenterAboveBaselinePx,
                         )
                     }
                 }
@@ -346,7 +373,8 @@ private fun InlineMathRunText(
                 codeBackground = codeBackground,
                 codeFont = codeFont,
                 textAlign = textAlign,
-                fontSizePx = fontSizePx,
+                bodyFontSizePx = bodyFontSizePx,
+                textCenterAboveBaselinePx = textCenterAboveBaselinePx,
             )
         }
     }
@@ -362,10 +390,21 @@ private fun SingleInlineParagraph(
     codeBackground: Color,
     codeFont: FontFamily,
     textAlign: TextAlign?,
-    fontSizePx: Float,
+    bodyFontSizePx: Float,
+    textCenterAboveBaselinePx: Float,
 ) {
     val density = LocalDensity.current
-    val (annotated, inlineContent) = remember(segments, parsedRenderers, accent, codeBackground, codeFont, fontSizePx) {
+    val horizontalPadPx = with(density) { 1.5.dp.toPx() }
+    val (annotated, inlineContent) = remember(
+        segments,
+        parsedRenderers,
+        accent,
+        codeBackground,
+        codeFont,
+        bodyFontSizePx,
+        textCenterAboveBaselinePx,
+        horizontalPadPx,
+    ) {
         val contentMap = mutableMapOf<String, InlineTextContent>()
         val text = buildAnnotatedString {
             segments.forEachIndexed { idx, segment ->
@@ -374,17 +413,23 @@ private fun SingleInlineParagraph(
                     is InlineSegment.Math -> {
                         val renderer = parsedRenderers[segment.latex]
                         if (renderer == null) {
-                            withStyle(SpanStyle(fontFamily = codeFont, background = codeBackground)) {
+                            withStyle(
+                                SpanStyle(
+                                    fontFamily = codeFont,
+                                    background = codeBackground,
+                                    fontFeatureSettings = CODE_FONT_FEATURES,
+                                ),
+                            ) {
                                 append(segment.latex)
                             }
                         } else {
                             val id = "math_${idx}_${segment.latex.hashCode()}"
-                            val widthPx = ceil(renderer.widthPx).coerceAtLeast(1f)
-                            val axisFromTopPx = renderer.heightPx - 0.25f * fontSizePx
-                            val belowAxisPx = renderer.depthPx + 0.25f * fontSizePx
-                            val halfSpanPx = maxOf(axisFromTopPx, belowAxisPx, fontSizePx * 0.5f)
+                            val widthPx = ceil(renderer.widthPx + horizontalPadPx * 2f).coerceAtLeast(1f)
+                            val centerFromFormulaTopPx = renderer.heightPx - textCenterAboveBaselinePx
+                            val belowCenterPx = renderer.depthPx + textCenterAboveBaselinePx
+                            val halfSpanPx = maxOf(centerFromFormulaTopPx, belowCenterPx, bodyFontSizePx * 0.5f)
                             val placeholderHeightPx = 2f * halfSpanPx
-                            val topOffsetPx = (halfSpanPx - axisFromTopPx).coerceAtLeast(0f)
+                            val topOffsetPx = (halfSpanPx - centerFromFormulaTopPx).coerceAtLeast(0f)
 
                             val widthSp = with(density) { widthPx.toSp() }
                             val heightSp = with(density) { placeholderHeightPx.toSp() }
@@ -395,7 +440,7 @@ private fun SingleInlineParagraph(
                                 Canvas(Modifier.fillMaxSize()) {
                                     drawIntoCanvas { canvas ->
                                         canvas.nativeCanvas.save()
-                                        canvas.nativeCanvas.translate(0f, topOffsetPx)
+                                        canvas.nativeCanvas.translate(horizontalPadPx, topOffsetPx)
                                         renderer.draw(canvas.nativeCanvas)
                                         canvas.nativeCanvas.restore()
                                     }
@@ -490,6 +535,7 @@ private fun AnnotatedString.Builder.appendStyledText(
             else -> null
         },
         fontFamily = if (segment.code) codeFont else null,
+        fontFeatureSettings = if (segment.code) CODE_FONT_FEATURES else null,
         background = if (segment.code) codeBackground else Color.Unspecified,
         color = if (segment.linkUrl != null) accent else Color.Unspecified,
     )

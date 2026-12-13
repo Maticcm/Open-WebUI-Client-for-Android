@@ -115,6 +115,10 @@ internal class VoiceController(
             error = "Check your pending message before starting voice mode."
             return
         }
+        if (handsFree && (current().activeServerRuns ?: 0) > 0) {
+            error = "Wait for the server response before starting voice mode."
+            return
+        }
         if (handsFree && realtime && current().unsavedVoice != null) {
             error = "Review your unsaved voice messages before starting another call."
             return
@@ -226,7 +230,8 @@ internal class VoiceController(
                 }
                 val combined = listOf(state.draft, result).filter(String::isNotBlank).joinToString(" ")
                 val send = (call || (options.autoSend && initialEditor == state.editor())) &&
-                    !state.isBusy && !state.pendingUserSave && combined.length <= 12000 && state.selectedModel != null && state.attachmentsSupported
+                    !state.isBusy && !state.pendingUserSave && (state.activeServerRuns ?: 0) == 0 &&
+                    combined.length <= 12000 && state.selectedModel != null && state.attachmentsSupported
                 if (call && send) {
                     busyTurn = true
                     submittedDraft = combined
@@ -251,6 +256,11 @@ internal class VoiceController(
 
     fun observe(state: ClientState) {
         if ((call || recording || transcribing || speakingId != null) && !checkTarget(state)) return
+        if (call && (state.activeServerRuns ?: 0) > 0) {
+            end()
+            error = "Voice ended because the server is responding. Review your draft before continuing."
+            return
+        }
         if (!state.inSession() || disconnected) return
         if (stopForNewDraft(state)) return
         if (initialEditor != null && initialEditor != state.editor()) initialEditor = null

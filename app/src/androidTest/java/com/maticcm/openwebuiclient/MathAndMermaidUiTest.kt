@@ -1,12 +1,13 @@
 package com.maticcm.openwebuiclient
 
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,17 +22,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.maticcm.openwebuiclient.core.Appearance
@@ -46,13 +51,14 @@ import com.maticcm.openwebuiclient.ui.Markdown
 import com.maticcm.openwebuiclient.ui.MathOutcome
 import com.maticcm.openwebuiclient.ui.OpenWebUiApp
 import com.maticcm.openwebuiclient.ui.OpenWebUiTheme
+import com.maticcm.openwebuiclient.ui.SyntaxPalette
+import com.maticcm.openwebuiclient.ui.highlightCode
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -71,6 +77,7 @@ class MathAndMermaidUiTest {
             true to """\sqrt[3]{x^3 + y^3} + \alpha + \beta + \Gamma + \Omega""",
             true to """\begin{cases} x^2 & x \ge 0 \\ -x & x < 0 \end{cases}""",
             true to """\begin{equation} \nabla \times \mathbf{E} = -\frac{\partial \mathbf{B}}{\partial t} \end{equation}""",
+            true to """\begin{align*} f(x) &= x^2 + 1 \\ g(x) &= \sqrt{x} \end{align*}""",
             false to """\ce{H2SO4 + 2NaOH -> Na2SO4 + 2H2O}""",
             false to """\alpha_i + \beta_j""",
         )
@@ -93,13 +100,63 @@ class MathAndMermaidUiTest {
     }
 
     @Test
-    fun rendersLatexInMarkdownListsTablesReasoningAndPreservesCodeBlocks() {
+    fun codeBlocksHighlightCommonLanguagesAndCopyExactOriginalSource() {
+        val palette = SyntaxPalette(
+            keyword = Color.Magenta,
+            type = Color.Blue,
+            function = Color.Cyan,
+            string = Color.Green,
+            number = Color.Yellow,
+            comment = Color.Gray,
+            property = Color.Red,
+            added = Color.Green,
+            removed = Color.Red,
+        )
+        val multiLangSamples = listOf(
+            "kotlin" to "val ok = x != 0 && a <= b && c >= d -> e === f",
+            "python" to "def fn(x: int) -> bool:\n    return x >= 1 # check",
+            "typescript" to "const fn = (a: number): boolean => a !== 0;",
+            "rust" to "fn check<'a>(s: &'a str) -> bool { !s.is_empty() }",
+            "sql" to "SELECT id, name FROM users WHERE active = TRUE;",
+            "bash" to "if [ \"\$A\" != \"\$B\" ]; then echo \"--ok--\"; fi",
+            "html" to "<div class=\"box\" data-x=\"1\">Hi</div>",
+            "json" to "{\"operators\": \"!= <= >= => -> ===\", \"count\": 42}",
+            "diff" to "@@ -1,1 +1,1 @@\n-old != 0\n+new === 1",
+        )
+        for ((lang, src) in multiLangSamples) {
+            val annotated = highlightCode(src, lang, palette)
+            assertEquals("Exact text must be preserved for $lang", src, annotated.text)
+            assertTrue("Expected span styles for $lang", annotated.spanStyles.isNotEmpty())
+        }
+
+        val exactSource = "  if (a != b && c <= d && e >= f) => \"--keep 'quotes'...\""
+        compose.setContent {
+            OpenWebUiTheme(Appearance.DARK) {
+                Markdown("```kotlin\n$exactSource\n```", Modifier.fillMaxWidth())
+            }
+        }
+        compose.onNodeWithText(exactSource).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Copy code").performClick()
+        compose.waitForIdle()
+
+        val cm = InstrumentationRegistry.getInstrumentation().targetContext
+            .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val copied = cm.primaryClip?.getItemAt(0)?.text?.toString()
+        assertEquals(exactSource + "\n", copied)
+    }
+
+    @Test
+    fun rendersEscapesAutolinksReasoningAndLatexWithoutRawDelimiters() {
         val message = ChatMessage(
             id = "a1",
             role = Role.ASSISTANT,
             reasoning = "Reasoning check: \\(\\alpha + \\beta = \\gamma\\)\n\n$$\n\\sum_{i=1}^n i = \\frac{n(n+1)}{2}\n$$",
             text = listOf(
-                "Inline math \$x^2 + y^2 = z^2\$ and \\(a_1 + b_2\\).",
+                "Escapes: \\*not italic\\*, \\_plain\\_, \\# literal, 1\\. fixed, \\\\(raw\\\\).",
+                "",
+                "Links: https://docs.openwebui.com/features and www.example.org/docs.",
+                "",
+                "Inline math \$x^2 + y^2 = z^2\$, \\(a_1 + b_2\\), and \\(n\\)th.",
                 "",
                 "\$\$",
                 "\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}",
@@ -112,7 +169,7 @@ class MathAndMermaidUiTest {
                 "- Bullet with \$\\sqrt{2}\$",
                 "- [x] Done with \$\\frac{1}{2}\$",
                 "",
-                "| Formula | Value |",
+                "| Expr | Value |",
                 "| --- | --- |",
                 "| \$|x|\$ | \$\\Omega\$ |",
                 "",
@@ -138,20 +195,53 @@ class MathAndMermaidUiTest {
             OpenWebUiApp(state) {}
         }
 
-        // Four display math blocks (integral, matrix, and inline code stays code, invalid falls back).
-        compose.onAllNodesWithTag("math-block").fetchSemanticsNodes().let { nodes ->
-            assertTrue("Expected rendered math blocks", nodes.size >= 2)
-        }
-        // Invalid LaTeX gracefully shows fallback instead of crashing.
+        // Verify CommonMark escapes stripped backslashes properly.
+        compose.onNodeWithText("Escapes: *not italic*, _plain_, # literal, 1. fixed, \\(raw\\).").assertIsDisplayed()
+
+        // Verify autolinked plain URLs produce clickable Url LinkAnnotations.
+        val linkNode = compose.onNodeWithText("https://docs.openwebui.com/features", substring = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val annotated = linkNode.config[SemanticsProperties.Text].first()
+        val links = annotated.getLinkAnnotations(0, annotated.length)
+        assertTrue(
+            "Expected clickable autolink URLs",
+            links.any { (it.item as? androidx.compose.ui.text.LinkAnnotation.Url)?.url == "https://docs.openwebui.com/features" } &&
+                links.any { (it.item as? androidx.compose.ui.text.LinkAnnotation.Url)?.url == "https://www.example.org/docs" },
+        )
+
+        // Display math blocks + malformed fallback + preserved literal code.
+        assertTrue(
+            "Expected rendered math blocks",
+            compose.onAllNodesWithTag("math-block").fetchSemanticsNodes().size >= 2,
+        )
         compose.onNodeWithTag("math-fallback").assertIsDisplayed()
-        // Literal LaTeX inside fenced code block is preserved verbatim.
-        compose.onNodeWithText("$\$E = mc^2\$\$").assertIsDisplayed()
-        // Expand reasoning panel and verify math inside reasoning renders.
+        compose.onNodeWithText("\$\$E = mc^2\$\$").assertIsDisplayed()
+
+        // Scroll up to the top of the message inside LazyColumn(reverseLayout=true), expand Model reasoning,
+        // and verify reasoning math and muted text color render properly.
+        compose.onNodeWithText("Escapes:", substring = true).performTouchInput { swipeDown() }
+        compose.waitForIdle()
         compose.onNodeWithText("Model reasoning").performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithTag("math-block").fetchSemanticsNodes().let { nodes ->
-            assertTrue("Expected reasoning math block after expanding", nodes.size >= 3)
-        }
+        compose.onNodeWithText("Reasoning check:", substring = true).performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        assertTrue(
+            "Expected reasoning math block after expanding",
+            compose.onAllNodesWithTag("math-block").fetchSemanticsNodes().size >= 3,
+        )
+        val reasoningNode = compose.onNodeWithText("Reasoning check:", substring = true).fetchSemanticsNode()
+        val finalNode = compose.onNodeWithText("Escapes:", substring = true).fetchSemanticsNode()
+        val reasoningLayoutResults = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        val finalLayoutResults = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        reasoningNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(reasoningLayoutResults)
+        finalNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(finalLayoutResults)
+        val reasoningColor = reasoningLayoutResults.first().layoutInput.style.color
+        val finalColor = finalLayoutResults.first().layoutInput.style.color
+        assertTrue(
+            "Expected reasoning text color ($reasoningColor) to differ from final answer text color ($finalColor)",
+            reasoningColor != finalColor,
+        )
     }
 
     @Test
@@ -159,8 +249,8 @@ class MathAndMermaidUiTest {
         val tokens = listOf(
             "Streaming ",
             "Streaming \$x",
-            "Streaming \$x^2\$ and \n\n$$\n\\frac{1}{",
-            "Streaming \$x^2\$ and \n\n$$\n\\frac{1}{2}\n$$",
+            "Streaming \$x^2\$ and \n\n\$\$\n\\frac{1}{",
+            "Streaming \$x^2\$ and \n\n\$\$\n\\frac{1}{2}\n\$\$",
         )
         var content by mutableStateOf(tokens.first())
         var isStreaming by mutableStateOf(true)
@@ -201,8 +291,10 @@ class MathAndMermaidUiTest {
         compose.setContent {
             rootView = LocalView.current
             OpenWebUiTheme(Appearance.DARK) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
-                    Markdown(currentMarkdown, Modifier.fillMaxWidth())
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                        Markdown(currentMarkdown, Modifier.fillMaxWidth())
+                    }
                 }
             }
         }
@@ -221,7 +313,7 @@ class MathAndMermaidUiTest {
             assertEquals("Expected valid SVG for $name diagram", "true", svgOk)
         }
 
-        // Test source toggle, copy, and fullscreen dialog on the active Mermaid block.
+        // Test instant source toggle, copy, and fullscreen dialog on the active Mermaid block.
         compose.onNodeWithContentDescription("View Mermaid source").assertIsEnabled().performClick()
         compose.onNodeWithTag("mermaid-source").assertIsDisplayed()
         compose.onNodeWithContentDescription("View Mermaid diagram").performClick()
@@ -229,9 +321,7 @@ class MathAndMermaidUiTest {
         compose.onNodeWithContentDescription("Fullscreen Mermaid diagram").performClick()
         compose.onNodeWithTag("mermaid-fullscreen-dialog").assertIsDisplayed()
         compose.onNodeWithContentDescription("Close fullscreen").performClick()
-        compose.onAllNodesWithTag("mermaid-fullscreen-dialog").fetchSemanticsNodes().let {
-            assertEquals(0, it.size)
-        }
+        assertEquals(0, compose.onAllNodesWithTag("mermaid-fullscreen-dialog").fetchSemanticsNodes().size)
 
         // Security test: malicious HTML/JS payloads in Mermaid labels/clicks must never execute or survive sanitization.
         compose.runOnIdle {
@@ -266,43 +356,94 @@ class MathAndMermaidUiTest {
     }
 
     @Test
-    fun capturesVisualVerificationScreenshotsInDarkAndLightThemes() {
-        val sampleMarkdown = listOf(
-            "### Quadratic, Calculus & Matrices",
+    fun capturesParityAndAllTenMermaidScreenshots() {
+        val reasoningText = listOf(
+            "Check \\*markdown escapes\\*, inline \\(\\alpha + \\beta\\), and a derivation:",
             "",
-            "Inline: \$E = mc^2\$, \\(\\alpha_i + \\beta_j\\), and \\ce{H2SO4}.",
+            "- Step 1: verify \$x \\neq 0\$",
             "",
-            "- Root & fraction: \$\\sqrt[3]{x^3 + y^3} = \\frac{p}{q}\$",
-            "- [x] Table & reasoning compatible",
+            "\$\$",
+            "\\sum_{k=1}^n k = \\frac{n(n+1)}{2}",
+            "\$\$",
+        ).joinToString("\n")
+
+        val answerText = listOf(
+            "### Parity Check",
             "",
-            "| Expr | Result |",
-            "| --- | --- |",
-            "| \$|x|\$ | \$\\Omega\$ |",
+            "Escaped: \\*bold?\\*, 1\\. item. Visit https://docs.openwebui.com/features or www.example.org.",
+            "",
+            "Inline math: \$E = mc^2\$, \\(a_1 + b_2\\), and \\(n\\)th root \$\\sqrt[3]{x^3 + y^3}\$.",
             "",
             "\$\$",
             "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}, \\quad \\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}",
             "\$\$",
             "",
             "\\[",
-            "\\sum_{k=1}^{n} k^2 = \\frac{n(n+1)(2n+1)}{6}, \\quad A = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}",
+            "A = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}, \\quad \\mathcal{L} = \\sum_{k=1}^n \\alpha_k x_k + \\beta_k y_k + \\gamma_k z_k",
             "\\]",
             "",
-            "\$\$",
-            "\\mathcal{L}(t) = \\int_0^t \\left( \\frac{\\partial u}{\\partial \\tau} + \\alpha_1 x_1 + \\alpha_2 x_2 + \\alpha_3 x_3 + \\alpha_4 x_4 + \\alpha_5 x_5 + \\alpha_6 x_6 \\right) d\\tau",
-            "\$\$",
-            "",
-            "```latex",
-            "\$\$literal_code = \\frac{1}{2}\$\$",
+            "```kotlin",
+            "// No ligatures: != <= >= => -> ===",
+            "fun check(a: Int, b: Int): Boolean = a != b && a <= 10",
             "```",
             "",
-            "```mermaid",
-            "flowchart LR",
-            "  Prompt[\"User Prompt\"] --> Parser[\"Markdown + KaTeX\"]",
-            "  Parser --> Math[\"RaTeX Canvas\"]",
-            "  Parser --> Diagram[\"Offline Mermaid\"]",
-            "```",
+            "| Expr | Value |",
+            "| --- | --- |",
+            "| \$|x|\$ | \$\\Omega\$ |",
         ).joinToString("\n")
 
+        val model = ChatModel("m1", "fixture-model")
+        val msg = ChatMessage("a1", Role.ASSISTANT, answerText, reasoning = reasoningText)
+        var appearance by mutableStateOf(Appearance.DARK)
+        var outputDir: File? = null
+
+        compose.setContent {
+            outputDir = LocalContext.current.getExternalFilesDir(null)
+            OpenWebUiApp(
+                ClientState(
+                    destination = Destination.CHAT,
+                    appearance = appearance,
+                    models = listOf(model),
+                    selectedModel = model,
+                    conversation = Conversation("c1", "Rendering Parity", listOf(msg)),
+                ),
+            ) {}
+        }
+
+        compose.onNodeWithText("Model reasoning").performClick()
+        compose.waitForIdle()
+        Thread.sleep(400)
+        val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        saveBitmap(uiAutomation.takeScreenshot(), File(outputDir!!, "parity_dark.png"))
+
+        compose.runOnIdle { appearance = Appearance.LIGHT }
+        compose.waitForIdle()
+        Thread.sleep(400)
+        saveBitmap(uiAutomation.takeScreenshot(), File(outputDir!!, "parity_light.png"))
+
+        assertTrue(File(outputDir!!, "parity_dark.png").length() > 1024)
+        assertTrue(File(outputDir!!, "parity_light.png").length() > 1024)
+    }
+
+    @Test
+    fun capturesAllTenMermaidDiagramVisuals() {
+        val batch1 = listOf(
+            "```mermaid\nflowchart LR\nA[Start] --> B{Valid?}\nB -->|Yes| C[Render]\n```",
+            "```mermaid\nsequenceDiagram\nClient->>Server: Prompt\nServer-->>Client: Stream\n```",
+            "```mermaid\nclassDiagram\nclass Renderer\nRenderer : +render()\n```",
+            "```mermaid\nstateDiagram-v2\n[*] --> Ready\nReady --> Streaming : start\n```",
+            "```mermaid\nerDiagram\nCHAT ||--o{ MESSAGE : contains\n```",
+        ).joinToString("\n\n")
+
+        val batch2 = listOf(
+            "```mermaid\ngantt\ntitle Schedule\ndateFormat YYYY-MM-DD\nsection Phase\nVerify :a1, 2026-12-01, 4d\n```",
+            "```mermaid\npie title Formats\n\"LaTeX\" : 55\n\"Mermaid\" : 45\n```",
+            "```mermaid\nmindmap\n  root((Markdown))\n    Math\n      KaTeX\n    Diagrams\n      Mermaid\n```",
+            "```mermaid\ngitGraph\n  commit\n  branch feat\n  commit\n```",
+            "```mermaid\ntimeline\n  title Releases\n  2025 : v1\n  2026 : v2\n```",
+        ).joinToString("\n\n")
+
+        var content by mutableStateOf(batch1)
         var darkMode by mutableStateOf(true)
         var rootView: View? = null
         var outputDir: File? = null
@@ -311,23 +452,9 @@ class MathAndMermaidUiTest {
             rootView = LocalView.current
             outputDir = LocalContext.current.getExternalFilesDir(null)
             OpenWebUiTheme(if (darkMode) Appearance.DARK else Appearance.LIGHT) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .safeDrawingPadding()
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp),
-                    ) {
-                        Text(
-                            if (darkMode) "Theme: Dark" else "Theme: Light",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Markdown(sampleMarkdown, Modifier.fillMaxWidth())
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                        Markdown(content, Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -335,21 +462,30 @@ class MathAndMermaidUiTest {
 
         val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
 
-        compose.waitUntil(timeoutMillis = 15_000) {
-            val wv = rootView?.let { findMermaidWebView(it) }
-            wv != null && hasRenderedSvg(wv)
+        compose.waitUntil(timeoutMillis = 20_000) {
+            rootView?.let { countRenderedMermaidWebViews(it) == 5 } == true
         }
         compose.waitForIdle()
-        Thread.sleep(500)
-        saveBitmap(uiAutomation.takeScreenshot(), File(outputDir!!, "verify_dark.png"))
+        Thread.sleep(600)
+        saveBitmap(uiAutomation.takeScreenshot(), File(outputDir!!, "mermaid_all_dark_1.png"))
+
+        compose.runOnIdle { content = batch2 }
+        compose.waitForIdle()
+        compose.waitUntil(timeoutMillis = 20_000) {
+            rootView?.let { countRenderedMermaidWebViews(it) == 5 } == true
+        }
+        compose.waitForIdle()
+        Thread.sleep(600)
+        saveBitmap(uiAutomation.takeScreenshot(), File(outputDir!!, "mermaid_all_dark_2.png"))
 
         compose.runOnIdle { darkMode = false }
         compose.waitForIdle()
+        compose.waitUntil(timeoutMillis = 20_000) {
+            rootView?.let { countRenderedMermaidWebViews(it) == 5 } == true
+        }
+        compose.waitForIdle()
         Thread.sleep(600)
-        saveBitmap(uiAutomation.takeScreenshot(), File(outputDir!!, "verify_light.png"))
-
-        assertTrue(File(outputDir!!, "verify_dark.png").length() > 1024)
-        assertTrue(File(outputDir!!, "verify_light.png").length() > 1024)
+        saveBitmap(uiAutomation.takeScreenshot(), File(outputDir!!, "mermaid_all_light.png"))
     }
 
     private fun saveBitmap(bitmap: Bitmap, dest: File) {
@@ -366,6 +502,18 @@ class MathAndMermaidUiTest {
             }
         }
         return null
+    }
+
+    private fun countRenderedMermaidWebViews(view: View): Int {
+        var count = 0
+        fun walk(v: View) {
+            if (v is WebView && v.tag == "mermaid-webview" && hasRenderedSvg(v)) count++
+            if (v is ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        walk(view)
+        return count
     }
 
     private fun hasRenderedSvg(webView: WebView): Boolean =

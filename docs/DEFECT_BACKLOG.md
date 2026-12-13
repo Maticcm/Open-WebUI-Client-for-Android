@@ -21,3 +21,7 @@ Track each unresolved gate separately from the historical review in [UI audit](U
 | W1 | P1 | Partial | A session-bound journal records confirmed import counts and displays an interruption warning after restart. A seeded recovery test passed. Actual process kill during a server write and safe resume remain unverified. |
 
 | I9 | P1 | Partial | Dialog window status bar icon contrast follows app appearance. Rename checked in both themes and with IME on API 37. Verify more overlays and Android versions before closing. |
+
+| I10 | P2 | Open | Mermaid Gantt date labels overlap at phone width in `verify-current/handoff-mermaid-light.png`. Evaluate adaptive sizing and accessible alternatives without changing diagram semantics. The isolated renderer's security and portability limitations are documented in [the renderer assessment](architecture/MERMAID_RENDERER_AUDIT.md). |
+
+| C3 | P1 | Partial | A chat opened while a server run is active blocks conflicting edits and sends and offers refresh. Voice dictation preserves the draft instead of auto-sending. Unknown run status remains permissive and concurrent starts after the check are not prevented. Verify actual multi-device races and recovery before claiming synchronization parity. |

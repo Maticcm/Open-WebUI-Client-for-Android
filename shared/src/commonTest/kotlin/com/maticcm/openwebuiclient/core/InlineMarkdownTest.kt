@@ -56,7 +56,10 @@ class InlineMarkdownTest {
     }
 
     @Test fun preservesLiteralLatexInsideInlineCodeAndUnclosedStreamingDelimiters() {
-        val codeAndUnclosed = parseInlineSegments("Use `\$x^2\$` or `\\(y\\)` while streaming \$\\frac{1}{")
+        val codeAndUnclosed = parseInlineSegments(
+            "Use `\$x^2\$` or `\\(y\\)` while streaming \$\\frac{1}{",
+            streaming = true,
+        )
         assertEquals(
             listOf(
                 InlineSegment.Text("Use "),
@@ -66,6 +69,48 @@ class InlineMarkdownTest {
                 InlineSegment.Text(" while streaming \$\\frac{1}{"),
             ),
             codeAndUnclosed,
+        )
+    }
+
+    @Test fun handlesCommonMarkEscapesAndAdjacentLatexDelimiters() {
+        val escaped = parseInlineSegments(
+            "\\*not italic\\*, \\_not italic\\_, \\# tag, 1\\. item, \\`code\\`, \\\\(x\\\\), and \\(n\\)th + \\[a\\].",
+        )
+        assertEquals(
+            listOf(
+                InlineSegment.Text("*not italic*, _not italic_, # tag, 1. item, `code`, \\(x\\), and "),
+                InlineSegment.Math("n", displayMode = false),
+                InlineSegment.Text("th + "),
+                InlineSegment.Math("a", displayMode = true),
+                InlineSegment.Text("."),
+            ),
+            escaped,
+        )
+    }
+
+    @Test fun autolinksPlainUrlsOutsideCodeAndMath() {
+        val segments = parseInlineSegments(
+            "See https://docs.openwebui.com/features, (www.example.org/path), <http://localhost:8080/health>, " +
+                "https://en.wikipedia.org/wiki/Function_(mathematics)! Not `https://ignored.local`.",
+        )
+        assertEquals(
+            listOf(
+                InlineSegment.Text("See "),
+                InlineSegment.Text("https://docs.openwebui.com/features", linkUrl = "https://docs.openwebui.com/features"),
+                InlineSegment.Text(", ("),
+                InlineSegment.Text("www.example.org/path", linkUrl = "https://www.example.org/path"),
+                InlineSegment.Text("), "),
+                InlineSegment.Text("http://localhost:8080/health", linkUrl = "http://localhost:8080/health"),
+                InlineSegment.Text(", "),
+                InlineSegment.Text(
+                    "https://en.wikipedia.org/wiki/Function_(mathematics)",
+                    linkUrl = "https://en.wikipedia.org/wiki/Function_(mathematics)",
+                ),
+                InlineSegment.Text("! Not "),
+                InlineSegment.Text("https://ignored.local", code = true),
+                InlineSegment.Text("."),
+            ),
+            segments,
         )
     }
 }

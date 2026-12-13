@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -79,6 +80,10 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+private fun WebView.registerMermaidBridge(bridge: MermaidJsBridge) {
+    addJavascriptInterface(bridge, "MermaidBridge")
+}
+
 internal class MermaidJsBridge(
     val nonce: String,
     private val onReadyCallback: () -> Unit,
@@ -86,6 +91,16 @@ internal class MermaidJsBridge(
     private val onErrorCallback: (renderId: String, message: String) -> Unit,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+    // Accessed only on the main thread, including inside the posted callbacks.
+    private var currentRenderId: String? = null
+
+    fun beginRender(renderId: String) {
+        currentRenderId = renderId
+    }
+
+    fun invalidateRender() {
+        currentRenderId = null
+    }
 
     @JavascriptInterface
     fun onReady(token: String) {
@@ -98,13 +113,17 @@ internal class MermaidJsBridge(
         if (token != nonce) return
         val w = width.toFloat().takeIf { it.isFinite() && it > 0f } ?: 320f
         val h = height.toFloat().takeIf { it.isFinite() && it > 0f } ?: 220f
-        mainHandler.post { onRenderedCallback(renderId, w, h) }
+        mainHandler.post {
+            if (renderId == currentRenderId) onRenderedCallback(renderId, w, h)
+        }
     }
 
     @JavascriptInterface
     fun onError(token: String, renderId: String, message: String) {
         if (token != nonce) return
-        mainHandler.post { onErrorCallback(renderId, message) }
+        mainHandler.post {
+            if (renderId == currentRenderId) onErrorCallback(renderId, message)
+        }
     }
 }
 
@@ -132,6 +151,15 @@ internal fun MermaidBlock(
     var offset by remember { mutableStateOf(Offset.Zero) }
     var renderState by remember { mutableStateOf<MermaidRenderState>(MermaidRenderState.Loading) }
     var lastGoodSize by remember { mutableStateOf<Pair<Float, Float>?>(null) }
+
+    LaunchedEffect(source) {
+        if (!streaming) {
+            lastGoodSize = null
+        }
+        if (renderState is MermaidRenderState.Error) {
+            renderState = MermaidRenderState.Loading
+        }
+    }
 
     val themeJson = remember(colors) { buildMermaidThemeJson(colors) }
     val streamingIncomplete = streaming && !closed
@@ -203,7 +231,7 @@ internal fun MermaidBlock(
             )
         }
 
-        if (streamingIncomplete || showSource) {
+        if (streamingIncomplete) {
             MermaidSourceView(source, reading)
         } else {
             val activeError = (renderState as? MermaidRenderState.Error)?.message
@@ -237,9 +265,9 @@ internal fun MermaidBlock(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(viewportHeight)
+                        .then(if (showSource) Modifier.heightIn(min = 120.dp) else Modifier.height(viewportHeight))
                         .clip(RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp))
-                        .background(colors.surfaceContainerLowest)
+                        .background(if (showSource) colors.surfaceContainer else colors.surfaceContainerLowest)
                         .onSizeChanged { containerSize = it },
                 ) {
                     HardenedMermaidWebView(
@@ -258,30 +286,35 @@ internal fun MermaidBlock(
                                 renderState = MermaidRenderState.Error(msg)
                             }
                         },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.matchParentSize().alpha(if (showSource) 0f else 1f),
                     )
-                    MermaidGestureOverlay(
-                        scale = scale,
-                        minScale = 1f,
-                        maxScale = 5f,
-                        allowUnzoomedPan = false,
-                        containerSize = containerSize,
-                        onTransform = { newScale, newOffset ->
-                            scale = newScale
-                            offset = newOffset
-                        },
-                        onDoubleTapToggle = {
-                            if (scale > 1.01f) {
-                                scale = 1f
-                                offset = Offset.Zero
-                            } else {
-                                scale = 2f
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .semantics { contentDescription = "Mermaid diagram" },
-                    )
+                    if (showSource) {
+                        MermaidSourceView(source, reading)
+                    } else {
+                        MermaidGestureOverlay(
+                            scale = scale,
+                            offset = offset,
+                            minScale = 1f,
+                            maxScale = 5f,
+                            allowUnzoomedPan = false,
+                            containerSize = containerSize,
+                            onTransform = { newScale, newOffset ->
+                                scale = newScale
+                                offset = newOffset
+                            },
+                            onDoubleTapToggle = {
+                                if (scale > 1.01f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = 2f
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .semantics { contentDescription = "Mermaid diagram" },
+                        )
+                    }
                 }
             }
         }
@@ -299,10 +332,12 @@ private fun MermaidSourceView(source: String, reading: ReadingPreferences) {
     ) {
         Text(
             text = source,
+            softWrap = false,
             style = TextStyle(
                 fontFamily = reading.typography.codeFont.family,
                 fontSize = 13.sp,
                 lineHeight = 20.sp,
+                fontFeatureSettings = CODE_FONT_FEATURES,
             ).forReading(reading, applyTypeface = false),
         )
     }
@@ -410,6 +445,7 @@ private fun MermaidFullscreenDialog(
                         )
                         MermaidGestureOverlay(
                             scale = scale,
+                            offset = offset,
                             minScale = 0.5f,
                             maxScale = 8f,
                             allowUnzoomedPan = true,
@@ -438,6 +474,7 @@ private fun MermaidFullscreenDialog(
 @Composable
 private fun MermaidGestureOverlay(
     scale: Float,
+    offset: Offset,
     minScale: Float,
     maxScale: Float,
     allowUnzoomedPan: Boolean,
@@ -447,6 +484,7 @@ private fun MermaidGestureOverlay(
     modifier: Modifier = Modifier,
 ) {
     val currentScale = androidx.compose.runtime.rememberUpdatedState(scale)
+    val currentOffset = androidx.compose.runtime.rememberUpdatedState(offset)
     val currentSize = androidx.compose.runtime.rememberUpdatedState(containerSize)
     val currentOnTransform = androidx.compose.runtime.rememberUpdatedState(onTransform)
     val currentDoubleTap = androidx.compose.runtime.rememberUpdatedState(onDoubleTapToggle)
@@ -458,11 +496,10 @@ private fun MermaidGestureOverlay(
             }
             .pointerInput(minScale, maxScale, allowUnzoomedPan) {
                 val touchSlop = viewConfiguration.touchSlop
-                var activeScale = currentScale.value
-                var activeOffset = Offset.Zero
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
-                    activeScale = currentScale.value
+                    var activeScale = currentScale.value
+                    var activeOffset = currentOffset.value
                     var accumulatedPan = 0f
                     var dragging = false
                     while (true) {
@@ -542,7 +579,7 @@ private fun HardenedMermaidWebView(
     val currentOnRendered = androidx.compose.runtime.rememberUpdatedState(onRendered)
     val currentOnError = androidx.compose.runtime.rememberUpdatedState(onError)
 
-    val bridge = remember(nonce) {
+    val bridge: MermaidJsBridge = remember(nonce) {
         MermaidJsBridge(
             nonce = nonce,
             onReadyCallback = { pageReady = true },
@@ -590,7 +627,7 @@ private fun HardenedMermaidWebView(
                 blockNetworkLoads = true
             }
 
-            addJavascriptInterface(bridge, "MermaidBridge")
+            registerMermaidBridge(bridge)
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
                     view: WebView?,
@@ -623,6 +660,7 @@ private fun HardenedMermaidWebView(
 
     DisposableEffect(webView) {
         onDispose {
+            bridge.invalidateRender()
             webView.stopLoading()
             webView.removeJavascriptInterface("MermaidBridge")
             webView.destroy()
@@ -635,6 +673,7 @@ private fun HardenedMermaidWebView(
         if (lastRenderedKey == key) return@LaunchedEffect
         lastRenderedKey = key
         val renderId = "r${++renderCounter}"
+        bridge.beginRender(renderId)
         val js = "window.renderMermaid && window.renderMermaid(" +
             "${JSONObject.quote(nonce)}, " +
             "${JSONObject.quote(renderId)}, " +
@@ -668,42 +707,96 @@ private fun Color.toHexCss(): String {
 
 private fun buildMermaidThemeJson(colors: ColorScheme): String {
     val dark = colors.background.luminance() < 0.5f
+    val onSurface = colors.onSurface.toHexCss()
+    val onSurfaceVariant = colors.onSurfaceVariant.toHexCss()
+    val nodeFill = colors.surfaceContainerHigh.toHexCss()
+    val secondaryFill = colors.surfaceContainer.toHexCss()
+    val tertiaryFill = colors.surfaceContainerLow.toHexCss()
+    val border = colors.outline.toHexCss()
+    val borderMuted = colors.outlineVariant.toHexCss()
+    val primary = colors.primary.toHexCss()
+    val primaryContainer = colors.primaryContainer.toHexCss()
+    val onPrimaryContainer = colors.onPrimaryContainer.toHexCss()
+    val secondaryContainer = colors.secondaryContainer.toHexCss()
+    val onSecondaryContainer = colors.onSecondaryContainer.toHexCss()
+
+    val accents = if (dark) {
+        listOf("#4F6D9A", "#5D7D6E", "#8A6A4B", "#7A5E8E", "#4E7D82", "#8E5A68", "#6C7D4C", "#5E6B8A")
+    } else {
+        listOf("#CFE0F8", "#CDE8DA", "#F5DEC9", "#E5D5F2", "#CBEAEF", "#F2D1DC", "#DFE9C8", "#D7DDF2")
+    }
+
     val vars = JSONObject().apply {
         put("darkMode", dark)
         put("background", "transparent")
-        put("primaryColor", colors.surfaceContainerHigh.toHexCss())
-        put("primaryTextColor", colors.onSurface.toHexCss())
-        put("primaryBorderColor", colors.outline.toHexCss())
-        put("lineColor", colors.onSurfaceVariant.toHexCss())
-        put("secondaryColor", colors.surfaceContainer.toHexCss())
-        put("tertiaryColor", colors.surfaceContainerLow.toHexCss())
-        put("textColor", colors.onSurface.toHexCss())
-        put("mainBkg", colors.surfaceContainerHigh.toHexCss())
-        put("nodeBorder", colors.outline.toHexCss())
-        put("clusterBkg", colors.surfaceContainerLow.toHexCss())
-        put("clusterBorder", colors.outlineVariant.toHexCss())
-        put("titleColor", colors.onSurface.toHexCss())
-        put("edgeLabelBackground", colors.surfaceContainer.toHexCss())
-        put("actorBkg", colors.surfaceContainerHigh.toHexCss())
-        put("actorBorder", colors.outline.toHexCss())
-        put("actorTextColor", colors.onSurface.toHexCss())
-        put("signalColor", colors.onSurface.toHexCss())
-        put("signalTextColor", colors.onSurface.toHexCss())
-        put("labelTextColor", colors.onSurface.toHexCss())
-        put("noteBkgColor", colors.secondaryContainer.toHexCss())
-        put("noteTextColor", colors.onSecondaryContainer.toHexCss())
-        put("noteBorderColor", colors.outlineVariant.toHexCss())
-        put("sectionBkgColor", colors.surfaceContainerHigh.toHexCss())
-        put("altSectionBkgColor", colors.surfaceContainerLow.toHexCss())
-        put("taskBkgColor", colors.primaryContainer.toHexCss())
-        put("taskTextColor", colors.onPrimaryContainer.toHexCss())
-        put("taskBorderColor", colors.primary.toHexCss())
-        put("activeTaskBkgColor", colors.primary.toHexCss())
-        put("activeTaskBorderColor", colors.primary.toHexCss())
-        put("gridColor", colors.outlineVariant.toHexCss())
-        put("pieTitleTextColor", colors.onSurface.toHexCss())
-        put("pieSectionTextColor", colors.onSurface.toHexCss())
-        put("pieLegendTextColor", colors.onSurface.toHexCss())
+        put("fontSize", "13px")
+        put("primaryColor", nodeFill)
+        put("primaryTextColor", onSurface)
+        put("primaryBorderColor", border)
+        put("lineColor", onSurfaceVariant)
+        put("secondaryColor", secondaryFill)
+        put("secondaryTextColor", onSurface)
+        put("secondaryBorderColor", borderMuted)
+        put("tertiaryColor", tertiaryFill)
+        put("tertiaryTextColor", onSurface)
+        put("tertiaryBorderColor", borderMuted)
+        put("textColor", onSurface)
+        put("mainBkg", nodeFill)
+        put("nodeBorder", border)
+        put("clusterBkg", tertiaryFill)
+        put("clusterBorder", borderMuted)
+        put("titleColor", onSurface)
+        put("edgeLabelBackground", secondaryFill)
+        put("actorBkg", nodeFill)
+        put("actorBorder", border)
+        put("actorTextColor", onSurface)
+        put("actorLineColor", onSurfaceVariant)
+        put("signalColor", onSurface)
+        put("signalTextColor", onSurface)
+        put("labelBoxBkgColor", secondaryFill)
+        put("labelBoxBorderColor", borderMuted)
+        put("labelTextColor", onSurface)
+        put("loopTextColor", onSurface)
+        put("noteBkgColor", secondaryContainer)
+        put("noteTextColor", onSecondaryContainer)
+        put("noteBorderColor", borderMuted)
+        put("activationBkgColor", primaryContainer)
+        put("activationBorderColor", border)
+        put("sequenceNumberColor", colors.onPrimary.toHexCss())
+        put("sectionBkgColor", nodeFill)
+        put("altSectionBkgColor", tertiaryFill)
+        put("sectionBkgColor2", secondaryFill)
+        put("taskBkgColor", accents[0])
+        put("taskTextColor", onSurface)
+        put("taskTextOutsideColor", onSurface)
+        put("taskTextDarkColor", onSurface)
+        put("taskTextLightColor", onSurface)
+        put("taskBorderColor", border)
+        put("activeTaskBkgColor", primaryContainer)
+        put("activeTaskBorderColor", primary)
+        put("doneTaskBkgColor", accents[1])
+        put("doneTaskBorderColor", border)
+        put("critBkgColor", accents[5])
+        put("critBorderColor", border)
+        put("gridColor", borderMuted)
+        put("todayLineColor", primary)
+        put("pieTitleTextColor", onSurface)
+        put("pieSectionTextColor", onSurface)
+        put("pieLegendTextColor", onSurface)
+        put("pieStrokeColor", border)
+        put("pieOuterStrokeColor", border)
+        put("commitLabelColor", onSurface)
+        put("commitLabelBackground", secondaryFill)
+        put("attributeBackgroundColorOdd", tertiaryFill)
+        put("attributeBackgroundColorEven", secondaryFill)
+        accents.forEachIndexed { idx, hex ->
+            put("pie${idx + 1}", hex)
+            put("git$idx", hex)
+            put("gitBranchLabel$idx", onSurface)
+            put("cScale$idx", hex)
+            put("cScalePeer$idx", border)
+            put("cScaleLabel$idx", onSurface)
+        }
     }
     return JSONObject().apply {
         put("dark", dark)

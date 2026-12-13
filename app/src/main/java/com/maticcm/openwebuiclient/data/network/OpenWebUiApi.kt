@@ -272,6 +272,19 @@ class OpenWebUiApi : OpenWebUiGateway {
             ?: throw ApiException(null, "The model did not return a usable title.")
     }
 
+    override suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): Int {
+        require(chatId.isNotBlank())
+        val (response, field) = try {
+            request(server, CHAT_PATH + listOf(chatId, "runs"), token).objectValue() to "run_ids"
+        } catch (failure: ApiException) {
+            if (failure.status !in listOf(404, 405, 501)) throw failure
+            request(server, listOf("api", "tasks", "chat", chatId), token).objectValue() to "task_ids"
+        }
+        val ids = response[field] as? JsonArray ?: throw invalidResponse()
+        if (ids.size > 1000 || ids.any { it !is JsonPrimitive || !it.isString || it.content.isBlank() }) throw invalidResponse()
+        return ids.distinct().size
+    }
+
     override suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary> {
         val history = getChatPages(server, token, CHAT_PATH + "", mapOf("include_folders" to "true"))
         val pinned = (request(server, CHAT_PATH + "pinned", token) as? JsonArray ?: throw invalidResponse())
