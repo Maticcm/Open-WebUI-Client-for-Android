@@ -1036,8 +1036,7 @@ internal class ClientViewModel(
     private fun rename(id: String, title: String) = authenticated { profile, session ->
         val name = title.trim().take(100)
         if (name.isEmpty()) return@authenticated
-        val chat = gateway.loadConversation(profile.endpoint, session.token, id)
-        val renamed = gateway.saveConversation(profile.endpoint, session.token, chat.copy(title = name))
+        val renamed = gateway.renameConversation(profile.endpoint, session.token, id, name)
         cache.put(renamed, android.os.SystemClock.elapsedRealtime())
         update {
             it.copy(

@@ -649,6 +649,17 @@ class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChan
         }
     }
 
+    override suspend fun renameConversation(
+        server: ServerEndpoint, token: String, id: String, title: String,
+    ): Conversation = withChatAccess(server, token) {
+        require(id.isNotBlank() && title.isNotBlank())
+        // Never reconstruct history from an older snapshot when only the title changed.
+        val payload = buildJsonObject { put("chat", buildJsonObject { put("title", title.trim()) }) }
+        val result = request(server, CHAT_PATH + id, token, body = payload).objectValue()
+        if (result.requiredString("id") != id) throw invalidResponse()
+        result.toConversation()
+    }
+
     override suspend fun saveConversation(
         server: ServerEndpoint,
         token: String,

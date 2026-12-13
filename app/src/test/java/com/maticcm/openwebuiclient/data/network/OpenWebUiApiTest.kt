@@ -745,6 +745,31 @@ class OpenWebUiApiTest {
     }
 
     @Test
+    fun renameOnlyWritesTitleWithoutReadingOrReplayingHistory() = runBlocking {
+        backend.enqueue(json("""{"id":"chat","title":"New","folder_id":"team","chat":{}}"""))
+        val renamed = api.renameConversation(lab(), "session", "chat", "  New  ")
+        assertEquals("New", renamed.title)
+        assertEquals("team", renamed.folderId)
+        val request = backend.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("""{"chat":{"title":"New"}}""", request.body.readUtf8())
+        assertEquals(1, backend.requestCount)
+    }
+
+    @Test
+    fun renameRejectsBlankNamesAndResponsesForAnotherConversation() {
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { api.renameConversation(lab(), "session", "chat", "   ") }
+        }
+        assertEquals(0, backend.requestCount)
+        backend.enqueue(json("""{"id":"other","title":"New","chat":{}}"""))
+        assertThrows(ApiException::class.java) {
+            runBlocking { api.renameConversation(lab(), "session", "chat", "New") }
+        }
+        assertEquals(1, backend.requestCount)
+    }
+
+    @Test
     fun chatSaveRetainsFolderAndTimestampWithoutSendingOrganizationFields() = runBlocking {
         val existing = """{"id":"chat","title":"Old","folder_id":"team","updated_at":1800000000,"chat":{}}"""
         backend.enqueue(json(existing))
