@@ -107,6 +107,76 @@ class ChatBetaLabTest {
         check(read.messages.last().modelId == fixtureId)
     }
 
+    @Test fun renameAndDeleteFromSidebarPreservesRemoteReply() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        val profiles = runBlocking { store.load() }
+        val profile = profiles.profiles.single { it.id == profiles.activeId }
+        val server = profile.endpoint
+        check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+        val session = runBlocking { checkNotNull(store.loadSession(profile)) }
+        val api = OpenWebUiApi()
+        val key = java.util.UUID.randomUUID().toString()
+        val title = "Sidebar " + key.take(8)
+        val renamed = "Načrt " + key.take(8)
+        val user = ChatMessage(key, Role.USER, "Test question")
+        val chat = runBlocking {
+            api.saveConversation(server, session.token, Conversation("", title, listOf(user), modelId = fixtureId))
+        }
+        var removed = false
+        try {
+            withChat { model ->
+                await(hasContentDescription("Conversations")).performClick()
+                await(hasText(title)).performTouchInput { longClick() }
+                await(hasText("Rename")).performClick()
+                val field = await(hasContentDescription("Conversation name") and hasSetTextAction())
+                field.performTextReplacement("   ")
+                await(hasText("Save name")).assertIsNotEnabled()
+                field.performTextReplacement("  $renamed  ")
+                val reply = ChatMessage(java.util.UUID.randomUUID().toString(), Role.ASSISTANT,
+                    "Reply from another device", modelId = fixtureId)
+                runBlocking {
+                    api.saveConversation(server, session.token, chat.copy(messages = chat.messages + reply))
+                }
+                await(hasText("Save name") and isEnabled()).performClick()
+                compose.waitUntil(20_000) {
+                    !model.state.value.isBusy && model.state.value.history.any { it.id == chat.id && it.title == renamed }
+                }
+                fun read() = runBlocking { api.loadConversation(server, session.token, chat.id) }
+                val saved = read()
+                check(saved.title == renamed && saved.messages.last().id == reply.id)
+                fun requestDelete() {
+                    await(hasText(renamed)).performTouchInput { longClick() }
+                    await(hasText("Delete")).performClick()
+                    await(hasText("Delete this conversation?")).assertIsDisplayed()
+                }
+                requestDelete()
+                await(hasText("Cancel")).performClick()
+                compose.waitUntil(5_000) { compose.onAllNodesWithText("Delete conversation").fetchSemanticsNodes().isEmpty() }
+                check(read().id == chat.id)
+                requestDelete()
+                await(hasText("Delete conversation")).performClick()
+                compose.waitUntil(20_000) {
+                    !model.state.value.isBusy && model.state.value.history.none { it.id == chat.id }
+                }
+                val failure = runCatching { read() }.exceptionOrNull()
+                check(failure is ApiException && failure.status in listOf(403, 404))
+                check(runBlocking { api.getHistory(server, session.token) }.none { it.id == chat.id })
+                removed = true
+                compose.onNodeWithText(renamed).assertDoesNotExist()
+            }
+        } finally {
+            if (!removed) runBlocking {
+                try {
+                    api.deleteConversation(server, session.token, chat.id)
+                } catch (error: ApiException) {
+                    if (error.status !in listOf(403, 404)) throw error
+                }
+            }
+        }
+    }
+
     @Test fun deleteMessageKeepsReparentedGrandchildOnRealServer() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))

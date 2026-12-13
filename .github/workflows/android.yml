@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          tasks=(:app:assembleDebug :app:testDebugUnitTest :shared:jvmTest :app:lintDebug)
+          tasks=(:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :shared:jvmTest :app:lintDebug)
           log="$RUNNER_TEMP/gradle.log"
           if ! ./gradlew "${tasks[@]}" 2>&1 | tee "$log"; then
             grep -q 'Received status code 429' "$log" || exit 1
