@@ -68,6 +68,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.channels.Channel
 import com.maticcm.openwebuiclient.core.ChatChanges
+import com.maticcm.openwebuiclient.core.readChatSnapshot
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -771,7 +772,13 @@ internal class ClientViewModel(
             val before = state.first { !it.isBusy && !it.isStreaming }
             if (session !== account || before.destination != Destination.CHAT) return
             val sidebar = try {
-                kotlinx.coroutines.withTimeoutOrNull(15_000) { readSidebar(profile, session, allowFallback = false) }
+                readChatSnapshot(shouldRetry = {
+                    val available = session === account && current.destination == Destination.CHAT && !current.isBusy
+                    if (!available) signals.trySend(Unit)
+                    available
+                }) {
+                    kotlinx.coroutines.withTimeoutOrNull(15_000) { readSidebar(profile, session, allowFallback = false) }
+                }
             } catch (failure: ApiException) {
                 null // Keep the last complete folder projection during network outages.
             } ?: continue
@@ -792,8 +799,13 @@ internal class ClientViewModel(
         if (before.id != chatId || current.sessionGeneration != generationId || session !== account) return null
         fun stillVisible() = current.visibleChat() === before && session === account &&
             current.sessionGeneration == generationId
+        // Renames and organization updates can replace the snapshot without changing the
+        // observed ID. Drop the stale read but keep listening for this chat.
+        fun nextIfReplaced(): Long? = 2_500L.takeIf {
+            current.visibleChat()?.id == chatId && session === account && current.sessionGeneration == generationId
+        }
         try {
-            val result = kotlinx.coroutines.withTimeoutOrNull(12_000) {
+            suspend fun snapshot() = kotlinx.coroutines.withTimeoutOrNull(12_000) {
                 val runs = try {
                     gateway.activeRuns(profile.endpoint, session.token, before.id)
                 } catch (failure: ApiException) {
@@ -804,7 +816,9 @@ internal class ClientViewModel(
                 check(remote.id == before.id)
                 remote to runs
             }
-            if (!stillVisible()) return null
+            // Active runs already poll with backoff. Idle chats may never see another signal.
+            val result = if ((current.activeServerRuns ?: 0) > 0) snapshot() else readChatSnapshot(::stillVisible) { snapshot() }
+            if (!stillVisible()) return nextIfReplaced()
             if (result != null) {
                 val (remote, runs) = result
                 if (before != remote) remember(remote)
@@ -815,7 +829,7 @@ internal class ClientViewModel(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            if (!stillVisible()) return null
+            if (!stillVisible()) return nextIfReplaced()
             if (failure is ApiException && failure.status in listOf(401, 403, 404)) {
                 // Reuse the normal access-loss path, including session expiry handling.
                 open(before.id, force = true)

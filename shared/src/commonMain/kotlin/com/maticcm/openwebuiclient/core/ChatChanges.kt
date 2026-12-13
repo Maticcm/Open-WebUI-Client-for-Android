@@ -13,6 +13,24 @@ data class ChatChange(val id: String?, val history: Boolean, val conversation: B
     fun affects(chatId: String) = conversation && chatId.isNotBlank() && (id == null || id == chatId)
 }
 
+/** A terminal socket event may be the last one. Retry only its idempotent snapshot read.
+ * Null denotes a timeout. Leave throttling and access errors to the caller. */
+suspend fun <T : Any> readChatSnapshot(
+    shouldRetry: () -> Boolean = { true },
+    read: suspend () -> T?,
+): T? {
+    for (wait in listOf(1_000L, 3_000L)) {
+        try {
+            read()?.let { return it }
+        } catch (failure: ApiException) {
+            if (failure.status != null && failure.status !in listOf(408, 500, 502, 503, 504)) throw failure
+        }
+        kotlinx.coroutines.delay(wait)
+        if (!shouldRetry()) return null
+    }
+    return read()
+}
+
 fun chatChange(packet: String): ChatChange? {
     if (!packet.startsWith("42[") || packet.length > MAX_EVENT_CHARS) return null
     val event = try {

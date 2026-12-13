@@ -3,6 +3,51 @@ package com.maticcm.openwebuiclient.core
 import kotlin.test.*
 
 class ChatChangesTest {
+    @Test fun oneTerminalSignalSurvivesTimeoutAndTemporaryServerFailure() = kotlinx.coroutines.test.runTest {
+        var attempts = 0
+        val snapshot = readChatSnapshot {
+            when (++attempts) {
+                1 -> null
+                2 -> throw ApiException(503, "Unavailable")
+                else -> "finished"
+            }
+        }
+        assertEquals("finished", snapshot)
+        assertEquals(3, attempts)
+    }
+
+    @Test fun leavingChatDuringBackoffSuppressesFurtherReads() = kotlinx.coroutines.test.runTest {
+        var visible = true
+        var attempts = 0
+        assertNull(readChatSnapshot<String>({ visible }) {
+            attempts++
+            visible = false
+            throw ApiException(null, "Disconnected", offline = true)
+        })
+        assertEquals(1, attempts)
+    }
+
+    @Test fun retriesStopOnAccessLossCancellationAndExhaustion() = kotlinx.coroutines.test.runTest {
+        for (status in listOf(401, 403, 404, 429, 500)) {
+            var attempts = 0
+            val error = assertFailsWith<ApiException> {
+                readChatSnapshot<String> {
+                    attempts++
+                    throw ApiException(status, "Failure")
+                }
+            }
+            assertEquals(status, error.status)
+            assertEquals(if (status == 500) 3 else 1, attempts)
+        }
+        var attempts = 0
+        assertNull(readChatSnapshot<String> { attempts++; null })
+        assertEquals(3, attempts)
+        assertFailsWith<kotlinx.coroutines.CancellationException> {
+            readChatSnapshot<String> { attempts++; throw kotlinx.coroutines.CancellationException() }
+        }
+        assertEquals(4, attempts)
+    }
+
     private fun invalidatesChat(packet: String, id: String) = chatChange(packet)?.affects(id) == true
 
     @Test fun listEventsAreScopedAndDoNotRefreshTheTranscript() {
