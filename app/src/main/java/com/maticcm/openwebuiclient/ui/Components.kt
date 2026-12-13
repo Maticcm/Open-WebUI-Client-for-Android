@@ -128,9 +128,21 @@ internal fun AppIcon(
             }
             Glyph.Chat -> poly(4, 5, 20, 5, 20, 16, 10, 16, 5, 20, 5, 16, 4, 16, 4, 5)
             Glyph.ChatPlus -> {
-                poly(4, 5, 20, 5, 20, 16, 10, 16, 5, 20, 5, 16, 4, 16, 4, 5)
-                line(9, 10.5, 15, 10.5)
-                line(12, 7.5, 12, 13.5)
+                val bubble = Path().apply {
+                    moveTo(12f * unit, 3f * unit)
+                    cubicTo(17.5f * unit, 3f * unit, 21.5f * unit, 6.5f * unit, 21.5f * unit, 11.5f * unit)
+                    cubicTo(21.5f * unit, 16.5f * unit, 17.5f * unit, 20f * unit, 12f * unit, 20f * unit)
+                    cubicTo(10.6f * unit, 20f * unit, 9.5f * unit, 19.8f * unit, 8.3f * unit, 19.4f * unit)
+                    lineTo(4f * unit, 20.8f * unit)
+                    cubicTo(3.4f * unit, 21f * unit, 3f * unit, 20.6f * unit, 3.2f * unit, 20f * unit)
+                    lineTo(4.4f * unit, 16.6f * unit)
+                    cubicTo(3.2f * unit, 15.1f * unit, 2.5f * unit, 13.5f * unit, 2.5f * unit, 11.5f * unit)
+                    cubicTo(2.5f * unit, 6.5f * unit, 6.5f * unit, 3f * unit, 12f * unit, 3f * unit)
+                    close()
+                }
+                drawPath(bubble, color, style = Stroke(stroke, join = StrokeJoin.Round))
+                line(8.7, 11.5, 15.3, 11.5)
+                line(12, 8.2, 12, 14.8)
             }
             Glyph.File -> {
                 poly(5, 3, 14, 3, 19, 8, 19, 21, 5, 21, 5, 3)

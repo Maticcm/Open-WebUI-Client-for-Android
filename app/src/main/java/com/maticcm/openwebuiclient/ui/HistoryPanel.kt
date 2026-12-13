@@ -349,16 +349,23 @@ internal fun HistoryPanel(
                     val dark = colors.surface.luminance() < 0.5f
                     val buttonColor = if (dark) Color.White else Color.Black
                     val iconColor = if (dark) Color.Black else Color.White
+                    val interaction = remember { MutableInteractionSource() }
+                    val down by interaction.collectIsPressedAsState()
+                    val scale = animateFloatAsState(if (down) .92f else 1f, UiMotion.settle(), label = "New chat press")
                     Box(
                         Modifier.size(Layout.touchTarget).graphicsLayer { alpha = if (state.isBusy) 0.45f else 1f }
                             .clip(RoundedCornerShape(50))
-                            .clickable(enabled = !state.isBusy, role = Role.Button, onClickLabel = "New Chat") {
+                            .clickable(interactionSource = interaction, indication = LocalIndication.current,
+                                enabled = !state.isBusy, role = Role.Button, onClickLabel = "New Chat") {
                                 onAction(ClientAction.NewChat)
                             }.semantics { contentDescription = "New Chat" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Box(Modifier.size(36.dp).background(buttonColor, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
-                            AppIcon(Glyph.ChatPlus, color = iconColor, size = 20.dp)
+                        Box(Modifier.size(40.dp).graphicsLayer {
+                            scaleX = scale.value
+                            scaleY = scale.value
+                        }.background(buttonColor, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                            AppIcon(Glyph.ChatPlus, color = iconColor, size = 22.dp)
                         }
                     }
                 }
