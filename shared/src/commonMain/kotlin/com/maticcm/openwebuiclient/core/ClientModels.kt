@@ -264,6 +264,7 @@ interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
     ): Conversation
     suspend fun duplicateConversation(server: ServerEndpoint, token: String, id: String): Conversation
     suspend fun forkConversation(server: ServerEndpoint, token: String, id: String, messageId: String): Conversation
+    suspend fun renameConversation(server: ServerEndpoint, token: String, id: String, title: String): Conversation
     suspend fun saveConversation(server: ServerEndpoint, token: String, conversation: Conversation): Conversation
     fun streamReply(
         server: ServerEndpoint,
