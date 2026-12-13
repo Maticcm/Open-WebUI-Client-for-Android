@@ -64,7 +64,11 @@ $deadline = (Get-Date).AddMinutes(35)
 do {
     if ($launcher -and $launcher.HasExited -and $launcher.ExitCode -ne 0) { throw "See $run\boot.err" }
     $health = & python -B $helper health 2>> "$run\startup.log"
-    if ($LASTEXITCODE -eq 0 -and ($health -join '') -match '"status"\s*:\s*"ok"') { break }
+    if ($LASTEXITCODE -eq 0) {
+        # The daemon answers during first-boot migration, before apps can launch.
+        $guest = $health -join '' | ConvertFrom-Json
+        if ($guest.status -eq 'ok' -and $guest.setup_pending -eq $false) { break }
+    }
     if ((Get-Date) -gt $deadline) { throw "No healthy iPhone. Inspect $run and $phone\qemu.err.log" }
     Start-Sleep 10
 } while ($true)

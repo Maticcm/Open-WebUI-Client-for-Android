@@ -33,7 +33,16 @@ private suspend fun HttpResponse.payload(): JsonObject {
 }
 
 /** Only the signed-in session is persisted. Chat drafts and transcripts are temporary. */
-internal class DarwinChat {
+internal class DarwinChat(persist: Boolean = true) {
+    private val ephemeral = MutableStateFlow(!persist)
+    val temporarySession = ephemeral.asStateFlow()
+
+    fun continueWithoutSaving() {
+        if (!current.value.restoringSession || current.value.isBusy) return
+        ephemeral.value = true
+        current.value = ClientState()
+    }
+
     private val http = HttpClient(Darwin) {
         followRedirects = false
         install(HttpTimeout) { requestTimeoutMillis = 180_000 }
@@ -54,7 +63,7 @@ internal class DarwinChat {
     fun newChat() = current.update { it.copy(conversation = null, draft = "", notice = null) }
 
     suspend fun disconnect() = request {
-        if (!SessionStore.clear()) throw ApiException(null, "Unlock your phone and try signing out again.")
+        if (!ephemeral.value && !SessionStore.clear()) throw ApiException(null, "Unlock your phone and try signing out again.")
         val user = account
         val server = current.value.activeProfile?.endpoint
         account = null
@@ -81,8 +90,16 @@ internal class DarwinChat {
 
     suspend fun restore() = request {
         current.update { it.copy(restoringSession = true) }
+        if (ephemeral.value) {
+            current.update { it.copy(restoringSession = false) }
+            return@request
+        }
         val saved = try {
             SessionStore.load()
+        } catch (_: KeychainEntitlementUnavailable) {
+            // Some externally signed builds cannot use a Keychain access group.
+            ephemeral.value = true
+            null
         } catch (_: Exception) {
             throw ApiException(null, "Unable to open the saved session. Unlock your iPhone and retry.")
         }
@@ -121,7 +138,7 @@ internal class DarwinChat {
         val token = auth["token"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: throw ApiException(null, "This server did not return a session. Check password sign-in support.")
         val user = Account(token, auth["name"]?.jsonPrimitive?.contentOrNull ?: email.trim())
-        open(server, user, remember = true)
+        open(server, user, remember = !ephemeral.value)
     }
 
     private suspend fun open(server: ServerEndpoint, user: Account, remember: Boolean) {

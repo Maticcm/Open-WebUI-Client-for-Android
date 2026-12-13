@@ -6,6 +6,8 @@ import kotlinx.serialization.json.Json
 import platform.CoreFoundation.*
 import platform.Security.*
 
+internal class KeychainEntitlementUnavailable : Exception()
+
 @Serializable
 internal class PhoneSession(val server: String, val token: String, val name: String)
 
@@ -47,6 +49,7 @@ internal object SessionStore {
             val result = alloc<CFTypeRefVar>()
             when (SecItemCopyMatching(fields, result.ptr)) {
                 errSecItemNotFound -> null
+                -34018 -> throw KeychainEntitlementUnavailable() // errSecMissingEntitlement
                 errSecSuccess -> {
                     val data: CFDataRef = checkNotNull(result.value).reinterpret()
                     try {

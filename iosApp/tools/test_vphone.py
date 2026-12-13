@@ -24,6 +24,21 @@ class VphoneTest(unittest.TestCase):
         self.out = self.stdout.start()
         self.addCleanup(self.stdout.stop)
 
+    def test_keyboard_rejects_unsupported_text_before_contact(self):
+        for text in ("", "a" * 513, "abc\ndef", "abc💬"):
+            with self.assertRaises(ValueError):
+                vphone.type_line(text)
+        self.socket.create_connection.assert_not_called()
+
+    def test_keyboard_uses_shift_without_submitting_input(self):
+        conn = self.socket.create_connection.return_value.__enter__.return_value
+        stream = conn.makefile.return_value.__enter__.return_value
+        stream.readline.return_value = b'{"QMP":{}}'
+        with patch.object(vphone, "command") as send:
+            vphone.type_line("a@.")
+        events = [c.kwargs["keys"] for c in send.call_args_list[1:]]
+        self.assertEqual([[k["data"] for k in chord] for chord in events], [["a"], ["shift", "2"], ["dot"]])
+
     def test_install_newest_valid_archive(self):
         with tempfile.TemporaryDirectory() as folder:
             older = Path(folder) / "older.ipa"
@@ -61,9 +76,10 @@ class VphoneTest(unittest.TestCase):
             kotlin = Path("iosApp/composeApp/src/iosMain/kotlin")
             network = (root / kotlin / "DarwinChat.kt").read_text(encoding="utf-8")
             self.assertIn(f'if (input == "{ENDPOINT}")', network)
-            self.assertIn("remember = !server.allowInsecure", network)
+            self.assertIn("remember = !ephemeral.value", network)
             self.assertNotIn(ENDPOINT, (source / kotlin / "DarwinChat.kt").read_text(encoding="utf-8"))
             ui = (root / kotlin / "MainViewController.kt").read_text(encoding="utf-8")
+            self.assertIn("DarwinChat(persist = false)", ui)
             self.assertIn('Action("Use HTTP test server"', ui)
             self.assertIn("Sign in over HTTP", ui)
             with self.assertRaises(FileExistsError):

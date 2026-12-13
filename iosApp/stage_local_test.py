@@ -51,11 +51,12 @@ def stage(source, destination):
         ("    val raw = input.trim().trimEnd('/')",
          f'    if (input == "{ENDPOINT}") return ServerEndpoint(input, allowInsecure = true)\n'
          "    val raw = input.trim().trimEnd('/')"),
-        ("open(server, user, remember = true)", "open(server, user, remember = !server.allowInsecure)"),
+
     ])
     replace(kotlin / "MainViewController.kt", [
         ('Label("Connect to your server", 32, strong = true)', 'Label("Local test only", 32, strong = true)'),
-        ("Use your Open WebUI email and password. Your session is stored in this iPhone’s Keychain.",
+        ("remember { DarwinChat() }", "remember { DarwinChat(persist = false) }"),
+        ("Sign in for this session only. Keychain is unavailable, so reopening the app will require sign-in.",
          f"HTTP to {ENDPOINT} is unencrypted. Use a disposable account only. The HTTP session is never saved."),
         ('Entry(address, "https://your.server", KeyboardType.Uri, idle, full) { address = it }',
          f'Action("Use HTTP test server", full, enabled = idle && address.isEmpty()) {{ address = "{ENDPOINT}" }}'),

@@ -139,6 +139,24 @@ def position(x, y):
             for axis, coord in (("x", x), ("y", y))]
 
 
+def type_line(text):
+    """Send one US keyboard line to the currently focused guest input."""
+    codes = {" ": "spc", ".": "dot", "-": "minus", ",": "comma", "/": "slash",
+             ":": "semicolon", "@": "2", "_": "minus", "?": "slash", "!": "1"}
+    if not text or len(text) > 512 or any(not (c.isascii() and c.isalnum()) and c not in codes for c in text):
+        raise ValueError("Expected 1 to 512 characters from the supported US keyboard subset")
+    with socket.create_connection(("127.0.0.1", 4455), timeout=5) as conn, conn.makefile("rwb") as stream:
+        if "QMP" not in json.loads(stream.readline()):
+            raise RuntimeError("Missing QMP greeting")
+        command(stream, "qmp_capabilities")
+        for char in text:
+            shift = char.isupper() or char in "@_:?!"
+            names = (["shift"] if shift else []) + [codes.get(char, char.lower())]
+            command(stream, "send-key", keys=[{"type": "qcode", "data": key} for key in names],
+                    **{"hold-time": 65})
+            time.sleep(.19)
+
+
 def gesture(x, y, end=None, ms=300):
     if not all(0 <= n <= 1 for n in (x, y, *(end or ()))) or not 1 <= ms <= 5000:
         raise ValueError("Use coordinates 0..1 and durations 1..5000 ms")
@@ -176,6 +194,7 @@ def cli(argv=None):
         sub.add_parser(op)
     for op in ("install", "verify"):
         sub.add_parser(op).add_argument("ipa", type=Path, nargs="?")
+    sub.add_parser("type", help="Read one US keyboard line from stdin without pressing Return")
     sub.add_parser("shot").add_argument("output", type=Path)
     sub.add_parser("perf").add_argument("seconds", type=float, nargs="?", default=3)
     for op in ("tap", "swipe"):
@@ -201,6 +220,8 @@ def cli(argv=None):
         output.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["powershell.exe", "-NoProfile", "-File", TOOLS / "vphone-ctl.ps1",
                         "-Screenshot", output], check=True, timeout=60)
+    elif args.op == "type":
+        type_line(sys.stdin.readline(515).rstrip("\r\n"))
     elif args.op == "tap":
         gesture(args.x, args.y)
     elif args.op == "swipe":

@@ -90,6 +90,7 @@ private fun Entry(value: String, hint: String, type: KeyboardType, enabled: Bool
 
 @Composable
 private fun Connect(state: ClientState, chat: DarwinChat) {
+    val temporary by chat.temporarySession.collectAsState()
     var address by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -104,12 +105,15 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
             state.notice?.let {
                 Label(it, secondary = true)
                 Action("Retry", full, enabled = idle, filled = true) { scope.launch { chat.restore() } }
+                Action("Sign in without saving", full, enabled = idle) { chat.continueWithoutSaving() }
+                Label("A previous session may return when you reopen the app.", 14, secondary = true)
                 Action("Forget saved session", full, enabled = idle) { scope.launch { chat.disconnect() } }
             }
             return@Column
         }
         Label("Connect to your server", 32, strong = true)
-        Label("Use your Open WebUI email and password. Your session is stored in this iPhone’s Keychain.",
+        Label(if (temporary) "Sign in for this session only. Keychain is unavailable, so reopening the app will require sign-in."
+            else "Use your Open WebUI email and password. Your session is stored in this iPhone’s Keychain.",
             16, secondary = true, modifier = Modifier.padding(bottom = 16.dp))
         Entry(address, "https://your.server", KeyboardType.Uri, idle, full) { address = it }
         Entry(email, "Email", KeyboardType.Email, idle, full) { email = it }
