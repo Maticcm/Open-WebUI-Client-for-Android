@@ -233,7 +233,11 @@ class ChatBetaLabTest {
         }
     }
 
-    @Test fun stopActualStreamingResponseAndReloadPartial() {
+    @Test fun stopActualStreamingResponseAndReloadPartial() = interruptLiveReply(false)
+
+    @Test fun disconnectedStreamKeepsVisibleTextWithoutReplaying() = interruptLiveReply(true)
+
+    private fun interruptLiveReply(disconnect: Boolean) {
         assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
         val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
@@ -244,24 +248,44 @@ class ChatBetaLabTest {
             val session = checkNotNull(store.loadSession(profile))
             val api = OpenWebUiApi()
             var chatId: String? = null
+            val question = if (disconnect) "Show the interrupted demo" else prompt
+            var writes = 0
+            var requests = 0
             val tracking = object : OpenWebUiGateway by api {
                 override suspend fun saveConversation(server: ServerEndpoint, token: String, conversation: Conversation): Conversation =
-                    api.saveConversation(server, token, conversation).also { chatId = it.id }
+                    api.saveConversation(server, token, conversation).also { chatId = it.id; writes++ }
+
+                override fun streamReply(server: ServerEndpoint, token: String, modelId: String, messages: List<ChatMessage>) =
+                    api.streamReply(server, token, modelId, messages).onStart { requests++ }
             }
             val model = ClientViewModel(tracking, store)
             try {
                 withTimeout(60_000) {
                     model.state.first { !it.isBusy && it.models.isNotEmpty() }
                     model.dispatch(ClientAction.SelectModel(fixtureId))
-                    model.dispatch(ClientAction.Draft(prompt))
+                    model.dispatch(ClientAction.Draft(question))
                     model.dispatch(ClientAction.Send)
-                    model.state.first { it.isStreaming && it.conversation?.messages?.lastOrNull()?.text?.isNotEmpty() == true }
-                    model.dispatch(ClientAction.Stop)
+                    if (!disconnect) {
+                        model.state.first { it.isStreaming && it.conversation?.messages?.lastOrNull()?.text?.isNotEmpty() == true }
+                        model.dispatch(ClientAction.Stop)
+                    }
                     val stopped = model.state.first { !it.isBusy }
                     val partial = checkNotNull(stopped.conversation?.messages?.lastOrNull()?.text)
                     check(partial.isNotBlank() && partial.length < 200)
-                    check(!stopped.staleConversation)
-                    check(api.loadConversation(profile.endpoint, session.token, checkNotNull(chatId)).messages.last().text == partial)
+                    val id = checkNotNull(chatId)
+                    if (disconnect) {
+                        check(stopped.staleConversation && stopped.conversation?.unconfirmedReply == true)
+                        check(partial.startsWith("## A readable"))
+                        check(stopped.notice?.contains("interrupted") == true)
+                        model.dispatch(ClientAction.Send)
+                        model.dispatch(ClientAction.OpenConversation(id))
+                        val read = model.state.first { !it.isBusy && !it.staleConversation }
+                        check(read.conversation?.messages?.single()?.text == question)
+                        check(writes == 1 && requests == 1)
+                    } else {
+                        check(!stopped.staleConversation)
+                        check(api.loadConversation(profile.endpoint, session.token, id).messages.last().text == partial)
+                    }
                 }
             } finally {
                 chatId?.let { api.deleteConversation(profile.endpoint, session.token, it) }

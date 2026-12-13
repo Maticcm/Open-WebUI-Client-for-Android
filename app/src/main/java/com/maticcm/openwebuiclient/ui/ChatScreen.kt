@@ -183,7 +183,7 @@ internal fun ChatScreen(
             Row(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 val pending = chat?.unconfirmedReply == true
-                Text(if (pending) "Save unconfirmed. Copy this reply before leaving or reloading." else "Offline · Saved copy",
+                Text(if (pending) "Copy this reply before leaving or reloading. It may be missing from history." else "Offline · Saved copy",
                     Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 InkButton(if (pending) "Reload" else "Retry", { state.conversation?.let { onAction(ClientAction.OpenConversation(it.id)) } },

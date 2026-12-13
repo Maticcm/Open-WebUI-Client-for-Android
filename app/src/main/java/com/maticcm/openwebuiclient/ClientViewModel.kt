@@ -1086,13 +1086,15 @@ internal class ClientViewModel(
             stopRequested = false
             throw cancelled
         } catch (error: Exception) {
-            if (awaitingSave && error is ApiException && error.status !in listOf(401, 403, 404)) {
-                // A failed acknowledgement may still have committed. Keep the exact reply for
-                // copying and reconcile by reading, never replay a generation or a write.
+            val interrupted = !awaitingSave && (response.isNotEmpty() || reasoning.isNotEmpty())
+            if ((awaitingSave || interrupted) && error is ApiException && error.status !in listOf(401, 403, 404)) {
+                // A failed acknowledgement may still have committed. An interrupted stream
+                // has no final write. In both cases reload by reading, never replay a turn.
                 cache.remove(branch.id)
                 reloadChatId = branch.id
                 update { it.copy(conversation = branch.withReply(message()).copy(unconfirmedReply = true),
-                    staleConversation = true, notice = null) }
+                    staleConversation = true,
+                    notice = if (interrupted) "Response interrupted. This partial reply is only on this device." else null) }
             } else {
                 update { it.copy(conversation = previous) }
                 throw error

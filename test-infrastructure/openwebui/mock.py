@@ -67,7 +67,8 @@ class FixtureHandler(BaseHTTPRequestHandler):
         messages = request.get("messages", [])
         last_user = next((message.get("content") for message in reversed(messages)
                           if isinstance(message, dict) and message.get("role") == "user"), None)
-        reading_demo = last_user == "Show the reading demo"
+        truncated = last_user == "Show the interrupted demo"
+        reading_demo = truncated or last_user == "Show the reading demo"
         long_demo = last_user == "Show the scroll demo"
         image_resolved = isinstance(last_user, list) and any(
             isinstance(part, dict) and part.get("type") == "image_url" and
@@ -100,6 +101,9 @@ class FixtureHandler(BaseHTTPRequestHandler):
                 ])
                 events.append(f"data: {json.dumps(event)}\n\n")
             events.append("data: [DONE]\n\n")
+            if truncated:
+                # Sources, reasoning, then one text delta. End without finish_reason or [DONE].
+                events = events[:3]
             parts = [event.encode() for event in events]
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")

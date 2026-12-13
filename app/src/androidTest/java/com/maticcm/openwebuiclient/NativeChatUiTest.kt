@@ -93,6 +93,23 @@ class NativeChatUiTest {
         compose.runOnIdle { assertEquals(listOf(ClientAction.DeleteMessage("chat", "a")), actions) }
     }
 
+    @Test fun incompleteReplyOffersReadOnlyRecovery() {
+        val model = ChatModel("m", "Model")
+        val chat = com.maticcm.openwebuiclient.core.Conversation("chat", "Chat", listOf(
+            com.maticcm.openwebuiclient.core.ChatMessage("q", com.maticcm.openwebuiclient.core.Role.USER, "Question"),
+            com.maticcm.openwebuiclient.core.ChatMessage("a", com.maticcm.openwebuiclient.core.Role.ASSISTANT, "Partial reply"),
+        ), unconfirmedReply = true)
+        val state = ClientState(conversation = chat, selectedModel = model, models = listOf(model),
+            destination = Destination.CHAT, staleConversation = true, draft = "Keep this draft")
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent { OpenWebUiApp(state) { actions.add(it) } }
+        compose.onNodeWithText("Partial reply").assertExists()
+        compose.onNodeWithText("Copy this reply", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Send message").assertIsNotEnabled()
+        compose.onNodeWithText("Reload").performClick()
+        compose.runOnIdle { assertEquals(listOf(ClientAction.OpenConversation("chat")), actions) }
+    }
+
     @Test fun activeServerRunKeepsDraftAndOffersRefresh() {
         val message = com.maticcm.openwebuiclient.core.ChatMessage("q", com.maticcm.openwebuiclient.core.Role.USER, "Question")
         val model = ChatModel("m", "Model")

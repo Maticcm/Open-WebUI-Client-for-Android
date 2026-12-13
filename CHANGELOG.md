@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep an interrupted Android reply visible for copying before you reload server history.
+
 - Share reply decoding across platforms. The experimental iPhone client now streams temporary replies and restores the prompt when stopped.
 
 - Ignore delayed Android audio-focus events after starting another voice call.
