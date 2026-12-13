@@ -5,7 +5,8 @@ param(
     [switch]$WaitForImage,
     [switch]$LocalTest,
     [switch]$AlreadyRunning,
-    [ValidateRange(2,8)][int]$Cores = 6,
+    [ValidateRange(2,8)][int]$Cores = 4,
+    [ValidateRange(256,4096)][int]$CacheMiB = 1024,
     [string]$Evidence = "$env:LOCALAPPDATA\OpenWebUI-testing\runs"
 )
 $ErrorActionPreference = 'Stop'
@@ -49,7 +50,7 @@ if (!$AlreadyRunning) {
     $priorCache = $env:VPHONE_TB_SIZE
     $priorDriver = $env:VK_LOADER_DRIVERS_SELECT
     try {
-        $env:VPHONE_TB_SIZE = '4096'
+        $env:VPHONE_TB_SIZE = $CacheMiB.ToString()
         $env:VK_LOADER_DRIVERS_SELECT = '*nv-vk64.json'
         $launcher = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList @(
             '-NoProfile', '-File', ('"{0}\vphone.ps1"' -f $program), '-VM', ('"{0}"' -f $phone),

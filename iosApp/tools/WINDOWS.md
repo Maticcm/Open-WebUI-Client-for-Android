@@ -26,7 +26,7 @@ $lab = "$env:LOCALAPPDATA\OpenWebUI-testing"
 ./iosApp/tools/build-phone.ps1 -AlreadyRunning
 ```
 
-Omit -BuildOnly for automatic boot, install and launch. Use -WaitForImage during the initial make. Use -AlreadyRunning only when the local phone owns ports 4455 and 4456. On the 16-core Ryzen 9 with 32 GiB RAM the launcher requests six guest CPUs, 8 GiB guest RAM and a 4 GiB translation cache to leave space for Android. It selects the NVIDIA Vulkan manifest for its child process. Confirm RTX 3080 selection in qemu.err.log. This configuration still needs benchmarking.
+Omit -BuildOnly for automatic boot, install and launch. Use -WaitForImage during the initial make. Use -AlreadyRunning only when the local phone owns ports 4455 and 4456. On the 16-core Ryzen 9 with 32 GiB RAM the launcher requests four guest CPUs, 8 GiB guest RAM and a 1 GiB translation cache. Override the defaults with `-Cores` and `-CacheMiB` when starting a new guest. It selects the NVIDIA Vulkan manifest for its child process. Confirm RTX 3080 selection in qemu.err.log. This configuration still needs benchmarking.
 
 For the isolated HTTP fixture only, check that the host responds and build a separate app. Use disposable test data. Never publish this variant.
 

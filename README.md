@@ -15,7 +15,7 @@ This branch contains a Compose Multiplatform app and a SwiftUI host. Physical iP
 
 Use [the build guide](iosApp/README.md) to create an unsigned ARM64 IPA. Sign it with Feather before installing. Connect to an HTTPS Open WebUI server with password access and at least one model. Try a follow-up question, relaunch to check Keychain restoration, then sign out from the model menu.
 
-Conversations are temporary. Replies arrive as complete messages. Server history, streaming, attachments and voice are still in development. The client connects directly to your server and includes no analytics.
+Conversations are temporary. Replies stream as they arrive. Tap **Stop** to keep the partial reply and edit or resend your prompt. Server history, attachments and voice are still in development. The client connects directly to your server and includes no analytics.
 
 ## Contributing
 
