@@ -95,6 +95,7 @@ import com.maticcm.openwebuiclient.core.AttachmentProgress
 import com.maticcm.openwebuiclient.core.AttachmentStage
 import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.ClientAction
+import com.maticcm.openwebuiclient.core.canAttachRecording
 import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.ReadingPreferences
 import com.maticcm.openwebuiclient.core.Role
@@ -114,6 +115,17 @@ internal fun ChatScreen(
     val voice = LocalVoice.current
     val scrollStates = rememberSaveableStateHolder()
     val chat = state.conversation
+    if (state.recordingUploadFailed) {
+        val discard = { onAction(ClientAction.DismissAttachmentError) }
+        InkDialog("Recording couldn’t be attached", discard, "Retry upload",
+            { onAction(ClientAction.RetryRecording) }, enabled = state.canAttachRecording(),
+            dismissible = false, showCancel = false) {
+            Text(state.attachmentError.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+            Text("Your recording is still in memory. Retrying may create another copy on the server.",
+                style = MaterialTheme.typography.bodySmall)
+            InkButton("Discard recording", discard, filled = false, destructive = true)
+        }
+    }
     var revisionId by rememberSaveable(chat?.id) { mutableStateOf<String?>(null) }
     var deletingId by rememberSaveable(chat?.id) { mutableStateOf<String?>(null) }
     val canEdit = state.chatEditAllowed && chat?.supportsBranchEdits == true && !state.staleConversation &&

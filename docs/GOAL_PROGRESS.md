@@ -21,7 +21,7 @@ Run `python docs/check_parity.py --write` after reviewing evidence. The denomina
 
 ## Active work
 
-- MEDIA-07.09 added recording attachments in 9fc9024. Android CI 49177864378 passed shared and mock upload tests and compiled the device test. Verify the recording menu, attachment chip, server processing and draft removal on a disposable device. An upload failure currently requires recording again.
+- MEDIA-07.09 added recording attachments in 9fc9024. Android CI 49177864378 passed shared and mock upload tests and compiled the device test. Verify the recording menu, attachment chip, server processing and draft removal on a disposable device. Failed uploads now offer manual retry or discard while the original chat and session remain active. Exercise both actions on device before marking verified.
 
 - AUTH-03.02 passed the Dex path. Pixel 10 API 37 dark-mode inspection found the initial browser action hard to distinguish from text. Added a thin outline, then launched Chrome and returned to cancel via emulator MCP. OnboardingLabTest.browserCancellation passed. BrowserSessionLiveLabTest exercised the app action through chat entry on 0.13.5 and 0.14.0 with simulated approval. OnboardingLabTest.dexBrowserRoundTrip then passed in Chrome against Dex 2.42.0 using a mock identity connector on both versions. Both servers recorded OIDC login 302, callback 307, session authorization 200 and exchange 200. The test foregrounded the app and checked the native editor.
 

@@ -1,5 +1,8 @@
 package com.maticcm.openwebuiclient
 
+import com.maticcm.openwebuiclient.core.RecordedAudioSource
+import com.maticcm.openwebuiclient.core.RecordingRetry
+import com.maticcm.openwebuiclient.core.canAttachRecording
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.maticcm.openwebuiclient.core.InterruptedReply
@@ -80,6 +83,13 @@ internal class ClientViewModel(
     private val current get() = state.value
     private var account: Account? = null
     private var generation = UUID.randomUUID().mostSignificantBits
+    private var recordingRetry: RecordingRetry? = null
+
+    override fun onCleared() {
+        recordingRetry?.dispose()
+        super.onCleared()
+    }
+
     private var work: Job? = null
     private var stopRequested = false
     private data class PendingUserSave(
@@ -295,6 +305,13 @@ internal class ClientViewModel(
             ClientAction.CancelUpload -> if (current.attachmentProgress != null) {
                 work?.cancel()
                 update { it.copy(attachmentError = "Upload canceled. Choose the file again to retry.") }
+            }
+            ClientAction.RetryRecording -> {
+                val retry = recordingRetry ?: return
+                if (retry.matches(current) && current.canAttachRecording() && work?.isCompleted != false && account != null) {
+                    recordingRetry = null
+                    attachFiles(retry.upload)
+                }
             }
             ClientAction.DismissAttachmentError -> update { it.copy(attachmentError = null) }
             is ClientAction.Draft -> update { it.copy(draft = action.text.take(12_000)) }
@@ -1065,6 +1082,7 @@ internal class ClientViewModel(
             action.sources.forEach { it.dispose() }
             return
         }
+        val generation = current.sessionGeneration
         val space = MaxDraftAttachments - current.draftAttachments.size
         if (space <= 0) {
             update { it.copy(attachmentError = "You can attach up to $MaxDraftAttachments files per message.") }
@@ -1088,12 +1106,18 @@ internal class ClientViewModel(
                             update { it.copy(attachmentProgress = AttachmentProgress(file.name, AttachmentStage.PROCESSING)) }
                         }
                         update { it.copy(draftAttachments = it.draftAttachments + saved) }
-                    } catch (error: ApiException) {
-                        if (error.status == 401) throw error
-                        if (failure == null) {
-                            val retry = if (source is com.maticcm.openwebuiclient.core.RecordedAudioSource)
-                                "Record again to retry." else "Choose the file again to retry."
-                            failure = listOfNotNull(name, error.message, retry).joinToString(" ")
+                    } catch (error: Exception) {
+                        if (error is CancellationException || (error is ApiException && error.status == 401)) throw error
+                        if (source is RecordedAudioSource && name != null && action.sources.size == 1) {
+                            val retry = RecordingRetry(action, generation)
+                            if (!retry.matches(current)) throw error
+                            failure = this@ClientViewModel.failure(error)
+                            recordingRetry = retry
+                            update { it.copy(attachmentError = failure, recordingUploadFailed = true) }
+                        } else if (error !is ApiException) {
+                            throw error
+                        } else if (failure == null) {
+                            failure = listOfNotNull(name, error.message, "Choose the file again to retry.").joinToString(" ")
                         }
                     } finally {
                         update { it.copy(attachmentProgress = null) }
@@ -1103,7 +1127,7 @@ internal class ClientViewModel(
                     .takeIf { action.sources.size > space }
                 update { it.copy(attachmentError = failure ?: limit) }
             } finally {
-                action.sources.forEach { it.dispose() }
+                if (recordingRetry?.upload !== action) action.sources.forEach { it.dispose() }
             }
         }
     }
@@ -1610,7 +1634,16 @@ internal class ClientViewModel(
 
     private inline fun update(transform: (ClientState) -> ClientState) {
         val before = current
-        mutableState.update(transform)
+        mutableState.update { state ->
+            val next = transform(state)
+            if (next.recordingUploadFailed && (next.attachmentError == null || recordingRetry?.matches(next) != true))
+                next.copy(recordingUploadFailed = false, attachmentError = null)
+            else next
+        }
+        if (!current.recordingUploadFailed) {
+            recordingRetry?.dispose()
+            recordingRetry = null
+        }
         if (before.draft != current.draft || before.draftAttachments != current.draftAttachments ||
             before.conversation?.id != current.conversation?.id || before.alternateDrafts != current.alternateDrafts ||
             (before.selectedModel?.id != current.selectedModel?.id && (current.draft.isNotEmpty() || current.draftAttachments.isNotEmpty())) ||

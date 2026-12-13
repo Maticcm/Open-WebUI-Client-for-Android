@@ -25,6 +25,29 @@ class NativeChatUiTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    fun failedRecordingRequiresExplicitRetryOrDiscard() {
+        val model = ChatModel("voice", "Voice")
+        var state by mutableStateOf(ClientState(
+            activeProfile = ServerProfile("fixture", "Fixture", ServerEndpoint("https://test.invalid")),
+            models = listOf(model), selectedModel = model, destination = Destination.CHAT,
+            captureSessionId = "session", fileUploadAllowed = true, draft = "Keep this",
+            attachmentError = "Connection lost", recordingUploadFailed = true, isBusy = true,
+        ))
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent { OpenWebUiApp(state) { actions.add(it) } }
+        compose.onNodeWithText("Retry upload").assertIsNotEnabled()
+        compose.runOnIdle {
+            assertEquals(emptyList<ClientAction>(), actions)
+            state = state.copy(isBusy = false)
+        }
+        compose.onNodeWithText("Retry upload").assertIsEnabled().performClick()
+        compose.onNodeWithText("Discard recording").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(ClientAction.RetryRecording, ClientAction.DismissAttachmentError), actions)
+        }
+    }
+
+    @Test
     fun filtersLargeCatalogAndSelectsLastModel() {
         val models = List(1000) { ChatModel("id-$it", "Local model $it") }
         var state by mutableStateOf(ClientState(

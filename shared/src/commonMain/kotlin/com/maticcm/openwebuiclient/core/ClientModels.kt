@@ -136,6 +136,7 @@ data class ClientState(
     val fileUploadAllowed: Boolean = false,
     val draftAttachments: List<ChatAttachment> = emptyList(),
     val attachmentProgress: AttachmentProgress? = null,
+    val recordingUploadFailed: Boolean = false,
     val attachmentError: String? = null,
     val isSending: Boolean = false,
     val isBusy: Boolean = false,
@@ -180,6 +181,7 @@ sealed interface ClientAction {
     data object SignOut : ClientAction
     data object DismissNotice : ClientAction
     data object CancelUpload : ClientAction
+    data object RetryRecording : ClientAction
     data object DismissAttachmentError : ClientAction
     data class Draft(val text: String) : ClientAction
     data class AttachFiles(
