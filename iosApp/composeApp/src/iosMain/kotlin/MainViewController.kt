@@ -235,6 +235,82 @@ private fun Reply(message: ChatMessage, streaming: Boolean, interrupted: Boolean
 
 @Composable
 private fun Answer(text: String, streaming: Boolean) {
+    val blocks = remember(text) { parseMarkdown(text) }
+    SelectionContainer {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            blocks.forEachIndexed { index, block ->
+                val live = streaming && index == blocks.lastIndex
+                when (block) {
+                    is MarkdownBlock.Text -> InlineBody(block.body, live, block.level)
+                    is MarkdownBlock.Item -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Label(when (block.checked) {
+                            true -> "☑"
+                            false -> "☐"
+                            null -> block.marker
+                        })
+                        InlineBody(block.body, live)
+                    }
+                    is MarkdownBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
+                        Spacer(Modifier.width(3.dp).fillMaxHeight().background(Ink.current.copy(alpha = .22f)))
+                        Spacer(Modifier.width(12.dp))
+                        InlineBody(block.body, live)
+                    }
+                    is MarkdownBlock.Code -> SourcePanel(block.language, block.displaySource)
+                    is MarkdownBlock.Math -> SourcePanel("LaTeX", block.latex)
+                    is MarkdownBlock.Mermaid -> SourcePanel("Mermaid", block.source)
+                    is MarkdownBlock.Table -> ReplyTable(block, live)
+                    MarkdownBlock.Rule -> Hairline()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Hairline() {
+    Spacer(Modifier.fillMaxWidth().height(1.dp).background(Ink.current.copy(alpha = .12f)))
+}
+
+@Composable
+private fun SourcePanel(language: String, source: String) {
+    Column(Modifier.fillMaxWidth().background(Ink.current.copy(alpha = .055f), RoundedCornerShape(12.dp))
+        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (language.isNotBlank()) Label(language, 13, secondary = true)
+        BasicText(source.trimEnd('\n'), Modifier.horizontalScroll(rememberScrollState()),
+            style = TextStyle(color = Ink.current, fontFamily = FontFamily.Monospace,
+                fontSize = 14.sp, lineHeight = 21.sp))
+    }
+}
+
+@Composable
+private fun ReplyTable(table: MarkdownBlock.Table, streaming: Boolean) {
+    val count = table.rows.maxOfOrNull { it.size } ?: return
+    if (count == 0) return
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cell = maxOf(112.dp, maxWidth / count)
+        Column(Modifier.horizontalScroll(rememberScrollState()).width(cell * count)) {
+            table.rows.forEachIndexed { rowIndex, row ->
+                if (rowIndex > 0) Hairline()
+                Row {
+                    row.forEachIndexed { col, value ->
+                        val alignment = when (table.alignments.getOrNull(col)) {
+                            ColumnAlignment.RIGHT -> Alignment.TopEnd
+                            ColumnAlignment.CENTER -> Alignment.TopCenter
+                            else -> Alignment.TopStart
+                        }
+                        Box(Modifier.width(cell).padding(horizontal = 6.dp, vertical = 7.dp), alignment) {
+                            InlineBody(value, streaming && rowIndex == table.rows.lastIndex,
+                                if (rowIndex == 0) 4 else 0)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineBody(text: String, streaming: Boolean, level: Int = 0) {
     val styled = remember(text, streaming) {
         buildAnnotatedString {
             parseInlineSegments(text, streaming = streaming).forEach { segment ->
@@ -249,7 +325,12 @@ private fun Answer(text: String, streaming: Boolean) {
             }
         }
     }
-    SelectionContainer {
-        BasicText(styled, style = TextStyle(color = Ink.current, fontSize = 17.sp, lineHeight = 25.sp))
+    val size = when (level) {
+        1 -> 25
+        2 -> 22
+        3 -> 19
+        else -> 17
     }
+    BasicText(styled, style = TextStyle(color = Ink.current, fontSize = size.sp,
+        lineHeight = (size + 8).sp, fontWeight = if (level > 0) FontWeight.SemiBold else FontWeight.Normal))
 }
