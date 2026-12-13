@@ -135,9 +135,8 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
     val idle = !state.isBusy
     val messages = state.conversation?.messages.orEmpty()
     val list = rememberLazyListState()
-    LaunchedEffect(messages.size, idle) {
-        if (!idle) list.animateScrollToItem(messages.size)
-        else if (messages.isNotEmpty()) list.animateScrollToItem(messages.lastIndex)
+    LaunchedEffect(state.isStreaming) {
+        if (state.isStreaming) list.animateScrollToItem(0)
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -166,12 +165,20 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
                 Label("Temporary chat · No saved history", 14, secondary = true)
             }
         } else {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list,
-                verticalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(8.dp)) {
-                items(messages, key = { it.id }) { message ->
-                    if (message.role == Role.USER) Prompt(message.text) else Answer(message.text)
+            // Anchor the newest response at the bottom without scrolling readers
+            // back down when they move up to review an earlier turn.
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, reverseLayout = true,
+                verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.Top),
+                contentPadding = PaddingValues(8.dp)) {
+                items(messages.asReversed(), key = { it.id }) { message ->
+                    if (message.role == Role.USER) {
+                        Prompt(message.text)
+                    } else {
+                        val latest = message.id == messages.lastOrNull()?.id
+                        Reply(message, streaming = latest && state.isStreaming,
+                            interrupted = latest && !state.isStreaming && state.conversation?.unconfirmedReply == true)
+                    }
                 }
-                if (!idle) item { Prompt(state.draft); Label("Thinking…", 15, secondary = true) }
             }
         }
         state.notice?.let { Label(it, 15, strong = true, modifier = Modifier.padding(8.dp)) }
@@ -179,8 +186,12 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
             Entry(if (idle) state.draft else "", "Message", KeyboardType.Text, idle,
                 Modifier.weight(1f), chat::draft)
-            Action("Send", enabled = idle && state.draft.isNotBlank(), filled = true) {
-                scope.launch { chat.send() }
+            if (state.isStreaming) {
+                Action("Stop", Modifier.widthIn(min = 70.dp), filled = true, onClick = chat::stop)
+            } else {
+                Action("Send", Modifier.widthIn(min = 70.dp), enabled = idle && state.draft.isNotBlank(), filled = true) {
+                    scope.launch { chat.send() }
+                }
             }
         }
     }
@@ -195,10 +206,38 @@ private fun Prompt(text: String) {
 }
 
 @Composable
-private fun Answer(text: String) {
-    val styled = remember(text) {
+private fun Reply(message: ChatMessage, streaming: Boolean, interrupted: Boolean) {
+    var expanded by remember(message.id) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (interrupted) {
+            Label("Partial reply · Replaced on retry", 14, secondary = true)
+        }
+        if (message.reasoning.isNotBlank()) {
+            val label = when {
+                expanded -> "Hide reasoning"
+                streaming && message.text.isBlank() -> "Thinking…"
+                else -> "Show reasoning"
+            }
+            Label(label, 15, secondary = true, modifier = Modifier
+                .clickable(role = SemanticRole.Button) { expanded = !expanded }
+                .padding(vertical = 12.dp))
+            if (expanded) SelectionContainer { Label(message.reasoning, 15, secondary = true) }
+        } else if (streaming && message.text.isBlank()) {
+            Label("Thinking…", 15, secondary = true)
+        }
+        if (message.text.isNotBlank()) Answer(message.text, streaming)
+        if (!streaming && message.citations.isNotEmpty()) {
+            Label("Sources", 14, strong = true)
+            message.citations.forEach { Label(it.title, 14, secondary = true) }
+        }
+    }
+}
+
+@Composable
+private fun Answer(text: String, streaming: Boolean) {
+    val styled = remember(text, streaming) {
         buildAnnotatedString {
-            parseInlineSegments(text).forEach { segment ->
+            parseInlineSegments(text, streaming = streaming).forEach { segment ->
                 when (segment) {
                     is InlineSegment.Math -> append(segment.latex)
                     is InlineSegment.Text -> withStyle(SpanStyle(

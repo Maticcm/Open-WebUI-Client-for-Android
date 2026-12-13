@@ -5,7 +5,10 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import kotlinx.coroutines.CancellationException
+import io.ktor.utils.io.readUTF8Line
+import kotlinx.coroutines.*
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -57,7 +60,12 @@ internal class DarwinChat(persist: Boolean = true) {
     private val current = MutableStateFlow(ClientState(restoringSession = true))
     val state = current.asStateFlow()
 
-    fun close() = http.close()
+    private var replyJob: Job? = null
+
+    fun close() {
+        stop()
+        http.close()
+    }
     fun draft(text: String) = current.update { it.copy(draft = text) }
     fun select(model: ChatModel) = current.update { it.copy(selectedModel = model) }
     fun newChat() = current.update { it.copy(conversation = null, draft = "", notice = null) }
@@ -156,37 +164,111 @@ internal class DarwinChat(persist: Boolean = true) {
         }
     }
 
+    fun stop() {
+        replyJob?.cancel()
+    }
+
     suspend fun send() = request {
         val snapshot = current.value
         val server = snapshot.activeProfile?.endpoint ?: return@request
         val model = snapshot.selectedModel ?: return@request
         val user = account ?: return@request
-        val prior = snapshot.conversation?.messages.orEmpty()
         if (snapshot.draft.isBlank()) return@request
+
+        // An interrupted turn remains visible for copying, but retrying replaces it.
+        val previous = snapshot.conversation
+        val prior = if (previous?.unconfirmedReply == true) previous.messages.dropLast(2)
+            else previous?.messages.orEmpty()
         val messages = prior + ChatMessage(prior.size.toString(), Role.USER, snapshot.draft.trim())
-        val response = http.post(server.baseUrl + "/api/chat/completions") {
-            bearerAuth(user.token)
-            contentType(ContentType.Application.Json)
-            setBody(buildJsonObject {
-                put("model", model.id)
-                put("stream", false)
-                putJsonArray("messages") {
-                    messages.forEach { message ->
-                        addJsonObject {
-                            put("role", message.role.name.lowercase())
-                            put("content", message.text)
+        val assistant = ChatMessage(messages.size.toString(), Role.ASSISTANT, "", modelId = model.id)
+        val answer = StringBuilder()
+        val reasoning = StringBuilder()
+        val citations = linkedSetOf<Citation>()
+        fun turn(incomplete: Boolean): Conversation {
+            val reply = assistant.copy(text = answer.toString(), reasoning = reasoning.toString(),
+                citations = citations.toList())
+            return Conversation("temporary", "Temporary chat", messages + reply, model.id,
+                unconfirmedReply = incomplete)
+        }
+
+        replyJob = currentCoroutineContext().job
+        current.update { it.copy(isStreaming = true, conversation = turn(true)) }
+        try {
+            withContext(Dispatchers.Default) {
+                var lastFrame: TimeMark? = null
+                http.preparePost(server.baseUrl + "/api/chat/completions") {
+                    bearerAuth(user.token)
+                    contentType(ContentType.Application.Json)
+                    header(HttpHeaders.Accept, "text/event-stream, application/json")
+                    setBody(buildJsonObject {
+                        put("model", model.id)
+                        put("stream", true)
+                        putJsonArray("messages") {
+                            messages.forEach { message ->
+                                addJsonObject {
+                                    put("role", message.role.name.lowercase())
+                                    put("content", message.text)
+                                }
+                            }
+                        }
+                    }.toString())
+                }.execute { response ->
+                    response.readReplies { events ->
+                        for (event in events) {
+                            when (event) {
+                                is ReplyEvent.Text -> {
+                                    if (answer.length + event.delta.length > 2_000_000) {
+                                        throw ApiException(null, "This reply exceeds the client’s size limit.")
+                                    }
+                                    answer.append(event.delta)
+                                }
+                                is ReplyEvent.Reasoning ->
+                                    reasoning.append(event.delta.take(120_000 - reasoning.length))
+                                is ReplyEvent.Sources -> citations.addAll(event.citations.take(40 - citations.size))
+                            }
+                        }
+                        // Avoid rebuilding the whole transcript for every token.
+                        if (events.isNotEmpty() && (lastFrame?.elapsedNow()?.inWholeMilliseconds ?: 40) >= 40) {
+                            current.update { it.copy(conversation = turn(true)) }
+                            lastFrame = TimeSource.Monotonic.markNow()
                         }
                     }
                 }
-            }.toString())
-        }.payload()
-        val text = response["choices"]?.jsonArray?.firstOrNull()?.jsonObject?.get("message")
-            ?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: throw ApiException(null, "The model returned no text. Try another model.")
-        val assistant = ChatMessage(messages.size.toString(), Role.ASSISTANT, text, modelId = model.id)
-        current.update {
-            it.copy(conversation = Conversation("temporary", "Temporary chat", messages + assistant, model.id),
-                draft = "")
+            }
+            currentCoroutineContext().ensureActive()
+            if (answer.isBlank()) throw ApiException(null, "The model returned no text. Try another model.")
+            current.update { it.copy(conversation = turn(false), draft = "", isStreaming = false) }
+        } catch (error: Exception) {
+            val stopped = !currentCoroutineContext().isActive
+            // A failed retry that delivered nothing must not erase the last partial answer.
+            val partial = if (answer.isNotBlank() || reasoning.isNotBlank()) turn(true) else previous
+            val reason = when {
+                stopped -> "Reply stopped."
+                error is ApiException -> error.message ?: "Reply interrupted."
+                else -> "Connection interrupted."
+            }
+            current.update {
+                it.copy(isStreaming = false, conversation = partial, draft = snapshot.draft,
+                    notice = "$reason Your draft is ready to edit or retry.")
+            }
+            if (error is CancellationException) throw error
+        } finally {
+            replyJob = null
         }
     }
+}
+
+private suspend fun HttpResponse.readReplies(emit: (List<ReplyEvent>) -> Unit) {
+    if (!status.isSuccess() || contentType()?.match(ContentType.Text.EventStream) != true) {
+        emit(payload().replyEvents("message"))
+        return
+    }
+    val stream = bodyAsChannel()
+    val decoder = ReplyStreamDecoder()
+    while (!decoder.done) {
+        currentCoroutineContext().ensureActive()
+        val line = stream.readUTF8Line(2 * 1024 * 1024) ?: break
+        emit(decoder.feed(line))
+    }
+    decoder.end()
 }
