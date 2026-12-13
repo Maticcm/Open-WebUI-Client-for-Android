@@ -196,15 +196,17 @@ internal fun HistoryPanel(
                 Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showArchive) IconAction(Glyph.Back, "Back to conversations", returnToHistory)
-                else Box(Modifier.width(38.dp), contentAlignment = Alignment.Center) { BrandMark(24.dp) }
-                Text(
-                    if (showArchive) "Archived" else "Open WebUI Client",
-                    Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-                    maxLines = if (density.fontScale > 1.3f) 2 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (showArchive) {
+                    IconAction(Glyph.Back, "Back to conversations", returnToHistory)
+                    Text(
+                        "Archived", Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+                        maxLines = if (density.fontScale > 1.3f) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
                 if (!showArchive) {
                     IconAction(Glyph.Write, "New Chat", { onAction(ClientAction.NewChat) }, enabled = !state.isBusy, iconSize = 19.dp)
                 }
