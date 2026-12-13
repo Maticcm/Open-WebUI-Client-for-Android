@@ -23,10 +23,16 @@ import kotlinx.coroutines.flow.*
 
 internal class AndroidAudio(private val context: Context, private val interrupted: () -> Unit) {
     private val manager = context.getSystemService(AudioManager::class.java)
-    private val focus = AudioManager.OnAudioFocusChangeListener {
-        if (it < 0) Handler(Looper.getMainLooper()).post { interrupted() }
-    }
-    private var held = false
+    @Suppress("DEPRECATION")
+    private val focus = AudioFocusSession(
+        request = { listener ->
+            manager.requestAudioFocus(listener, AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        },
+        abandon = { manager.abandonAudioFocus(it) },
+        post = { Handler(Looper.getMainLooper()).post(it) },
+        interrupted = interrupted,
+    )
     private var oldMode: Int? = null
     private var oldSpeakerphone: Boolean? = null
     private var player: MediaPlayer? = null
@@ -42,11 +48,7 @@ internal class AndroidAudio(private val context: Context, private val interrupte
 
     @Suppress("DEPRECATION")
     fun acquire(call: Boolean) {
-        if (!held) {
-            held = manager.requestAudioFocus(focus, AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            check(held)
-        }
+        focus.acquire()
         if (call && oldMode == null) {
             oldMode = manager.mode
             if (Build.VERSION.SDK_INT < 31) oldSpeakerphone = manager.isSpeakerphoneOn
@@ -81,8 +83,7 @@ internal class AndroidAudio(private val context: Context, private val interrupte
         }
         oldMode = null
         oldSpeakerphone = null
-        if (held) manager.abandonAudioFocus(focus)
-        held = false
+        focus.release()
     }
 
     fun capture(rate: Int): Flow<ByteArray> = flow {
