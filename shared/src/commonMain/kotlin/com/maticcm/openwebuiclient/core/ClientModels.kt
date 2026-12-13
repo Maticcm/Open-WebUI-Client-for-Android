@@ -54,6 +54,8 @@ data class ChatMessage(
     val attachments: List<ChatAttachment> = emptyList(),
     val modelId: String? = null,
     val alternatives: List<String> = emptyList(),
+    /** Null for local messages and servers which omit the completion flag. */
+    val serverDone: Boolean? = null,
 )
 
 sealed interface ReplyEvent {

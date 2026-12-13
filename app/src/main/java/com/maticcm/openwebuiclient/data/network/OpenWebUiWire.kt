@@ -105,6 +105,7 @@ internal fun JsonObject.toConversation(): Conversation {
             attachments = raw.chatAttachments(),
             modelId = raw["model"].stringValue(),
             alternatives = choices?.siblings(messageId).orEmpty(),
+            serverDone = if (role == Role.ASSISTANT) raw.boolean("done") else null,
         )
     }
     return Conversation(

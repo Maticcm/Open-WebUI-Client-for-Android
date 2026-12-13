@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.maticcm.openwebuiclient.core.InterruptedReply
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.canStopRuns
+import com.maticcm.openwebuiclient.core.forReply
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.TitleSuggestion
 import com.maticcm.openwebuiclient.core.AttachmentProgress
@@ -344,7 +345,7 @@ internal class ClientViewModel(
                     val remaining = gateway.activeRuns(profile.endpoint, session.token, id)
                     val remote = gateway.loadConversation(profile.endpoint, session.token, id)
                     remember(remote)
-                    update { it.copy(serverRuns = remaining, notice = if (remaining.ids.isEmpty())
+                    update { it.copy(serverRuns = remaining.forReply(remote), notice = if (remaining.ids.isEmpty())
                         "No replies are running in this chat." else "Waiting for the server to stop.") }
                 }
             }
@@ -823,7 +824,7 @@ internal class ClientViewModel(
                 val (remote, runs) = result
                 if (before != remote) remember(remote)
                 // Never unlock a known active run when the status request failed.
-                if (runs != null) update { it.copy(serverRuns = runs) }
+                if (runs != null) update { it.copy(serverRuns = runs.forReply(remote)) }
             }
             return if (result?.second == null) (wait * 2).coerceIn(5_000L, 30_000L) else 2_500L
         } catch (cancelled: CancellationException) {
@@ -896,9 +897,9 @@ internal class ClientViewModel(
                     conversation = recovered ?: conversation,
                     staleConversation = stale || recovered != null,
                     notice = if (recovered != null) "Recovered an interrupted reply. Reload to discard the local copy." else it.notice,
-                    serverRuns = runs ?: it.serverRuns?.takeIf { previous ->
-                        previous.ids.isNotEmpty() && it.conversation?.id == id
-                    },
+                    serverRuns = (runs ?: it.serverRuns?.takeIf { previous ->
+                        previous.ids.isNotEmpty() && it.conversation?.id == id && previous.chatId == id
+                    })?.forReply(conversation),
                     selectedModel = it.models.find { model -> model.id == (editor.modelId ?: conversation.modelId) }
                         ?: it.selectedModel,
                     destination = Destination.CHAT,

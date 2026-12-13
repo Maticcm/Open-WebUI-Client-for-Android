@@ -257,6 +257,7 @@ internal fun ChatScreen(
                 scrollStates.SaveableStateProvider(state.conversation?.id.orEmpty()) {
                     ConversationContent(
                         state.conversation?.id, messages, state.isStreaming,
+                        replyRuns = state.activeServerRuns.takeUnless { state.staleConversation },
                         reading = state.reading, busy = state.isBusy,
                         onEdit = if (canEdit) ({ revisionId = it }) else null,
                         onSelectBranch = if (state.staleConversation || state.isBusy || (state.activeServerRuns ?: 0) > 0 ||
@@ -442,6 +443,7 @@ private fun ConversationContent(
     id: String?,
     messages: List<ChatMessage>,
     streaming: Boolean,
+    replyRuns: Int?,
     reading: ReadingPreferences,
     busy: Boolean,
     onRegenerate: (() -> Unit)?,
@@ -508,11 +510,13 @@ private fun ConversationContent(
                             }
                         }
                         Role.ASSISTANT -> AssistantReply(
-                            message, streaming && index == 0, reading, busy, edit,
+                            message, index == 0 && (streaming || (message.serverDone == false && (replyRuns ?: 0) > 0)),
+                            reading, busy, edit,
                             onRegenerate.takeIf { index == 0 },
                             onFork?.let { fork -> { fork(message.id) } }, onSelectBranch,
                             onDelete?.takeIf { deleteResponses && message.alternatives.size > 1 }
                                 ?.let { delete -> { delete(message.id) } },
+                            interrupted = index == 0 && message.serverDone == false && replyRuns == 0,
                         )
                     }
                 }
@@ -710,6 +714,7 @@ private fun AssistantReply(
     onFork: (() -> Unit)?,
     onSelectBranch: ((String, String) -> Unit)?,
     onDelete: (() -> Unit)?,
+    interrupted: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
@@ -721,6 +726,8 @@ private fun AssistantReply(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Text(
                 when {
+                    interrupted -> "Response interrupted"
+                    !streaming && message.serverDone == false -> "Partial response"
                     !streaming -> message.modelId ?: "Assistant"
                     text.isNotBlank() -> "Responding"
                     message.reasoning.isNotBlank() -> "Reasoning"
@@ -759,6 +766,9 @@ private fun AssistantReply(
             }
         }
         if (text.isNotBlank()) Markdown(text, Modifier.fillMaxWidth(), reading, streaming)
+        if (interrupted && text.isBlank() && onRegenerate != null) {
+            InkButton("Retry response", onRegenerate, enabled = !busy, filled = false)
+        }
         if (streaming && text.isBlank()) {
             InkProgress()
         }

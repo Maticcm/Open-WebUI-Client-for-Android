@@ -5,6 +5,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class ConversationBranchTest {
+    @Test fun onlyExplicitlyFinishedAssistantLeavesReleaseBackgroundWork() {
+        val runs = ServerRuns("c", setOf("work"), RunProtocol.RUNS)
+        val message = ChatMessage("m", Role.ASSISTANT, "Partial")
+        fun chat(tail: ChatMessage) = Conversation("c", "Topic", listOf(tail))
+        assertEquals(runs, runs.forReply(chat(message)))
+        assertEquals(runs, runs.forReply(chat(message.copy(serverDone = false))))
+        assertEquals(runs, runs.forReply(chat(message.copy(role = Role.USER, serverDone = true))))
+        assertEquals(emptySet(), runs.forReply(chat(message.copy(serverDone = true))).ids)
+        assertEquals(setOf("work"), runs.ids)
+    }
+
     @Test fun revisionNeedsExplicitApprovalOfUpdatedTextAndCannotMoveToAnotherTurn() {
         val message = ChatMessage("m", Role.USER, "Original")
         val chat = Conversation("c", "Topic", listOf(message), supportsBranchEdits = true)

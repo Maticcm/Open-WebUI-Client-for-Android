@@ -517,6 +517,15 @@ class OpenWebUiApiTest {
         assertEquals("branch-b", messages.getValue("next").objectValue().string("parentId"))
     }
 
+    @Test fun partialAssistantMessageRestoresContentAndExplicitCompletionState() = runBlocking {
+        for (done in listOf("false", "true", "null", "\"false\"")) {
+            backend.enqueue(json(branchFixture().replace(""""content":"A"""", """"content":"Partial","done":$done""")))
+            val reply = api.loadConversation(lab(), "session", "chat").messages.last()
+            assertEquals("Partial", reply.text)
+            assertEquals(done.toBooleanStrictOrNull(), reply.serverDone)
+        }
+    }
+
     private fun branchFixture(current: String = "a") = """
         {"id":"chat","title":"Choices","write_access":true,"current_message_id":"$current",
          "chat":{"history":{"currentId":"$current","messages":{

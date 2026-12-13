@@ -156,6 +156,29 @@ class NativeChatUiTest {
         compose.runOnIdle { assertEquals(emptyList<ClientAction>(), actions) }
     }
 
+    @Test fun pendingReplyOnlyOffersRetryAfterServerConfirmsNoActiveRun() {
+        val prompt = com.maticcm.openwebuiclient.core.ChatMessage("q", com.maticcm.openwebuiclient.core.Role.USER, "Question")
+        val partial = com.maticcm.openwebuiclient.core.ChatMessage("a", com.maticcm.openwebuiclient.core.Role.ASSISTANT,
+            "", serverDone = false)
+        val chat = com.maticcm.openwebuiclient.core.Conversation("c", "Chat", listOf(prompt, partial))
+        val runs = com.maticcm.openwebuiclient.core.ServerRuns("c", setOf("work"),
+            com.maticcm.openwebuiclient.core.RunProtocol.RUNS)
+        val model = ChatModel("m", "Model")
+        var state by mutableStateOf(ClientState(destination = Destination.CHAT, conversation = chat,
+            selectedModel = model, models = listOf(model)))
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent { OpenWebUiApp(state) { actions.add(it) } }
+        compose.onNodeWithText("Partial response").assertExists()
+        compose.onNodeWithText("Retry response").assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(serverRuns = runs) }
+        compose.onNodeWithText("Waiting for response").assertExists()
+        compose.onNodeWithText("Retry response").assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(serverRuns = runs.copy(ids = emptySet())) }
+        compose.onNodeWithText("Response interrupted").assertExists()
+        compose.onNodeWithText("Retry response").performClick()
+        compose.runOnIdle { assertEquals(listOf(ClientAction.Regenerate), actions) }
+    }
+
     @Test fun activeServerRunKeepsDraftAndOffersRefresh() {
         val message = com.maticcm.openwebuiclient.core.ChatMessage("q", com.maticcm.openwebuiclient.core.Role.USER, "Question")
         val model = ChatModel("m", "Model")

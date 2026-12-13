@@ -78,7 +78,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-04.03 | Cancel background run | I | I | - | ChatBeta | K | stopsRealBackgroundRunAcrossDevices confirmed Stop in Compose on 0.14.0, empty run list and preserved draft. Concurrent runs remain open. |
 | CHAT-05.01 | List unfinished tasks | I | I | - | API | - | NativeChatUiTest covers changing task membership and automatic dismissal. OpenWebUiApiTest covers both ID formats. Live list and refresh race verification pending. |
 | CHAT-05.02 | Rejoin active generation | M | M | - | - | - | No native flow |
-| CHAT-05.03 | Restore unfinished messages | M | M | - | - | - | No native flow |
+| CHAT-05.03 | Restore unfinished messages | I | I | - | API | K | OpenWebUiApiTest restores partial text and completion flags. ConversationBranchTest separates finished replies from background work. NativeChatUiTest covers pending, interrupted and retry states. Live recovery pending. |
 | CHAT-06.01 | Queue turn | M | M | - | - | - | No native flow |
 | CHAT-06.02 | Reorder queue | M | M | - | - | - | No native flow |
 | CHAT-06.03 | Retry pending turn | M | M | - | - | - | No native flow |

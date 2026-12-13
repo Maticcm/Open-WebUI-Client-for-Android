@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reopened chats distinguish partial and interrupted replies. An empty interrupted reply offers a manual retry once the server confirms the run has stopped. Background tasks no longer block a reply marked complete.
+
 - Tap the progress label in a running chat to see active replies or tasks. Expand an entry to see its server ID. The list closes when the last task finishes.
 
 - If a message changes while you edit it, compare the latest text with your draft before saving. If the message disappears from the branch, you can still copy your draft.
