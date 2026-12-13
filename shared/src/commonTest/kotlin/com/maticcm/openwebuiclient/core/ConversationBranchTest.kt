@@ -5,6 +5,22 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class ConversationBranchTest {
+    @Test fun interruptedReplyRequiresTheSameUnansweredPrompt() {
+        val user = ChatMessage("u", Role.USER, "Question")
+        val chat = Conversation("c", "Topic", listOf(user))
+        val answer = ChatMessage("a", Role.ASSISTANT, "Partial", reasoning = "hidden", modelId = "m")
+        val record = requireNotNull(InterruptedReply.capture(chat, answer))
+        val restored = requireNotNull(record.restore(chat))
+        assertEquals(answer.copy(reasoning = ""), restored.messages.last())
+        assertEquals(true, restored.unconfirmedReply)
+        assertNull(record.restore(chat.copy(id = "another")))
+        assertNull(record.restore(chat.copy(messages = listOf(user.copy(text = "Edit")))))
+        assertNull(record.restore(chat.copy(messages = listOf(user.copy(id = "sibling")))))
+        assertNull(record.restore(chat.copy(messages = listOf(user.copy(attachments = listOf(ChatAttachment("f", "File", "text/plain")))))))
+        assertNull(record.restore(chat.copy(messages = listOf(user, answer))))
+        assertNull(InterruptedReply.capture(chat, answer.copy(text = "")))
+    }
+
     @Test
     fun revisionCreatesANewSiblingWithoutCopyingGeneratedMetadata() {
         val user = ChatMessage("q", Role.USER, "Question")
