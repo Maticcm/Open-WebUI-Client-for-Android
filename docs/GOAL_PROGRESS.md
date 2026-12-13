@@ -11,10 +11,10 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 80/629 | 12.72% |
+| Automated test coverage | 81/629 | 12.88% |
 | Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 91 IMPLEMENTED · 19 PARTIAL · 452 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 91 IMPLEMENTED · 20 PARTIAL · 451 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).

@@ -195,6 +195,11 @@ class OpenWebUiApi : OpenWebUiGateway {
         return accountFromSignIn(result)
     }
 
+    override suspend fun signOut(server: ServerEndpoint, token: String) {
+        val result = request(server, listOf("api", "v1", "auths", "signout"), token, body = JsonObject(emptyMap())).objectValue()
+        if (result.boolean("status") != true) throw invalidResponse()
+    }
+
     private fun accountFromSignIn(result: JsonObject): Account {
         val token = result.string("token")?.takeIf(String::isNotBlank)
         if (token == null) {

@@ -42,7 +42,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | AUTH-04.04 | Recover account | M | M | - | - | - | No native flow |
 | AUTH-04.05 | Replace factor | M | M | - | - | - | No native flow |
 | AUTH-05.01 | Clear local login | I | I | - | - | - | See family |
-| AUTH-05.02 | End remote session | M | M | - | - | - | No native flow |
+| AUTH-05.02 | End remote session | P | P | - | API | - | Sends upstream sign-out; password token revocation depends on server configuration |
 | AUTH-05.03 | List active sessions | M | M | - | - | - | No native flow |
 | AUTH-05.04 | Revoke another session | M | M | - | - | - | No native flow |
 | AUTH-05.05 | Approve new session | M | M | - | - | - | No native flow |

@@ -35,7 +35,7 @@ def request(port, method, path, token=None, body=None):
         connection.close()
 
 
-def run(serial, port):
+def run(serial, port, signout=False):
     admin_email = os.environ.pop("OWUI_LAB_ADMIN_EMAIL")
     admin_secret = os.environ.pop("OWUI_LAB_ADMIN_SECRET")
 
@@ -64,10 +64,11 @@ def run(serial, port):
         # The fixture goes over stdin to the debug app's private directory, not into adb arguments.
         adb("shell", "-T", f"run-as {APP} sh -c 'cat > browser-session-lab.json'", stdin=json.dumps(fixture))
         result = adb("shell", "am", "instrument", "-w", "-r", "-e", "browserSessionLab", "true",
-                     "-e", "sessionPort", str(port), "-e", "class", TEST, RUNNER)
+                     "-e", "sessionPort", str(port), "-e", "class",
+                     "com.maticcm.openwebuiclient.data.network.SignOutLiveLabTest" if signout else TEST, RUNNER)
         if "OK (1 test)" not in result:
-            raise RuntimeError("Browser-session protocol test failed")
-        print(f"Browser-session protocol passed on local port {port}")
+            raise RuntimeError("Local authentication protocol test failed")
+        print(f"{'Sign-out' if signout else 'Browser-session protocol'} passed on local port {port}")
     finally:
         try:
             adb("shell", "run-as", APP, "rm", "-f", "browser-session-lab.json")
@@ -80,5 +81,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--serial", required=True)
     parser.add_argument("--port", required=True, type=int, choices=(18080, 18081))
+    parser.add_argument("--signout", action="store_true", help="Test temporary-user bearer sign-out instead")
     arguments = parser.parse_args()
-    run(arguments.serial, arguments.port)
+    run(arguments.serial, arguments.port, arguments.signout)

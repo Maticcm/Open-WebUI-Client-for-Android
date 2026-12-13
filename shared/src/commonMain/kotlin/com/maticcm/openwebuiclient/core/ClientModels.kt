@@ -215,6 +215,7 @@ interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
     suspend fun signInCapabilities(server: ServerEndpoint): SignInCapabilities
     suspend fun signIn(server: ServerEndpoint, email: String, password: String): Account
     suspend fun signInLdap(server: ServerEndpoint, username: String, password: String): Account
+    suspend fun signOut(server: ServerEndpoint, token: String)
     suspend fun requestBrowserSession(server: ServerEndpoint, challenge: BrowserSessionChallenge): String
     suspend fun exchangeBrowserSession(server: ServerEndpoint, exchange: BrowserSessionExchange): BrowserSessionTokens
     suspend fun refreshBrowserSession(server: ServerEndpoint, sessionId: String, refreshToken: String, requestId: String): BrowserSessionTokens

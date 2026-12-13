@@ -222,6 +222,21 @@ class OpenWebUiApiTest {
     }
 
     @Test
+    fun signOutUsesBearerAndRequiresServerConfirmation() = runBlocking {
+        backend.enqueue(json("""{"status":true}"""))
+        api.signOut(lab(), "session")
+        val request = backend.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/webui/api/v1/auths/signout", request.path)
+        assertEquals("Bearer session", request.getHeader("Authorization"))
+        backend.enqueue(json("""{"status":false}"""))
+        assertThrows(ApiException::class.java) { runBlocking { api.signOut(lab(), "session") } }
+        backend.enqueue(json("""{"status":"true"}"""))
+        assertThrows(ApiException::class.java) { runBlocking { api.signOut(lab(), "session") } }
+        Unit
+    }
+
+    @Test
     fun ldapSignInRejectsBlankPasswordAndPreservesMfaAndPendingResponses() {
         val blank = assertThrows(ApiException::class.java) { runBlocking { api.signInLdap(lab(), "user", "  ") } }
         assertEquals(400, blank.status)

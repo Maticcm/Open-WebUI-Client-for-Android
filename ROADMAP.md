@@ -9,10 +9,10 @@ Beta 1 focuses on connecting a server and completing a text conversation. The [t
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 80/629 | 12.72% |
+| Automated test coverage | 81/629 | 12.88% |
 | Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 91 IMPLEMENTED · 19 PARTIAL · 452 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 91 IMPLEMENTED · 20 PARTIAL · 451 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -76,7 +76,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Recover account · AUTH-04.04 · missing
 - [ ] Replace factor · AUTH-04.05 · missing
 - [ ] Clear local login · AUTH-05.01 · implemented
-- [ ] End remote session · AUTH-05.02 · missing
+- [ ] End remote session · AUTH-05.02 · partial
 - [ ] List active sessions · AUTH-05.03 · missing
 - [ ] Revoke another session · AUTH-05.04 · missing
 - [ ] Approve new session · AUTH-05.05 · missing

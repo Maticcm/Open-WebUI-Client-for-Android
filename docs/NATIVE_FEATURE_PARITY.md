@@ -13,10 +13,10 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 | Verified feature parity | 65/629 | 10.33% |
 | UI completion | 65/629 | 10.33% |
 | UX and animation verification | 7/629 | 1.11% |
-| Automated test coverage | 80/629 | 12.72% |
+| Automated test coverage | 81/629 | 12.88% |
 | Multiplatform portability | 30/629 | 4.77% |
 
-65 VERIFIED · 91 IMPLEMENTED · 19 PARTIAL · 452 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 91 IMPLEMENTED · 20 PARTIAL · 451 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->
 
 This is coverage of the scoped client requirements, including requested native additions. It is not a census of every upstream behavior. Every check counts once in the common denominator, including blocked, configuration-dependent and backend-only checks. Only explicit NOT APPLICABLE findings with a reason are excluded. Rows are deliberately narrow. Successful creation of one conversation cannot verify title generation or synchronization.
@@ -84,7 +84,7 @@ Sources for the generation and realtime contracts. [13 backend lifecycle](https:
 | AUTH-02 | Sign-up, invitation and pending approval · auth page and users | POST `/api/v1/auths/signup`; invite via admin users | Instance policy · 13, 14 | Partially supported · Not started | Sign-in handles pending state. Enrollment and invitation UI absent. |
 | AUTH-03 | Directory and OIDC login · auth page | POST `/api/v1/auths/ldap`; `/oauth/{provider}/login` and callbacks; `/api/v1/auths/oauth/{provider}/token/exchange` | Configured provider and session policy · 13, 14 | Partially supported | Native LDAP sign-in was checked against isolated v0.13.5 and v0.14 directory labs. Enterprise directories and MFA need further validation. OIDC, external browser handoff, reverse-proxy and trusted-header flows remain open. |
 | AUTH-04 | MFA challenge, enroll, verify, recovery and replacement · auth and account security | `/api/v1/auths/mfa/*` | Human user or scoped challenge · 13, 14 | Partially supported · Not started | Client recognizes an MFA-required sign-in response. Challenge completion and recovery are absent. |
-| AUTH-05 | Device sessions, logout and revoke · account security | GET/POST `/api/v1/auths/sessions`; DELETE `/api/v1/auths/sessions/{id}`; POST `/api/v1/auths/signout` | Signed-in human account · 13, 14 | Partially supported · Not started | Local sign-out only. Session approval, refresh and remote revocation are unverified. |
+| AUTH-05 | Device sessions, logout and revoke · account security | GET/POST `/api/v1/auths/sessions`; DELETE `/api/v1/auths/sessions/{id}`; POST `/api/v1/auths/signout` | Signed-in human account · 13, 14 | Partially supported | Sign-out removes local credentials first and requests server sign-out. Disposable v0.13.5 and v0.14.0 labs accepted the request; their password tokens remained valid because those labs lack Redis. Offline local sign-out passed an API 37 test. Session approval, refresh and reliable remote revocation remain open. |
 | AUTH-06 | Permission and capability refresh · app layout and group configuration | GET `/api/v1/users/permissions`, `/api/config`; `events → access:updated` | Server role, assignments and resource scopes · 13, 14 | Partially supported | Narrow chat grants loaded. No centralized role and flag evaluation or event refresh. |
 
 ## Conversations and generation

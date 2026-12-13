@@ -1147,10 +1147,23 @@ internal class ClientViewModel(
 
     private fun signOut() {
         val profile = current.activeProfile ?: return
+        val session = account
         operate {
             store.saveSession(profile, null)
             clearAccount(Destination.SIGN_IN)
+            val remoteSignedOut = if (session == null) true else try {
+                kotlinx.coroutines.withTimeoutOrNull(5_000) {
+                    gateway.signOut(profile.endpoint, session.token)
+                    true
+                } == true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
             refreshSignInCapabilities(profile)
+            update { it.copy(notice = if (remoteSignedOut) "Signed out on this device. Server token revocation depends on server settings."
+                else "Signed out on this device. Server sign-out could not be confirmed.") }
         }
     }
 
