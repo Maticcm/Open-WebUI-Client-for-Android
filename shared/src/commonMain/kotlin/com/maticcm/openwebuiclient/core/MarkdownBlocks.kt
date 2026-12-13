@@ -4,7 +4,12 @@ sealed interface MarkdownBlock {
     data class Text(val body: String, val level: Int = 0) : MarkdownBlock
     data class Item(val marker: String, val body: String, val checked: Boolean?) : MarkdownBlock
     data class Quote(val body: String) : MarkdownBlock
-    data class Code(val language: String, val source: String) : MarkdownBlock
+    data class Code(val language: String, val source: String, val fenceIndent: Int = 0) : MarkdownBlock {
+        // Keep the original bytes for copy/save while rendering fenced code with
+        // CommonMark's removal of up to the opening fence's indentation.
+        val displaySource: String get() = if (fenceIndent == 0) source else source.lineSequence()
+            .joinToString("\n") { line -> line.drop(line.takeWhile { it == ' ' }.length.coerceAtMost(fenceIndent)) }
+    }
     data class Math(val latex: String, val closed: Boolean = true) : MarkdownBlock
     data class Mermaid(val source: String, val closed: Boolean = true) : MarkdownBlock
     data class Table(val rows: List<List<String>>, val alignments: List<ColumnAlignment>) : MarkdownBlock
@@ -474,7 +479,7 @@ fun parseMarkdown(content: String): List<MarkdownBlock> = buildList {
                     add(MarkdownBlock.Mermaid(source, closed))
                 } else {
                     val codeEnd = if (closed) lineStarts[index] else content.length
-                    add(MarkdownBlock.Code(language, content.substring(codeStart, codeEnd)))
+                    add(MarkdownBlock.Code(language, content.substring(codeStart, codeEnd), leadingSpaces))
                 }
             }
             trimmed.isBlank() -> flushParagraph()

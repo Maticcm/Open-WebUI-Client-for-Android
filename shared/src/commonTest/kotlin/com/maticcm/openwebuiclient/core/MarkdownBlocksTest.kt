@@ -119,4 +119,10 @@ class MarkdownBlocksTest {
         assertEquals("partial\n", source("```\npartial\n"))
         assertEquals("", source("```"))
     }
+
+    @Test fun indentedFencesPreserveCopySourceButDedentDisplay() {
+        val block = assertIs<MarkdownBlock.Code>(parseMarkdown("  ```kotlin\r\n    nested\r\n one\r\nplain\r\n  ```").single())
+        assertEquals("    nested\r\n one\r\nplain\r\n", block.source)
+        assertEquals("  nested\none\nplain\n", block.displaySource)
+    }
 }

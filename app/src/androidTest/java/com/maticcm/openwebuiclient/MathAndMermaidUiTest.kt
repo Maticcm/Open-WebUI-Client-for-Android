@@ -146,6 +146,22 @@ class MathAndMermaidUiTest {
     }
 
     @Test
+    fun indentedFenceDisplaysDedentedCodeAndCopiesOriginal() {
+        val source = "    nested\n one\n"
+        compose.setContent {
+            OpenWebUiTheme(Appearance.DARK) {
+                Markdown("  ```kotlin\n${source}  ```", Modifier.fillMaxWidth())
+            }
+        }
+        compose.onNodeWithText("  nested\none").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Copy code").performClick()
+        compose.waitForIdle()
+        val clipboard = InstrumentationRegistry.getInstrumentation().targetContext
+            .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        assertEquals(source, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+    }
+
+    @Test
     fun rendersEscapesAutolinksReasoningAndLatexWithoutRawDelimiters() {
         val message = ChatMessage(
             id = "a1",

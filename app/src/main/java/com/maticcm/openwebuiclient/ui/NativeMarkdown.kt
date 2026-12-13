@@ -184,7 +184,7 @@ internal fun Markdown(
                     )
                     is Block.Math -> MathBlock(block.latex, block.closed, streaming, reading)
                     is Block.Mermaid -> MermaidBlock(block.source, block.closed, streaming, reading)
-                    is Block.Code -> CodeBlock(block.source, block.language, reading)
+                    is Block.Code -> CodeBlock(block.source, block.displaySource, block.language, reading)
                     is Block.Table -> TableBlock(block, reading, streaming, linkAccent)
                     Block.Rule -> HorizontalDivider(color = colors.outlineVariant)
                 }
@@ -207,7 +207,7 @@ internal data class SyntaxPalette(
 )
 
 @Composable
-private fun CodeBlock(source: String, language: String, reading: ReadingPreferences) {
+private fun CodeBlock(source: String, displayCode: String, language: String, reading: ReadingPreferences) {
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -225,11 +225,11 @@ private fun CodeBlock(source: String, language: String, reading: ReadingPreferen
     )
     // A terminating line break belongs to the copied source, but should not add
     // an empty visual line below the last line of code.
-    val displaySource = remember(source) {
+    val displaySource = remember(displayCode) {
         when {
-            source.endsWith("\r\n") -> source.dropLast(2)
-            source.endsWith("\n") || source.endsWith("\r") -> source.dropLast(1)
-            else -> source
+            displayCode.endsWith("\r\n") -> displayCode.dropLast(2)
+            displayCode.endsWith("\n") || displayCode.endsWith("\r") -> displayCode.dropLast(1)
+            else -> displayCode
         }
     }
     val highlighted = remember(displaySource, language, palette) {
