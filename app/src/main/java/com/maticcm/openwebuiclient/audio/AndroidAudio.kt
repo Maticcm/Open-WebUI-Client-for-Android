@@ -100,21 +100,14 @@ internal class AndroidAudio(private val context: Context, private val interrupte
             effects.forEach { it.enabled = true }
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+            val read = { frame: ByteArray, offset: Int, size: Int ->
+                recorder.read(frame, offset, size, AudioRecord.READ_NON_BLOCKING)
+            }
+            val now = SystemClock::elapsedRealtime
+            val waitForData: suspend () -> Unit = { delay(10) }
             while (currentCoroutineContext().isActive) {
                 val frame = ByteArray(frameSize)
-                var offset = 0
-                val frameStarted = SystemClock.elapsedRealtime()
-                while (offset < frameSize) {
-                    currentCoroutineContext().ensureActive()
-                    val count = recorder.read(frame, offset, frameSize - offset, AudioRecord.READ_NON_BLOCKING)
-                    check(count >= 0)
-                    if (count == 0) {
-                        check(SystemClock.elapsedRealtime() - frameStarted < 5_000) { "Microphone stopped delivering audio" }
-                        delay(10)
-                        continue
-                    }
-                    offset += count
-                }
+                readPcmFrame(frame, read, now, waitForData)
                 emit(frame)
             }
         } finally {
