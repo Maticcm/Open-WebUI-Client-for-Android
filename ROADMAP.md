@@ -74,10 +74,10 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Verified feature parity | 65/632 | 10.28% |
 | UI completion | 65/632 | 10.28% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 85/632 | 13.45% |
+| Automated test coverage | 86/632 | 13.61% |
 | Multiplatform portability | 36/632 | 5.70% |
 
-65 VERIFIED · 94 IMPLEMENTED · 21 PARTIAL · 450 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 449 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -163,7 +163,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Page through long histories · CHAT-02.02 · implemented
 - [x] Read offline copy · CHAT-02.03 · verified
 - [x] Retry after reconnect · CHAT-02.04 · verified
-- [ ] Cross-device invalidation · CHAT-02.05 · missing
+- [ ] Cross-device invalidation · CHAT-02.05 · partial
 - [ ] Reconcile concurrent edits · CHAT-02.06 · missing
 - [ ] Recover after process death · CHAT-02.07 · partial
 - [x] Stream incremental text · CHAT-03.01 · verified

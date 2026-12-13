@@ -52,6 +52,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -578,6 +581,66 @@ internal class ClientViewModel(
         }
     }
 
+    private fun ClientState.visibleChat(): Conversation? = conversation?.takeIf {
+        destination == Destination.CHAT && !isBusy && !isStreaming && !pendingUserSave &&
+            !staleConversation && !it.unconfirmedReply && it.id.isNotBlank()
+    }
+
+    /** Called only while resumed. Cancel pending reads on navigation, writes or account changes.
+     * Newly opened chats already have fresh data. Idle chats need no recurring requests. */
+    internal suspend fun watchVisibleConversation() {
+        var resumedId = current.visibleChat()?.id
+        state.map { snapshot ->
+            snapshot.visibleChat()?.let { Triple(snapshot.sessionGeneration, it.id, (snapshot.activeServerRuns ?: 0) > 0) }
+        }.distinctUntilChanged().collectLatest { key ->
+            val refresh = resumedId != null && resumedId == key?.second
+            resumedId = null
+            if (key == null) return@collectLatest
+            val profile = current.activeProfile ?: return@collectLatest
+            val session = account ?: return@collectLatest
+            var wait = if (refresh) 0L else 2_500L
+            if (!key.third && !refresh) return@collectLatest
+            do {
+                kotlinx.coroutines.delay(wait)
+                val before = current.visibleChat() ?: return@collectLatest
+                if (before.id != key.second || current.sessionGeneration != key.first || session !== account) return@collectLatest
+                fun stillVisible() = current.visibleChat() === before && session === account &&
+                    current.sessionGeneration == key.first
+                try {
+                    val result = kotlinx.coroutines.withTimeoutOrNull(12_000) {
+                        val runs = try {
+                            gateway.activeRuns(profile.endpoint, session.token, before.id)
+                        } catch (failure: ApiException) {
+                            if (failure.status == 401) throw failure
+                            null
+                        }
+                        val remote = gateway.loadConversation(profile.endpoint, session.token, before.id)
+                        check(remote.id == before.id)
+                        remote to runs
+                    }
+                    if (!stillVisible()) return@collectLatest
+                    if (result != null) {
+                        val (remote, runs) = result
+                        if (before != remote) remember(remote)
+                        // Never unlock a known active run when the status request failed.
+                        if (runs != null) update { it.copy(activeServerRuns = runs) }
+                    }
+                    wait = if (result?.second == null) (wait * 2).coerceIn(5_000L, 30_000L) else 2_500L
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    if (!stillVisible()) return@collectLatest
+                    if (failure is ApiException && failure.status in listOf(401, 403, 404)) {
+                        // Reuse the normal access-loss path, including session expiry handling.
+                        open(before.id, force = true)
+                        return@collectLatest
+                    }
+                    wait = (wait * 2).coerceIn(5_000L, 30_000L)
+                }
+            } while (key.third && (current.activeServerRuns ?: 0) > 0)
+        }
+    }
+
     private fun open(id: String, force: Boolean = false) {
         if (!force && current.conversation?.id == id && !current.staleConversation && reloadChatId != id) return
         authenticated { profile, session ->
@@ -619,7 +682,9 @@ internal class ClientViewModel(
                     conversation = recovered ?: conversation,
                     staleConversation = stale || recovered != null,
                     notice = if (recovered != null) "Recovered an interrupted reply. Reload to discard the local copy." else it.notice,
-                    activeServerRuns = runs,
+                    activeServerRuns = runs ?: it.activeServerRuns?.takeIf { count ->
+                        count > 0 && it.conversation?.id == id
+                    },
                     selectedModel = it.models.find { model -> model.id == (editor.modelId ?: conversation.modelId) }
                         ?: it.selectedModel,
                     destination = Destination.CHAT,

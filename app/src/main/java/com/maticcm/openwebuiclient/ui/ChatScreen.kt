@@ -172,7 +172,7 @@ internal fun ChatScreen(
             !state.isStreaming && chat?.unconfirmedReply == false) {
             Row(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("A response is running. Refresh before sending another message.",
+                Text("Waiting for the server to finish this reply…",
                     Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 InkButton("Refresh", { onAction(ClientAction.RefreshConversation(chat.id)) },

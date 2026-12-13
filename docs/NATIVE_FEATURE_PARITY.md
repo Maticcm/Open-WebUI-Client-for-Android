@@ -15,10 +15,10 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 | Verified feature parity | 65/632 | 10.28% |
 | UI completion | 65/632 | 10.28% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 85/632 | 13.45% |
+| Automated test coverage | 86/632 | 13.61% |
 | Multiplatform portability | 36/632 | 5.70% |
 
-65 VERIFIED · 94 IMPLEMENTED · 21 PARTIAL · 450 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+65 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 449 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->
 
 This is coverage of the scoped client requirements, including requested native additions. It is not a census of every upstream behavior. Every check counts once in the common denominator, including blocked, configuration-dependent and backend-only checks. Only explicit NOT APPLICABLE findings with a reason are excluded. Rows are deliberately narrow. Successful creation of one conversation cannot verify title generation or synchronization.
@@ -96,8 +96,8 @@ Primary sources are the chat component, the chat API client, the server's normal
 | ID | Workflow and upstream implementation | Endpoints and realtime | Scope and versions | UI · API | Test and limit |
 |---|---|---|---|---|---|
 | CHAT-01 | New and reopened saved chat · Chat and history | GET `/api/v1/chats/` and `/{id}`; POST `/api/v1/chats/new`, `/{id}` | Verified user and chat access · 13, 14 | Verified | Fixture and JVM. Tested basic saved text turns. Cross-client concurrent editing is unverified. |
-| CHAT-02 | Refresh, pagination and cross-device live synchronization · Sidebar and chat room | GET `/api/v1/chats/?page=…`, `/{id}`; `events → chat:reload` and `chat:messages` | Owner and shared resource ACL · 13, 14 | Partially supported | JVM history list includes pinned and folder chats. Paging continues to a short or duplicate page. Refresh remains manual without live invalidation. Recently opened chats can fall back to a labeled, session-only offline copy on transport failure. |
-| CHAT-03 | Stream response, completion, reconnect · Chat and socket handler | POST `/api/chat/completions`; `events → chat:completion`, `chat:message:delta` | Verified user with model access · 13, 14 | Verified · Partially supported | SSE and JSON tested in JVM and fixture. Server-run event mode, status reconciliation and reconnection are open. |
+| CHAT-02 | Refresh, pagination and cross-device live synchronization · Sidebar and chat room | GET `/api/v1/chats/?page=…`, `/{id}`; `events → chat:reload` and `chat:messages` | Owner and shared resource ACL · 13, 14 | Partially supported | JVM history list includes pinned and folder chats. Paging continues to a short or duplicate page. Android refreshes the open chat on resume and follows known active runs. Idle foreground socket invalidation remains open. Recently opened chats can fall back to a labeled, session-only offline copy on transport failure. |
+| CHAT-03 | Stream response, completion, reconnect · Chat and socket handler | POST `/api/chat/completions`; `events → chat:completion`, `chat:message:delta` | Verified user with model access · 13, 14 | Verified · Partially supported | SSE and JSON tested in JVM and fixture. Foreground status checks and final history reconciliation passed on v0.14. Socket completion and delta replay remain open. |
 | CHAT-04 | Stop generation · composer | Chat-scoped run/task cancel endpoints above; `events → chat:runs:cancel` on 14 | Owner/authorized writer · 13, 14 | Verified · Partially supported | Device stop affordance and JVM request cancellation. Does not verify provider or background run cancellation. |
 | CHAT-05 | Background runs, unfinished replies and restoration · Chat session lifecycle | Versioned run lookup/cancel/resume above; `events → chat:completion` | Chat access and temporary-session ownership · 13, 14 | Partially supported | A point-in-time run count guards conflicting local actions and can be refreshed. Individual run details, live updates, reconnect, recovery after process death, durable local IDs and completion notifications remain open. |
 | CHAT-06 | Queue, reorder, retry and remove pending turns · composer and server queue | POST `/api/chat/completions` with `queue`; chat messages endpoints and `events → chat:reload` | Model or agent availability and write access · 14 contract | Not started | Source only. Current app serializes work through a single ViewModel job. |

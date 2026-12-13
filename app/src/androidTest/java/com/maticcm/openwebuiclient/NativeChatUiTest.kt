@@ -120,7 +120,7 @@ class NativeChatUiTest {
         )
         val actions = mutableListOf<ClientAction>()
         compose.setContent { OpenWebUiApp(state) { actions.add(it) } }
-        compose.onNodeWithText("A response is running. Refresh before sending another message.").assertExists()
+        compose.onNodeWithText("Waiting for the server to finish this reply…").assertExists()
         compose.onNodeWithContentDescription("Message").assertExists()
         compose.onNodeWithContentDescription("Send message").assertIsNotEnabled()
         compose.onNodeWithText("Refresh").performClick()

@@ -14,7 +14,12 @@ import com.maticcm.openwebuiclient.data.network.requiredString
 import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.*
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import com.maticcm.openwebuiclient.data.network.endpointUrl
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -132,7 +137,130 @@ class ChatBetaLabTest {
 
     @Test fun stoppedReplyKeepsPartialTextInServerHistory() = stoppedReply(false)
 
-    @Test fun activeServerRunPreservesDraftAndRefreshes() {
+    @Test fun foregroundPicksUpRemoteReplyWithoutLosingDraft() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        val profiles = runBlocking { store.load() }
+        val profile = profiles.profiles.single { it.id == profiles.activeId }
+        val server = profile.endpoint
+        check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+        val session = runBlocking { checkNotNull(store.loadSession(profile)) }
+        val api = OpenWebUiApi()
+        val user = ChatMessage(java.util.UUID.randomUUID().toString(), Role.USER, "Foreground fixture")
+        val chat = runBlocking { api.saveConversation(server, session.token,
+            Conversation("", "Foreground fixture", listOf(user), modelId = fixtureId)) }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                lateinit var model: ClientViewModel
+                scenario.onActivity { model = ViewModelProvider(it)[ClientViewModel::class.java] }
+                compose.waitUntil(30_000) { !model.state.value.isBusy && model.state.value.models.isNotEmpty() }
+                scenario.onActivity { model.dispatch(ClientAction.OpenConversation(chat.id)) }
+                compose.waitUntil(20_000) { !model.state.value.isBusy && model.state.value.conversation?.id == chat.id }
+                scenario.onActivity { model.dispatch(ClientAction.Draft("Keep this draft")) }
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                val response = ChatMessage(java.util.UUID.randomUUID().toString(), Role.ASSISTANT,
+                    "Reply from another client", modelId = fixtureId)
+                runBlocking { OpenWebUiApi().saveConversation(server, session.token,
+                    chat.copy(messages = chat.messages + response)) }
+                check(model.state.value.conversation?.messages?.size == 1)
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                compose.waitUntil(10_000) { model.state.value.conversation?.messages?.lastOrNull()?.id == response.id }
+                await(hasText(response.text)).assertIsDisplayed()
+                check(model.state.value.draft == "Keep this draft")
+                check(runBlocking { api.loadConversation(server, session.token, chat.id) }.messages.size == 2)
+            }
+        } finally {
+            runBlocking { api.deleteConversation(server, session.token, chat.id) }
+        }
+    }
+
+    /** A second client starts a real Open WebUI 0.14 background run with its own Socket.IO connection. */
+    @Test fun followsRealBackgroundRunToCompletion() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        runBlocking(Dispatchers.Main) {
+            val profiles = store.load()
+            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            val server = profile.endpoint
+            check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(profile))
+            val api = OpenWebUiApi()
+            val url = endpointUrl(server, listOf("ws", "socket.io", ""),
+                mapOf("EIO" to "4", "transport" to "websocket"))
+            val ready = CompletableDeferred<String>()
+            val socket = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+                .retryOnConnectionFailure(false).build().newWebSocket(Request.Builder().url(url).build(),
+                    object : WebSocketListener() {
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            when {
+                                text == "2" -> webSocket.send("3")
+                                text.startsWith("0{") -> webSocket.send("40" + buildJsonObject { put("token", session.token) })
+                                text.startsWith("40{") -> ready.complete(
+                                    Json.parseToJsonElement(text.drop(2)).jsonObject.requiredString("sid"))
+                            }
+                        }
+                    })
+            var created: String? = null
+            try {
+                withTimeout(60_000) {
+                    val sid = withTimeout(8_000) { ready.await() }
+                    val model = ClientViewModel(api, store)
+                    model.state.first { !it.isBusy && it.models.isNotEmpty() }
+                    val question = "Show the scroll demo"
+                    val answerId = java.util.UUID.randomUUID().toString()
+                    val body = buildJsonObject {
+                        put("model", fixtureId)
+                        put("stream", true)
+                        put("session_id", sid)
+                        put("parent_id", JsonNull)
+                        put("id", answerId)
+                        putJsonObject("user_message") {
+                            put("id", java.util.UUID.randomUUID().toString())
+                            put("role", "user")
+                            put("content", question)
+                            put("parentId", JsonNull)
+                            put("timestamp", System.currentTimeMillis() / 1000)
+                        }
+                        putJsonArray("messages") {
+                            addJsonObject { put("role", "user"); put("content", question) }
+                        }
+                    }
+                    val started = api.request(server, listOf("api", "chat", "completions"),
+                        session.token, body = body).objectValue()
+                    val id = started.requiredString("chat_id")
+                    created = id
+                    check(started["run_ids"]?.jsonArray?.size == 1)
+                    model.dispatch(ClientAction.OpenConversation(id))
+                    val initial = model.state.first { !it.isBusy }
+                    check(initial.conversation?.id == id && initial.activeServerRuns == 1) { "Expected active lab run" }
+                    model.dispatch(ClientAction.Draft("Keep this draft"))
+                    val observer = launch { model.watchVisibleConversation() }
+                    try {
+                        val finished = model.state.first { it.activeServerRuns == 0 }
+                        val answer = checkNotNull(finished.conversation).messages.last()
+                        check(answer.id == answerId && answer.text.contains("## Section 20")) { "Missing final section" }
+                        check(finished.draft == "Keep this draft")
+                        check(api.loadConversation(server, session.token, id).messages.last().text == answer.text)
+                    } finally {
+                        observer.cancelAndJoin()
+                    }
+                }
+            } finally {
+                socket.cancel()
+                created?.let { api.deleteConversation(server, session.token, it) }
+            }
+        }
+    }
+
+    @Test fun activeServerRunPreservesDraftAndRefreshes() = monitorRun(automatic = false)
+
+    @Test fun activeRunReconcilesAfterTransientFailure() = monitorRun(automatic = true)
+
+    @Test fun leavingChatCancelsPendingRead() = monitorRun(automatic = true, leave = true)
+
+    private fun monitorRun(automatic: Boolean, leave: Boolean = false) {
         assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
         val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
@@ -146,9 +274,19 @@ class ChatBetaLabTest {
                 Conversation("", "Active-run guard fixture", listOf(ChatMessage(java.util.UUID.randomUUID().toString(), Role.USER, "Hello")), modelId = fixtureId))
             var running = true
             var writes = 0
+            var polls = 0
+            val checking = CompletableDeferred<Unit>()
+            val cancelled = CompletableDeferred<Unit>()
             val gateway = object : OpenWebUiGateway by api {
                 override suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): Int {
                     check(api.activeRuns(server, token, chatId) >= 0)
+                    if (automatic && ++polls == 2) {
+                        checking.complete(Unit)
+                        if (leave) {
+                            try { awaitCancellation() } finally { cancelled.complete(Unit) }
+                        }
+                        throw ApiException(null, "Temporary outage", offline = true)
+                    }
                     return if (running) 1 else 0
                 }
                 override suspend fun saveConversation(server: ServerEndpoint, token: String, conversation: Conversation): Conversation {
@@ -165,10 +303,32 @@ class ChatBetaLabTest {
                     model.dispatch(ClientAction.Draft("Keep this draft"))
                     model.dispatch(ClientAction.Send)
                     check(model.state.value.draft == "Keep this draft" && writes == 0)
-                    running = false
-                    model.dispatch(ClientAction.RefreshConversation(chat.id))
-                    model.state.first { !it.isBusy && it.activeServerRuns == 0 }
-                    check(model.state.value.draft == "Keep this draft" && writes == 0)
+                    val watcher = if (automatic) launch { model.watchVisibleConversation() } else null
+                    try {
+                        if (automatic) {
+                            checking.await()
+                            if (leave) {
+                                model.dispatch(ClientAction.NewChat)
+                                cancelled.await()
+                                check(model.state.value.conversation == null && writes == 0)
+                                return@withTimeout
+                            }
+                            val response = ChatMessage(java.util.UUID.randomUUID().toString(), Role.ASSISTANT,
+                                "Finished elsewhere", modelId = fixtureId)
+                            api.saveConversation(profile.endpoint, session.token, chat.copy(messages = chat.messages + response))
+                            check(model.state.value.activeServerRuns == 1 && !model.state.value.isBusy)
+                        }
+                        running = false
+                        if (!automatic) model.dispatch(ClientAction.RefreshConversation(chat.id))
+                        val done = model.state.first { !it.isBusy && it.activeServerRuns == 0 }
+                        if (automatic) {
+                            check(done.conversation?.messages?.last()?.text == "Finished elsewhere")
+                            check(polls >= 3)
+                        }
+                        check(done.draft == "Keep this draft" && writes == 0)
+                    } finally {
+                        watcher?.cancelAndJoin()
+                    }
                 }
             } finally {
                 api.deleteConversation(profile.endpoint, session.token, chat.id)

@@ -64,13 +64,13 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-02.02 | Page through long histories | I | - | - | API | - | See family |
 | CHAT-02.03 | Read offline copy | V | V | - | Index | K | Audit S3 offline to retry |
 | CHAT-02.04 | Retry after reconnect | V | V | - | - | - | Audit S3 offline to retry |
-| CHAT-02.05 | Cross-device invalidation | M | M | - | - | - | No native flow |
+| CHAT-02.05 | Cross-device invalidation | P | P | - | ChatBeta | - | foregroundPicksUpRemoteReplyWithoutLosingDraft reads remote changes on resume. Idle foreground socket invalidation remains open. |
 | CHAT-02.06 | Reconcile concurrent edits | M | M | - | - | - | No native flow |
 | CHAT-02.07 | Recover after process death | P | P | - | ChatBeta | - | Pending save survives process kill after server commit. ChatProcessKillLabTest.restoreInterruptedAfterRestart also recovered interrupted text after force-stop. A new PID recovered a prefix after killDuringLiveReply. Early kills and unsent drafts remain open. |
 | CHAT-03.01 | Stream incremental text | V | V | - | ChatBeta | K | Common SSE decoding and ReplyStreamDecoderTest. ChatBetaLabTest stream and reload, beta1-recovery-chat.txt, CHAT-01/03 |
 | CHAT-03.02 | Handle nonstreamed reply | I | I | - | API | K | Common replyEvents handles JSON fallback. ReplyStreamDecoderTest covers citations and assistant text. See family |
 | CHAT-03.03 | Detect truncated stream | I | I | - | ChatBeta | K | ReplyStreamDecoderTest and disconnectedStreamKeepsVisibleTextWithoutReplaying cover early EOF. NativeChatUiTest checks the warning and Reload. External provider verification open. |
-| CHAT-03.04 | Reconnect incomplete reply | P | P | - | ChatBeta | K | InterruptedReply matches the unanswered turn after restart. Android reload reconciles history without replay. Resuming a live server run remains open. |
+| CHAT-03.04 | Reconnect incomplete reply | P | P | - | ChatBeta | K | InterruptedReply matches the unanswered turn after restart. followsRealBackgroundRunToCompletion reads a live v0.14 run through final history. Direct SSE resumption and event replay remain open. |
 | CHAT-03.05 | Deduplicate socket events | M | M | - | - | - | No native flow |
 | CHAT-03.06 | Handle socket completion | M | M | - | - | - | No native flow |
 | CHAT-04.01 | Cancel client stream | I | I | - | ChatBeta | - | Four v0.14 lab stop tests including real stream, chat-stop-tests.txt. UI and external providers remain open |
