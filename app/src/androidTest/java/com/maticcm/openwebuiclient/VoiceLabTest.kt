@@ -15,6 +15,45 @@ import org.junit.Test
 
 /** Explicit opt-in. Sends only the generated lab phrase to the disposable emulator lab. */
 class VoiceLabTest {
+    @Test fun failedStreamingSpeechClearsPauseAndDoesNotRestartOnLaterDeltas() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val reply = ChatMessage("reply", Role.ASSISTANT, "One. Two. ")
+        val chat = Conversation("chat", "Title", listOf(reply))
+        var state = ClientState(destination = Destination.CHAT, conversation = chat, isStreaming = true)
+        val release = CompletableDeferred<Unit>()
+        var requests = 0
+        val service = object : VoiceService {
+            override suspend fun configuration() = VoiceConfig(false, true, false, true, emptyMap(),
+                "punctuation", null, VoicePreferences(autoPlay = true))
+            override suspend fun transcribe(wav: ByteArray, language: String) = error("Unexpected recording")
+            override suspend fun synthesize(input: String, voice: String): ByteArray {
+                requests++
+                release.await()
+                error("Simulated unavailable speech provider")
+            }
+            override fun connect(chat: Conversation?, model: String, receive: (VoiceEvent) -> Unit) =
+                error("Unexpected bridge")
+        }
+        withContext(Dispatchers.Main) {
+            val controller = VoiceController(context, service, { state }, {}, { _, _, _ -> })
+            try {
+                controller.configure()
+                controller.observe(state)
+                withTimeout(5_000) { while (requests == 0) delay(10) }
+                controller.pause()
+                check(controller.paused.value)
+                release.complete(Unit)
+                withTimeout(5_000) { while (controller.speakingId != null) delay(10) }
+                check(!controller.paused.value && controller.error != null)
+                state = state.copy(conversation = chat.copy(messages = listOf(reply.copy(text = "One. Two. Three. "))))
+                controller.observe(state)
+                check(requests == 1 && controller.speakingId == null)
+            } finally {
+                controller.dispose()
+            }
+        }
+    }
+
     @Test fun oldResumeTimeoutCannotDisconnectNewCall() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         var state = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("test", "Test"))

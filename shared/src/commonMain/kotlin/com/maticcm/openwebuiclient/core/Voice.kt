@@ -108,22 +108,40 @@ fun waveFile(frames: List<ByteArray>, rate: Int = 16000): ByteArray {
     return out
 }
 
-class SpeechChunks(private val split: String) {
+class SpeechChunks(split: String) {
+    private val boundary = when (split) {
+        "punctuation" -> Regex("""[.!?。！？](?:\s+|(?=[^\x00-\x7F]))|\n+""")
+        "paragraphs", "paragraph" -> Regex("""\n+""")
+        else -> null
+    }
+    private val formatting = Regex("""[*_#\x60]""")
     private var offset = 0
+
     fun consume(text: String, final: Boolean): List<String> {
         val parts = mutableListOf<String>()
         while (offset < text.length) {
-            val rest = text.substring(offset)
-            val boundary = when (split) {
-                "punctuation" -> Regex("""[.!?。！？](?:\s+|(?=[^\x00-\x7F]))|\n+""").find(rest)
-                "paragraphs", "paragraph" -> Regex("""\n+""").find(rest)
-                else -> null
-            }
-            val length = boundary?.range?.last?.plus(1) ?: if (final) rest.length else break
-            val clean = rest.take(length).replace(Regex("""[*_#\x60]"""), "").trim()
-            if (clean.isNotEmpty()) parts.addAll(clean.chunked(1800))
-            offset += length
+            val end = boundary?.find(text, offset)?.range?.last?.plus(1) ?: if (final) text.length else break
+            val clean = text.substring(offset, end).replace(formatting, "").trim()
+            appendPassage(clean, parts)
+            offset = end
         }
         return parts
+    }
+
+    private fun appendPassage(text: String, parts: MutableList<String>) {
+        var start = 0
+        while (start < text.length) {
+            var end = minOf(start + 1800, text.length)
+            if (end < text.length && !text[end].isWhitespace()) {
+                // Prefer a nearby word break. A long unbroken token may still need splitting.
+                val space = (end - 1 downTo end - 300).firstOrNull { text[it].isWhitespace() }
+                if (space != null) end = space
+                else if (text[end].isLowSurrogate() && text[end - 1].isHighSurrogate()) end--
+            }
+            val part = text.substring(start, end).trimEnd()
+            if (part.isNotEmpty()) parts.add(part)
+            start = end
+            while (start < text.length && text[start].isWhitespace()) start++
+        }
     }
 }

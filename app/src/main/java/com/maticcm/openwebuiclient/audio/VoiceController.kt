@@ -418,7 +418,14 @@ internal class VoiceController(
                 if (call) disconnect("Playback unavailable. Check your voice settings.")
                 else error = "Couldn’t play audio. Check your voice settings."
             } finally {
+                speech.cancel()
                 if (queue === speech) {
+                    // A failed synthesis must not leave the streaming producer feeding a dead queue.
+                    ignored = autoId ?: ignored
+                    autoId = null
+                    queue = null
+                    chunks = null
+                    paused.value = false
                     speakingId = null
                     if (!recording && !call) audio.releaseFocus()
                 }
@@ -434,8 +441,9 @@ internal class VoiceController(
     fun stopPlayback() {
         ignored = autoId ?: ignored
         autoId = null
-        queue?.close()
+        queue?.cancel()
         queue = null
+        chunks = null
         playback?.cancel()
         speakingId = null
         paused.value = false
