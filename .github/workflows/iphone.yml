@@ -35,3 +35,27 @@ jobs:
         run: |
           sh prepare.sh
           ./gradlew :composeApp:linkReleaseFrameworkIosArm64 :composeApp:iosSimulatorArm64Test
+      - name: Launch SwiftUI host on disposable iPhone simulator
+        working-directory: iosApp
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for rt,ds in json.load(sys.stdin)["devices"].items() if ".iOS-" in rt for d in ds if d["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$device" -b
+          xcodebuild -project apple/OpenWebUI.xcodeproj -scheme OpenWebUIHost \
+            -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/Derived" \
+            ONLY_ACTIVE_ARCH=YES build
+          app=$(find "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
+          xcrun simctl install "$device" "$app"
+          pid=$(xcrun simctl launch "$device" com.maticcm.openwebuiclient | awk '{print $NF}')
+          for mode in light dark; do
+            xcrun simctl ui "$device" appearance "$mode"
+            sleep 5
+            kill -0 "$pid"
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/iphone-$mode.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphone-onboarding
+          path: ${{ runner.temp }}/iphone-*.png
+          if-no-files-found: error
+          retention-days: 10
