@@ -6,6 +6,9 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -15,6 +18,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
       - run: python3 docs/check_parity.py
-      - run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :shared:jvmTest :app:lintDebug
+      - name: Build, test and lint
+        shell: bash
+        run: |
+          set -o pipefail
+          tasks=(:app:assembleDebug :app:testDebugUnitTest :shared:jvmTest :app:lintDebug)
+          log="$RUNNER_TEMP/gradle.log"
+          if ! ./gradlew "${tasks[@]}" 2>&1 | tee "$log"; then
+            grep -q 'Received status code 429' "$log" || exit 1
+            echo "::warning::Dependency download rate limited. Retrying once in 60 seconds."
+            sleep 60
+            ./gradlew --max-workers=2 "${tasks[@]}"
+          fi
