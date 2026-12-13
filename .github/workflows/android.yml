@@ -21,15 +21,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
       - run: python3 docs/check_parity.py
+      - run: python3 tools/test_ci_gradle.py
       - name: Build, test and lint
-        shell: bash
-        run: |
-          set -o pipefail
-          tasks=(:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :shared:jvmTest :app:lintDebug)
-          log="$RUNNER_TEMP/gradle.log"
-          if ! ./gradlew "${tasks[@]}" 2>&1 | tee "$log"; then
-            grep -q 'Received status code 429' "$log" || exit 1
-            echo "::warning::Dependency download rate limited. Retrying once in 60 seconds."
-            sleep 60
-            ./gradlew --max-workers=2 "${tasks[@]}"
-          fi
+        run: python3 tools/ci_gradle.py :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :shared:jvmTest :app:lintDebug

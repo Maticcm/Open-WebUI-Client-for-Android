@@ -17,6 +17,7 @@ on:
       - settings.gradle.kts
       - tools/sync_core.py
       - tools/test_sync_core.py
+      - tools/ci_gradle.py
       - .github/workflows/sync-core.yml
 permissions:
   contents: read
@@ -38,7 +39,8 @@ jobs:
           java-version: '17'
       - run: python3 tools/test_sync_core.py
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
-      - run: ./gradlew :shared:jvmTest :app:testDebugUnitTest :app:assembleDebug
+      - uses: gradle/actions/setup-gradle@v4
+      - run: python3 tools/ci_gradle.py :shared:jvmTest :app:testDebugUnitTest :app:assembleDebug
 
   apple:
     if: github.ref == 'refs/heads/main'
@@ -55,19 +57,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      # Staging switches the checkout to ios. Keep the main CI helper outside that tree.
+      - run: cp tools/ci_gradle.py "$RUNNER_TEMP/ci_gradle.py"
       - id: stage
         run: |
           echo "target=$(git rev-parse origin/ios)" >> "$GITHUB_OUTPUT"
           tree=$(python3 tools/sync_core.py "$GITHUB_SHA" origin/ios)
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           git diff --cached --stat >> "$GITHUB_STEP_SUMMARY"
-      - run: ./gradlew :shared:iosSimulatorArm64Test :shared:linkDebugFrameworkIosArm64
+      - run: python3 "$RUNNER_TEMP/ci_gradle.py" :shared:iosSimulatorArm64Test :shared:linkDebugFrameworkIosArm64
       - name: Check iPhone host when present
         if: hashFiles('iosApp/prepare.sh') != ''
         working-directory: iosApp
         run: |
           sh prepare.sh
-          ./gradlew :composeApp:linkReleaseFrameworkIosArm64 :composeApp:iosSimulatorArm64Test
+          python3 "$RUNNER_TEMP/ci_gradle.py" :composeApp:linkReleaseFrameworkIosArm64 :composeApp:iosSimulatorArm64Test
 
   integrate:
     needs: [android, apple]
