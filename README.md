@@ -2,91 +2,24 @@
   <img src="design/icons/openwebui-client-icon.svg" width="88" alt="Open WebUI Client icon">
 </p>
 <h1 align="center">Open WebUI Mobile</h1>
-<p align="center">Your Open WebUI conversations, at home on Android.</p>
+<p align="center">Experimental native client for iPhone</p>
 <p align="center">
-  <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/tag/v2.0.0-beta.1"><img src="https://img.shields.io/badge/version-2.0.0--beta.1-555555?style=flat" alt="Version 2.0.0 beta 1"></a>
-  <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases"><img src="https://img.shields.io/github/downloads/Maticcm/Open-WebUI-Client-for-Android/total?color=555555&amp;style=flat" alt="Total GitHub release downloads"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555555?style=flat" alt="GPL version 3 license"></a>
-  <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/actions/workflows/android.yml"><img src="https://github.com/Maticcm/Open-WebUI-Client-for-Android/actions/workflows/android.yml/badge.svg?branch=main" alt="Android build status"></a>
-</p>
-<p align="center">
-  <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/tag/v2.0.0-beta.1"><img src="https://img.shields.io/badge/Download-Beta%201-222222?style=for-the-badge" alt="Download Beta 1"></a>
-</p>
-<p align="center">
-  <a href="#quick-start">Quick start</a> · <a href="#development-status">Status</a> · <a href="ROADMAP.md">Roadmap</a> · <a href="#build-and-contribute">Contribute</a>
+  <a href="iosApp/README.md">Build for iPhone</a> ·
+  <a href="https://github.com/Maticcm/OpenWebUI-Mobile/blob/main/docs/PLATFORMS.md">Device checklist</a> ·
+  <a href="https://github.com/Maticcm/OpenWebUI-Mobile/tree/main">Android and shared core</a>
 </p>
 
-<p align="center">
-  <img src="docs/images/welcome.png" width="220" alt="Welcome screen in light mode with appearance settings">
-  <img src="docs/images/welcome-dark.png" width="220" alt="Welcome screen in dark mode with appearance settings">
-  <img src="docs/images/chat-final.png" width="220" alt="A saved conversation with a walking itinerary for Ljubljana">
-</p>
+## First device test
 
-Open WebUI Client is an independent Android app for connecting to your [Open WebUI](https://github.com/open-webui/open-webui) server. V2 rebuilds the interface in native Jetpack Compose and keeps your conversations available across devices through your server.
+This branch contains a Compose Multiplatform app and a SwiftUI host. Physical iPhone testing is pending. Android beta downloads are for Android devices only.
 
-## Features
+Use [the build guide](iosApp/README.md) to create an unsigned ARM64 IPA. Sign it with Feather before installing. Connect to an HTTPS Open WebUI server with password access and at least one model. Try a follow-up question, relaunch to check Keychain restoration, then sign out from the model menu.
 
-- Connect to a server, sign in with a password and select a model.
-- Stream responses and reopen, search and branch conversations.
-- Read formatted messages and code blocks.
-- Choose light or dark mode and customize fonts, conversation text size and spacing.
-- Try dictation and read-aloud with a compatible server. Voice calls are experimental.
+Conversations are temporary. Replies arrive as complete messages. Server history, streaming, attachments and voice are still in development. The client connects directly to your server and includes no analytics.
 
-Current development builds also include selectable color palettes, custom accents and Android dynamic colors. These additions are not part of the published Beta 1 APK.
+## Contributing
 
-## Quick start
-
-You need Android 7.0 or later and a reachable Open WebUI server with password login and an available model. Beta testing used Open WebUI 0.14.0.
-
-1. Download the [beta APK](https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/tag/v2.0.0-beta.1) and verify its SHA-256 checksum. Open the APK and allow installation from your download source if prompted.
-2. Enter your server URL, including any reverse-proxy prefix. Use HTTPS when possible. HTTP requires explicit consent and exposes traffic on the network.
-3. Sign in, choose your appearance and select a model. Use a reachable hostname for a server on another computer.
-
-> **Moving from V1** requires uninstalling V1 because V2 uses a different signing key. Save local drafts and your server address first, and confirm that you can sign in to the server. Uninstalling removes local app data. Server-saved chats remain on the server.
-
-## Development status
-
-<!-- core-metrics:start -->
-**Core beta: 33/37 implemented; 21/37 verified.** This priority subset is distinct from the full parity inventory below.
-<!-- core-metrics:end -->
-
-Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are still in development. The counts below are generated from the [acceptance ledger](docs/NATIVE_REQUIREMENTS.md).
-
-<!-- metrics:start -->
-| Measure | Checks | Share |
-|---|---:|---:|
-| Functional implementation | 159/632 | 25.16% |
-| Verified feature parity | 65/632 | 10.28% |
-| UI completion | 65/632 | 10.28% |
-| UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 84/632 | 13.29% |
-| Multiplatform portability | 32/632 | 5.06% |
-
-65 VERIFIED · 94 IMPLEMENTED · 20 PARTIAL · 451 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
-<!-- metrics:end -->
-
-Automated test coverage counts requirements linked to tests. Portability counts requirements with shared Kotlin implementations. [See the technical matrix](docs/NATIVE_FEATURE_PARITY.md) for definitions and evidence.
-
-## Roadmap
-
-Upcoming work includes broader authentication, attachments, audio, workspace and accessibility coverage. See the [roadmap and complete feature checklist](ROADMAP.md) and the [changelog](CHANGELOG.md).
-
-## Build and contribute
-
-Install JDK 17, Android SDK 36, Build Tools 36.0.0 and Python 3.10 or later. Set `ANDROID_HOME` or configure the SDK in Android Studio, then run:
-
-```sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest :shared:jvmTest :app:lintDebug
-python3 docs/check_parity.py
-```
-
-On Windows use `gradlew.bat` and `python`. The debug APK is in `app/build/outputs/apk/debug/`.
-
-Open pull requests against `main`. Include tests and screenshots when relevant. Update the [acceptance checks](docs/NATIVE_REQUIREMENTS.md) and run `python3 docs/check_parity.py --write` to synchronize progress. [Report an issue](https://github.com/Maticcm/Open-WebUI-Client-for-Android/issues/new) with reproduction steps and app, Android and server versions. Remove private data and credentials.
-
-## Known limitations
-
-OIDC-only login, realtime voice, advanced collaboration and full administration are outside the verified beta scope. iOS is planned, but no iOS app has been verified. See the [roadmap](ROADMAP.md) for current gaps.
+Keep platform code in iosApp. Submit shared changes to main first. The [sync workflow](https://github.com/Maticcm/OpenWebUI-Mobile/actions/workflows/sync-core.yml) tests the common sources, resources and dependencies before updating this branch. See the [pinned core revision](.core-revision) and [roadmap](https://github.com/Maticcm/OpenWebUI-Mobile/blob/main/ROADMAP.md).
 
 ## License and attribution
 
