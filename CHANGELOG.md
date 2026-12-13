@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- During dictation, choose **Recording options → Attach recording** to upload a WAV file to your server and keep the message as a draft. This requires file upload access and server support for processing audio files.
+
 - When dictation exceeds the message limit, Android keeps your draft and offers to copy the full transcript. It also checks for changes to the conversation and attachments before sending automatically.
 
 - **Continue in browser** opens your server’s sign-in page on Android. This experimental option requires native session support on the server. Chrome and Dex OIDC passed on Open WebUI 0.13.5 and 0.14.0.

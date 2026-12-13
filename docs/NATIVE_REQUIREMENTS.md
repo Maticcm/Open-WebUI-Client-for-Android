@@ -357,7 +357,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | MEDIA-07.06 | Automatic language choice | I | I | - | - | - | See family |
 | MEDIA-07.07 | Manual language choice | I | I | - | - | - | See family |
 | MEDIA-07.08 | Auto-send voice | I | I | - | - | - | See family |
-| MEDIA-07.09 | Attach recorded audio | M | M | - | - | - | No native flow |
+| MEDIA-07.09 | Attach recorded audio | I | I | - | API | - | VoiceTest checks WAV and attachment eligibility. OpenWebUiApiTest verifies multipart upload against a mock server. VoiceToolbarCaptureTest compiled. Live server processing and UI verification pending. |
 | MEDIA-07.10 | Prevent cross-chat auto-send | I | I | - | VoiceLab | - | See family |
 | MEDIA-08.01 | Request server speech | I | I | - | API | - | See family |
 | MEDIA-08.02 | Android speech synthesis | I | I | - | - | - | See family |

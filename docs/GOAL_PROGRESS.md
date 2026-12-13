@@ -7,19 +7,21 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 164/632 | 25.95% |
+| Functional implementation | 165/632 | 26.11% |
 | Verified feature parity | 67/632 | 10.60% |
 | UI completion | 66/632 | 10.44% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 90/632 | 14.24% |
+| Automated test coverage | 91/632 | 14.40% |
 | Multiplatform portability | 40/632 | 6.33% |
 
-67 VERIFIED · 97 IMPLEMENTED · 22 PARTIAL · 444 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+67 VERIFIED · 98 IMPLEMENTED · 22 PARTIAL · 443 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
+
+- MEDIA-07.09 added recording attachments in 9fc9024. Android CI 49177864378 passed shared and mock upload tests and compiled the device test. Verify the recording menu, attachment chip, server processing and draft removal on a disposable device. An upload failure currently requires recording again.
 
 - AUTH-03.02 passed the Dex path. Pixel 10 API 37 dark-mode inspection found the initial browser action hard to distinguish from text. Added a thin outline, then launched Chrome and returned to cancel via emulator MCP. OnboardingLabTest.browserCancellation passed. BrowserSessionLiveLabTest exercised the app action through chat entry on 0.13.5 and 0.14.0 with simulated approval. OnboardingLabTest.dexBrowserRoundTrip then passed in Chrome against Dex 2.42.0 using a mock identity connector on both versions. Both servers recorded OIDC login 302, callback 307, session authorization 200 and exchange 200. The test foregrounded the app and checked the native editor.
 

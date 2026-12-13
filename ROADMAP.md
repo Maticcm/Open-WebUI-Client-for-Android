@@ -70,14 +70,14 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 164/632 | 25.95% |
+| Functional implementation | 165/632 | 26.11% |
 | Verified feature parity | 67/632 | 10.60% |
 | UI completion | 66/632 | 10.44% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 90/632 | 14.24% |
+| Automated test coverage | 91/632 | 14.40% |
 | Multiplatform portability | 40/632 | 6.33% |
 
-67 VERIFIED · 97 IMPLEMENTED · 22 PARTIAL · 444 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+67 VERIFIED · 98 IMPLEMENTED · 22 PARTIAL · 443 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -456,7 +456,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Automatic language choice · MEDIA-07.06 · implemented
 - [ ] Manual language choice · MEDIA-07.07 · implemented
 - [ ] Auto-send voice · MEDIA-07.08 · implemented
-- [ ] Attach recorded audio · MEDIA-07.09 · missing
+- [ ] Attach recorded audio · MEDIA-07.09 · implemented
 - [ ] Prevent cross-chat auto-send · MEDIA-07.10 · implemented
 - [ ] Request server speech · MEDIA-08.01 · implemented
 - [ ] Android speech synthesis · MEDIA-08.02 · implemented

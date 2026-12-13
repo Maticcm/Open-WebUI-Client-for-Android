@@ -11,14 +11,14 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 <!-- coverage:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 164/632 | 25.95% |
+| Functional implementation | 165/632 | 26.11% |
 | Verified feature parity | 67/632 | 10.60% |
 | UI completion | 66/632 | 10.44% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 90/632 | 14.24% |
+| Automated test coverage | 91/632 | 14.40% |
 | Multiplatform portability | 40/632 | 6.33% |
 
-67 VERIFIED · 97 IMPLEMENTED · 22 PARTIAL · 444 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+67 VERIFIED · 98 IMPLEMENTED · 22 PARTIAL · 443 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->
 
 This is coverage of the scoped client requirements, including requested native additions. It is not a census of every upstream behavior. Every check counts once in the common denominator, including blocked, configuration-dependent and backend-only checks. Only explicit NOT APPLICABLE findings with a reason are excluded. Rows are deliberately narrow. Successful creation of one conversation cannot verify title generation or synchronization.
@@ -162,7 +162,7 @@ The official frontend has dedicated renderers for Markdown tokens, typed outputs
 | MEDIA-04 | Files browser, previews, downloads, rename and share · FilesModal | GET `/api/v1/files/`, `/search`, `/{id}`, `/{id}/content`; POST `/{id}/rename` | Owner/authorized file grants · 13, 14 | Not started | Source only. Raw server HTML preview needs an inert native alternative. |
 | MEDIA-05 | Image generation, editing and model chooser · chat tools and image playground | POST `/api/v1/images/generations`, `/edit`; GET `/models`; completion images/files | Image feature, provider and allowed model · 13, 14 | Not started | Source only. Verify permissions, cancellation, failures and protected output. |
 | MEDIA-06 | Video generation · chat and video results | POST `/api/v1/videos/generations`; GET `/models`; completion output | Video feature with configured provider · 13, 14 | Not started | Source only. |
-| MEDIA-07 | Voice input and audio transcription, audio attachment · composer and audio settings | POST `/api/v1/audio/transcriptions`, `/api/v1/files/` | Mic permission for capture, configured engine, account audio access · 13, 14 | Partially supported | Native microphone, measured waveform, confirm, cancel, language and per-profile auto-send. VoiceLabTest uses generated speech with live Open WebUI transcription. Audio attachment mode remains open. |
+| MEDIA-07 | Voice input and audio transcription, audio attachment · composer and audio settings | POST `/api/v1/audio/transcriptions`, `/api/v1/files/` | Mic permission for capture, configured engine, account audio access · 13, 14 | Partially supported | Native microphone, measured waveform, confirm, cancel, language and per-profile auto-send. VoiceLabTest uses generated speech with live Open WebUI transcription. Recording options can attach WAV audio to the draft. Live audio file processing remains unverified. |
 | MEDIA-08 | Text-to-speech voices, read aloud and conversational voice · Voice UI | POST `/api/v1/audio/speech`; GET `/voices`, `/models`; chat stream; `chat:message:voice` when supplied | Audio access, configured voice engine and mic permission where applicable · 13, 14 | Partially supported | Standard calls, Android playback and authorization checked. Server TTS bytes tested with MockWebServer. The v14 /api/v1/audio/realtime bridge has a native client path but live verification is blocked by disabled server configuration. Camera, screen sharing, agent delegation and full interrupted-turn reconciliation remain open. |
 
 ## Extensions and server tools
