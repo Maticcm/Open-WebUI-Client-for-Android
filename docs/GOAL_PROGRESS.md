@@ -77,4 +77,6 @@ At the standard voice buffer limit, microphone capture now pauses instead of dis
 
 The pause now retains call audio focus and shows a separate microphone-resuming state until a frame arrives. The API 37 suite passed twelve checks, including call-mode retention, a failed-resume timeout and an old timeout after a new call (`verify-current/voice-watchdog-device.txt`). The timeout does not prove that a platform recorder stuck in `read()` has released the microphone. Physical routing, Bluetooth, overlapping real speech and process recovery remain open.
 
+Microphone reads now use Android's non-blocking mode, check cancellation between reads, and fail if a frame receives no data for five seconds. Recorder cleanup continues if an effect release fails. The API 37 emulator captured, cancelled and restarted at 16 kHz, then captured at 24 kHz; thirteen capture, controller and v0.14 lab checks passed (`verify-current/audio-nonblocking-device.txt`). OEM drivers, injected no-data and partial-read failures, physical-device cadence, power and routing remain unverified.
+
 The upstream browser-based [native session investigation](architecture/NATIVE_SESSION_AUTH.md) documents a possible path to OIDC and the refresh-token, pending-send and process-lifecycle work needed before implementation. This is research, not a supported sign-in method.

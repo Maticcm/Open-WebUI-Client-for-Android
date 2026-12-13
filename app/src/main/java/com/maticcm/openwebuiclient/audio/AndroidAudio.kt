@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.io.File
@@ -102,16 +103,28 @@ internal class AndroidAudio(private val context: Context, private val interrupte
             while (currentCoroutineContext().isActive) {
                 val frame = ByteArray(frameSize)
                 var offset = 0
+                val frameStarted = SystemClock.elapsedRealtime()
                 while (offset < frameSize) {
-                    val count = recorder.read(frame, offset, frameSize - offset)
-                    check(count > 0)
+                    currentCoroutineContext().ensureActive()
+                    val count = recorder.read(frame, offset, frameSize - offset, AudioRecord.READ_NON_BLOCKING)
+                    check(count >= 0)
+                    if (count == 0) {
+                        check(SystemClock.elapsedRealtime() - frameStarted < 5_000) { "Microphone stopped delivering audio" }
+                        delay(10)
+                        continue
+                    }
                     offset += count
                 }
                 emit(frame)
             }
         } finally {
-            effects.forEach { it.release() }
-            recorder.release()
+            try {
+                effects.forEach { effect ->
+                    try { effect.release() } catch (_: RuntimeException) { /* Continue releasing the recorder. */ }
+                }
+            } finally {
+                recorder.release()
+            }
         }
     }.flowOn(Dispatchers.IO).buffer(4)
 
