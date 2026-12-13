@@ -3,6 +3,8 @@ package com.maticcm.openwebuiclient.data.local
 import com.maticcm.openwebuiclient.core.BrowserSessionRecord
 import com.maticcm.openwebuiclient.core.ServerProfile
 import com.maticcm.openwebuiclient.core.requireValidBrowserSessionRecord
+import com.maticcm.openwebuiclient.core.BrowserSessionSnapshot
+import kotlinx.serialization.Serializable
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -16,10 +18,18 @@ internal object BrowserSessionCipher {
     private const val TAG_BITS = 128
     private const val MAX_ENVELOPE_BYTES = 100_000
 
-    fun encrypt(record: BrowserSessionRecord, profile: ServerProfile, key: SecretKey): ByteArray {
+    @Serializable
+    private class Payload(val revision: Long, val record: BrowserSessionRecord)
+
+    fun encrypt(record: BrowserSessionRecord, profile: ServerProfile, key: SecretKey) =
+        encryptSnapshot(BrowserSessionSnapshot(0, record), profile, key)
+
+    fun encryptSnapshot(snapshot: BrowserSessionSnapshot, profile: ServerProfile, key: SecretKey): ByteArray {
+        require(snapshot.revision >= 0)
+        val record = snapshot.record
         requireValidBrowserSessionRecord(record)
         val aad = additionalData(profile)
-        val payload = Json.encodeToString(BrowserSessionRecord.serializer(), record).encodeToByteArray()
+        val payload = Json.encodeToString(Payload.serializer(), Payload(snapshot.revision, record)).encodeToByteArray()
         try {
             require(payload.size <= MAX_ENVELOPE_BYTES - 1 - IV_BYTES - TAG_BITS / 8) { "Browser session record is too large." }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -32,7 +42,10 @@ internal object BrowserSessionCipher {
         }
     }
 
-    fun decrypt(envelope: ByteArray, profile: ServerProfile, key: SecretKey): BrowserSessionRecord {
+    fun decrypt(envelope: ByteArray, profile: ServerProfile, key: SecretKey) =
+        decryptSnapshot(envelope, profile, key).record
+
+    fun decryptSnapshot(envelope: ByteArray, profile: ServerProfile, key: SecretKey): BrowserSessionSnapshot {
         require(envelope.size in (1 + IV_BYTES + TAG_BITS / 8)..MAX_ENVELOPE_BYTES && envelope[0] == VERSION) {
             "Invalid browser session envelope."
         }
@@ -42,13 +55,14 @@ internal object BrowserSessionCipher {
         val payload = cipher.doFinal(envelope, 1 + IV_BYTES, envelope.size - 1 - IV_BYTES)
         try {
             val record = try {
-                Json.decodeFromString(BrowserSessionRecord.serializer(), payload.decodeToString())
+                Json.decodeFromString(Payload.serializer(), payload.decodeToString())
             } catch (_: SerializationException) {
                 // Decoder exceptions may contain a snippet of the decrypted JSON.
                 throw IllegalArgumentException("Invalid browser session envelope.")
             }
-            requireValidBrowserSessionRecord(record)
-            return record
+            require(record.revision >= 0)
+            requireValidBrowserSessionRecord(record.record)
+            return BrowserSessionSnapshot(record.revision, record.record)
         } finally {
             payload.fill(0)
         }

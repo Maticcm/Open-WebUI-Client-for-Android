@@ -14,6 +14,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.maticcm.openwebuiclient.core.InterruptedReply
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.Appearance
+import com.maticcm.openwebuiclient.core.BrowserSessionRecord
+import com.maticcm.openwebuiclient.core.BrowserSessionSnapshot
+import com.maticcm.openwebuiclient.core.BrowserRefreshTransition
+import com.maticcm.openwebuiclient.core.BrowserSessionIdentity
+import com.maticcm.openwebuiclient.core.BrowserSessionTokens
+import com.maticcm.openwebuiclient.core.prepareBrowserRefresh
+import com.maticcm.openwebuiclient.core.commitBrowserRefresh
 import com.maticcm.openwebuiclient.core.ReadingPreferences
 import com.maticcm.openwebuiclient.core.ServerProfile
 import java.io.File
@@ -65,6 +72,7 @@ class ClientStore(context: Context) {
             preferences.profiles().forEach { old ->
                 if (profilesById[old.id]?.endpoint != old.endpoint) {
                     preferences.remove(sessionKey(old.id))
+                    preferences.remove(browserKey(old.id))
                     preferences.remove(pendingUserSaveKey(old.id))
                     preferences.remove(interruptedKey(old.id))
                     preferences.remove(streamKey(old.id))
@@ -122,12 +130,66 @@ class ClientStore(context: Context) {
             }
             val key = sessionKey(profile.id)
             if (encrypted == null) preferences.remove(key) else preferences[key] = encrypted
+            preferences.remove(browserKey(profile.id))
             // A new encrypted session is a new security boundary even for the same profile.
             preferences.remove(pendingUserSaveKey(profile.id))
             preferences.remove(interruptedKey(profile.id))
             preferences.remove(streamKey(profile.id))
             preferences.remove(unsentKey(profile.id))
         }
+    }
+
+    internal suspend fun beginBrowserSession(profile: ServerProfile, record: BrowserSessionRecord) {
+        require(profile.canUseSession() && record.preparedRefresh == null)
+        val encrypted = withContext(Dispatchers.IO) {
+            val key = checkNotNull(SessionKeys.get(create = true))
+            Base64.encodeToString(BrowserSessionCipher.encrypt(record, profile, key), Base64.NO_WRAP)
+        }
+        store.edit { prefs ->
+            check(prefs.containsProfile(profile) && prefs[sessionKey(profile.id)] == null &&
+                prefs[browserKey(profile.id)] == null)
+            prefs[browserKey(profile.id)] = encrypted
+        }
+    }
+
+    internal suspend fun browserSession(profile: ServerProfile): BrowserSessionSnapshot? {
+        val prefs = store.data.first()
+        if (!profile.canUseSession() || !prefs.containsProfile(profile)) return null
+        val envelope = prefs[browserKey(profile.id)] ?: return null
+        return decodeBrowserSession(profile, envelope)
+    }
+
+    private suspend fun decodeBrowserSession(profile: ServerProfile, envelope: String) = withContext(Dispatchers.IO) {
+        BrowserSessionCipher.decryptSnapshot(Base64.decode(envelope, Base64.NO_WRAP), profile,
+            checkNotNull(SessionKeys.get(create = false)))
+    }
+
+    internal suspend fun prepareRotation(profile: ServerProfile, revision: Long, identity: BrowserSessionIdentity,
+        requestId: String) = rotate(profile) { prepareBrowserRefresh(it, revision, identity, requestId) }
+
+    internal suspend fun commitRotation(profile: ServerProfile, revision: Long, identity: BrowserSessionIdentity,
+        requestId: String, tokens: BrowserSessionTokens, verifiedUserId: String) = rotate(profile) {
+        commitBrowserRefresh(it, revision, identity, requestId, tokens, verifiedUserId)
+    }
+
+    // DataStore serializes the whole read/validate/write. Never perform network I/O in this transaction.
+    private suspend fun rotate(profile: ServerProfile,
+        transition: (BrowserSessionSnapshot) -> BrowserRefreshTransition): BrowserRefreshTransition {
+        val key = browserKey(profile.id)
+        var result: BrowserRefreshTransition = BrowserRefreshTransition.Rejected.IDENTITY_CHANGED
+        store.edit { prefs ->
+            if (!profile.canUseSession() || !prefs.containsProfile(profile)) return@edit
+            val previous = prefs[key] ?: return@edit
+            val next = transition(decodeBrowserSession(profile, previous))
+            if (next is BrowserRefreshTransition.Ready && next.writeRequired) {
+                prefs[key] = withContext(Dispatchers.IO) {
+                    val secret = checkNotNull(SessionKeys.get(create = false))
+                    Base64.encodeToString(BrowserSessionCipher.encryptSnapshot(next.snapshot, profile, secret), Base64.NO_WRAP)
+                }
+            }
+            result = next
+        }
+        return result
     }
 
     internal suspend fun saveInterrupted(profile: ServerProfile, account: Account, reply: InterruptedReply, live: Boolean = false) {
@@ -269,6 +331,7 @@ private val json = Json { ignoreUnknownKeys = true }
 private val profileList = ListSerializer(ServerProfile.serializer())
 
 private fun sessionKey(id: String) = stringPreferencesKey("session:$id")
+private fun browserKey(id: String) = stringPreferencesKey("browser-session:$id")
 private fun unsentKey(id: String) = stringPreferencesKey("unsent-text:$id")
 private fun streamKey(id: String) = stringPreferencesKey("live-reply:$id")
 private fun interruptedKey(id: String) = stringPreferencesKey("interrupted-reply:$id")
