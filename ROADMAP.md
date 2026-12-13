@@ -11,7 +11,7 @@ Android remains the release baseline. On iPhone the first milestone is a signed-
 The next milestone focuses on reliable sign-in, chat, attachments, voice and appearance. Advanced workspace, administration, collaboration and full upstream parity remain longer-term work. Counts distinguish implemented behavior from verified journeys.
 
 <!-- core-metrics:start -->
-**Core beta: 35/37 implemented; 22/37 verified.** This priority subset is distinct from the full parity inventory below.
+**Core beta: 36/37 implemented; 22/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
 
 <!-- core-checks:start -->
@@ -33,7 +33,7 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 - [x] Create saved conversation · CHAT-01.01 · verified
 - [x] Reopen saved conversation · CHAT-01.02 · verified
 - [x] Retain unsent text by chat · CHAT-01.03 · verified
-- [ ] Recover after process death · CHAT-02.07 · partial
+- [ ] Recover after process death · CHAT-02.07 · implemented
 - [x] Stream incremental text · CHAT-03.01 · verified
 - [ ] Detect truncated stream · CHAT-03.03 · implemented
 - [ ] Cancel client stream · CHAT-04.01 · implemented
@@ -70,14 +70,14 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 162/632 | 25.63% |
+| Functional implementation | 163/632 | 25.79% |
 | Verified feature parity | 66/632 | 10.44% |
 | UI completion | 65/632 | 10.28% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 89/632 | 14.08% |
 | Multiplatform portability | 40/632 | 6.33% |
 
-66 VERIFIED · 96 IMPLEMENTED · 23 PARTIAL · 445 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+66 VERIFIED · 97 IMPLEMENTED · 22 PARTIAL · 445 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -165,7 +165,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [x] Retry after reconnect · CHAT-02.04 · verified
 - [ ] Cross-device invalidation · CHAT-02.05 · partial
 - [ ] Reconcile concurrent edits · CHAT-02.06 · missing
-- [ ] Recover after process death · CHAT-02.07 · partial
+- [ ] Recover after process death · CHAT-02.07 · implemented
 - [x] Stream incremental text · CHAT-03.01 · verified
 - [ ] Handle nonstreamed reply · CHAT-03.02 · implemented
 - [ ] Detect truncated stream · CHAT-03.03 · implemented

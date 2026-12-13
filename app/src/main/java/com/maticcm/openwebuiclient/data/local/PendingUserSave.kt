@@ -41,7 +41,11 @@ internal object InterruptedReplyCipher {
 }
 
 @Serializable
-internal data class UnsentText(val chatId: String?, val text: String)
+internal data class UnsentText(
+    val chatId: String?, val text: String,
+    val files: List<PendingAttachment> = emptyList(),
+    val modelId: String? = null,
+)
 
 internal object UnsentCipher {
     private val cipher = RecoveryCipher("unsent-text", 2_000_000)

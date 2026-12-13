@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Android saves unsent text encrypted on this device. Reopen a conversation to resume typing. Sign-out removes these drafts. Attachments are not restored with unsent text.
+- Android saves unsent text encrypted on this device. Reopen a conversation to resume typing. Sign-out removes these drafts. Drafts remember uploaded files by server ID and restore the selected model when available. Uploads still in progress must be restarted.
 
 - Android can stop replies started on another device. Confirm **Stop** to cancel your active server replies in the open chat. Your draft stays in place.
 

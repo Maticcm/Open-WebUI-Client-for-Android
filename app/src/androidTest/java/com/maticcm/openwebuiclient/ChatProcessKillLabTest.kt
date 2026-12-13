@@ -58,9 +58,26 @@ class ChatProcessKillLabTest {
                 model.dispatch(ClientAction.OpenConversation(chat.id))
                 withTimeout(10_000) { model.state.first { !it.isBusy && it.conversation?.id == chat.id } }
                 check(model.state.value.draft.isEmpty())
+                check(model.state.value.canAttachImages)
+                val png = java.io.ByteArrayOutputStream().use { out ->
+                    val bitmap = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+                    check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out))
+                    out.toByteArray()
+                }
+                model.dispatch(ClientAction.AttachFiles(temporary.id, listOf(AttachmentSource {
+                    AttachmentInput("restart.png", "image/png", png)
+                }), model.state.value.captureSessionId, chat.id))
+                val uploaded = withTimeout(15_000) {
+                    model.state.first { !it.isBusy && (it.draftAttachments.isNotEmpty() || it.attachmentError != null) }
+                }.draftAttachments.single()
+                file.writeText(JSONObject(file.readText()).put("attachment", uploaded.id).toString())
+                val owner = checkNotNull(store.loadSession(temporary))
+                withTimeout(5_000) {
+                    while (store.loadUnsent(temporary, owner).none { it.chatId == chat.id && it.text.isEmpty() &&
+                            it.files.singleOrNull()?.id == uploaded.id }) kotlinx.coroutines.delay(50)
+                }
                 model.dispatch(ClientAction.Draft(chatText))
                 model.flushDrafts()
-                val owner = checkNotNull(store.loadSession(temporary))
                 withTimeout(5_000) {
                     while (store.loadUnsent(temporary, owner).associate { it.chatId to it.text } !=
                         mapOf(null to text, chat.id to chatText)) kotlinx.coroutines.delay(50)
@@ -75,7 +92,12 @@ class ChatProcessKillLabTest {
                     check(restored.draft == text && restored.conversation == null && !restored.pendingUserSave)
                     model.dispatch(ClientAction.OpenConversation(record.getString("chat")))
                     val opened = withTimeout(10_000) { model.state.first { !it.isBusy && it.conversation != null } }
-                    check(opened.draft == chatText)
+                    check(restored.draftAttachments.isEmpty())
+                    check(opened.draft == chatText && opened.selectedModel?.id == "fixture-model")
+                    val attachment = opened.draftAttachments.single()
+                    check(attachment.id == record.getString("attachment") && attachment.isImage && attachment.name == "restart.png")
+                    api.request(active.endpoint, listOf("api", "v1", "files", attachment.id), session.token)
+                    model.dispatch(ClientAction.RemoveDraftAttachment(attachment.id))
                     model.dispatch(ClientAction.Draft(""))
                     model.dispatch(ClientAction.NewChat)
                     check(model.state.value.draft == text)
@@ -86,6 +108,8 @@ class ChatProcessKillLabTest {
                 } finally {
                     store.saveProfiles(profiles.profiles.filterNot { it.id == active.id }, record.getString("original"))
                     check(file.delete())
+                    if (record.has("attachment")) api.request(active.endpoint,
+                        listOf("api", "v1", "files", record.getString("attachment")), session.token, delete = true)
                     api.deleteConversation(active.endpoint, session.token, record.getString("chat"))
                 }
             }

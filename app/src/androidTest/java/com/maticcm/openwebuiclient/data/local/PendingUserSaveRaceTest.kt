@@ -30,7 +30,8 @@ class PendingUserSaveRaceTest {
             val account = checkNotNull(store.loadSession(profile))
             val first = PendingUserSaveRecord(null, "message-1", "first", "first", "model", emptyList())
             val second = first.copy(messageId = "message-2", text = "second", draft = "second")
-            val retained = listOf(UnsentText("other", "different chat"))
+            val retained = listOf(UnsentText("other", "different chat",
+                listOf(PendingAttachment("file-id", "draft.png", "image/png")), "model"))
             val editors = retained + UnsentText(null, first.draft)
             store.saveUnsent(profile, account, editors)
             assertEquals(editors, store.loadUnsent(profile, account))

@@ -90,6 +90,7 @@ internal class ClientViewModel(
     private var reloadChatId: String? = null
     private var draftWrite: Job? = null
     private var draftsReady = false
+    private var draftRevision = 0L
     private val drafts = linkedMapOf<String?, EditorDraft>()
 
     private val voiceTurns = VoiceTurnQueue(::identifier)
@@ -489,10 +490,15 @@ internal class ClientViewModel(
     private suspend fun restoreEditors(profile: ServerProfile, session: Account) {
         val saved = recoveryOrNull { store.loadUnsent(profile, session) }.orEmpty()
         for (entry in saved) {
-            if (entry.chatId != null) drafts[entry.chatId] = EditorDraft(entry.text)
-            else if (current.draft.isEmpty()) update { it.copy(draft = entry.text) }
-            else if (current.draft != entry.text) update {
-                it.copy(alternateDrafts = it.alternateDrafts + EditorDraft(entry.text))
+            val files = entry.files.map { ChatAttachment(it.id, it.name, it.contentType) }
+            val editor = EditorDraft(entry.text, files, entry.modelId)
+            if (entry.chatId != null) drafts[entry.chatId] = editor
+            else if (current.draft.isEmpty() && current.draftAttachments.isEmpty()) update { state ->
+                state.copy(draft = editor.text, draftAttachments = files,
+                    selectedModel = state.models.find { it.id == editor.modelId } ?: state.selectedModel)
+            }
+            else if (current.draft != editor.text || current.draftAttachments != files) update {
+                it.copy(alternateDrafts = it.alternateDrafts + editor)
             }
         }
         restorePendingUserSave(profile, session)
@@ -1509,11 +1515,14 @@ internal class ClientViewModel(
     private fun ServerProfile.requiresHttpConsent() = endpoint.baseUrl.startsWith("http://") && !endpoint.allowInsecure
     private fun unsentSnapshot(): List<UnsentText> = buildList {
         val active = current.conversation?.id
-        for ((id, editor) in drafts) {
-            if (id != active && editor.text.isNotBlank()) add(UnsentText(id, editor.text))
+        fun retain(id: String?, editor: EditorDraft) {
+            if (editor.text.isBlank() && editor.files.isEmpty()) return
+            add(UnsentText(id, editor.text, editor.files.map { PendingAttachment(it.id, it.name, it.contentType) },
+                editor.modelId))
         }
-        if (current.draft.isNotBlank()) add(UnsentText(active, current.draft))
-        current.alternateDrafts.filter { it.text.isNotBlank() }.forEach { add(UnsentText(null, it.text)) }
+        for ((id, editor) in drafts) if (id != active) retain(id, editor)
+        retain(active, EditorDraft(current.draft, current.draftAttachments, current.selectedModel?.id))
+        current.alternateDrafts.forEach { retain(null, it) }
     }
 
     fun flushDrafts() {
@@ -1524,12 +1533,17 @@ internal class ClientViewModel(
         val profile = current.activeProfile ?: return
         val owner = account ?: return
         if (!draftsReady || current.pendingUserSave || owner.captureSessionId == null) return
+        draftRevision++
+        if (!immediate && draftWrite?.isActive == true) return
         draftWrite?.cancel()
         draftWrite = viewModelScope.launch {
-            if (!immediate) kotlinx.coroutines.delay(300)
-            if (account === owner && draftsReady && !current.pendingUserSave) {
+            // Save the first edit immediately. Continuous typing must not postpone every checkpoint.
+            while (account === owner && draftsReady && !current.pendingUserSave) {
+                val revision = draftRevision
                 val snapshot = unsentSnapshot()
                 recoveryOrNull { store.saveUnsent(profile, owner, snapshot) }
+                kotlinx.coroutines.delay(300)
+                if (revision == draftRevision) break
             }
         }
     }
@@ -1537,8 +1551,13 @@ internal class ClientViewModel(
     private inline fun update(transform: (ClientState) -> ClientState) {
         val before = current
         mutableState.update(transform)
-        if (before.draft != current.draft || before.conversation?.id != current.conversation?.id ||
-            before.pendingUserSave != current.pendingUserSave) queueDraftWrite()
+        if (before.draft != current.draft || before.draftAttachments != current.draftAttachments ||
+            before.conversation?.id != current.conversation?.id || before.alternateDrafts != current.alternateDrafts ||
+            (before.selectedModel?.id != current.selectedModel?.id && (current.draft.isNotEmpty() || current.draftAttachments.isNotEmpty())) ||
+            before.pendingUserSave != current.pendingUserSave) {
+            queueDraftWrite(immediate = before.draftAttachments != current.draftAttachments ||
+                (before.draft.isNotEmpty() && current.draft.isEmpty()))
+        }
     }
 
     private companion object {
