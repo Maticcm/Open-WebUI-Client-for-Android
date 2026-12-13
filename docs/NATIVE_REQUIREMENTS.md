@@ -64,7 +64,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-02.02 | Page through long histories | I | - | - | API | - | See family |
 | CHAT-02.03 | Read offline copy | V | V | - | Index | K | Audit S3 offline to retry |
 | CHAT-02.04 | Retry after reconnect | V | V | - | - | - | Audit S3 offline to retry |
-| CHAT-02.05 | Cross-device invalidation | P | P | - | ChatBeta | K | foregroundPicksUpRemoteReplyWithoutLosingDraft also verifies a v0.14 message edit while idle. History list and shared-room synchronization remain open. |
+| CHAT-02.05 | Cross-device invalidation | P | P | - | ChatBeta | K | foregroundPicksUpRemoteReplyWithoutLosingDraft also verifies a v0.14 message edit while idle. followsRealBackgroundRunToCompletion verifies a new history row on the welcome screen. Shared-room updates and remote deletion remain open. |
 | CHAT-02.06 | Reconcile concurrent edits | M | M | - | - | - | No native flow |
 | CHAT-02.07 | Recover after process death | P | P | - | ChatBeta | - | Pending save survives process kill after server commit. ChatProcessKillLabTest.restoreInterruptedAfterRestart also recovered interrupted text after force-stop. A new PID recovered a prefix after killDuringLiveReply. Early kills and unsent drafts remain open. |
 | CHAT-03.01 | Stream incremental text | V | V | - | ChatBeta | K | Common SSE decoding and ReplyStreamDecoderTest. ChatBetaLabTest stream and reload, beta1-recovery-chat.txt, CHAT-01/03 |

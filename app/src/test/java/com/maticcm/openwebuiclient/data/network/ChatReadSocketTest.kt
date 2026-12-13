@@ -44,7 +44,7 @@ class ChatReadSocketTest {
                 }
             }))
         }
-        val events = api.changes(endpoint(), "session", "a").produceIn(this)
+        val events = api.changes(endpoint(), "session").produceIn(this)
         try {
             withTimeout(8_000) {
                 events.receive()

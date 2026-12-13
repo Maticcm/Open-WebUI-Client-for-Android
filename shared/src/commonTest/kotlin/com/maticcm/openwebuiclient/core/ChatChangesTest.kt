@@ -3,6 +3,16 @@ package com.maticcm.openwebuiclient.core
 import kotlin.test.*
 
 class ChatChangesTest {
+    private fun invalidatesChat(packet: String, id: String) = chatChange(packet)?.affects(id) == true
+
+    @Test fun listEventsAreScopedAndDoNotRefreshTheTranscript() {
+        val event = """42["events",{"chat_id":"new","data":{"type":"chat:list","data":{"chat_id":"new"}}}]"""
+        assertEquals(ChatChange("new", true, false), chatChange(event))
+        assertNull(chatChange(event.replace("new", "")))
+        assertNull(chatChange(event.replaceFirst("new", "other")))
+        assertNull(chatChange(event.replace("chat:list", "status")))
+    }
+
     @Test fun onlyMatchingEventsAndTerminalCompletionsInvalidateHistory() {
         val edit = """42["events",{"chat_id":"a","data":{"type":"chat:message","data":{"chat_id":"a"}}}]"""
         assertTrue(invalidatesChat(edit, "a"))

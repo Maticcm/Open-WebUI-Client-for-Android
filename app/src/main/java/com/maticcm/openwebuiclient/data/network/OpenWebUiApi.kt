@@ -69,8 +69,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
 class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChanges {
-    override fun changes(server: ServerEndpoint, token: String, chatId: String): Flow<Unit> =
-        http.observeChat(server, token, chatId)
+    override fun changes(server: ServerEndpoint, token: String) = http.observeChat(server, token)
 
     internal val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)

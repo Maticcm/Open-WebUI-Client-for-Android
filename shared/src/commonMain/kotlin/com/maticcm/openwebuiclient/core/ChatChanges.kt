@@ -5,27 +5,35 @@ import kotlinx.serialization.json.*
 
 /** A signal asks the consumer to reconcile with server history. Never append a socket payload. */
 interface ChatChanges {
-    fun changes(server: ServerEndpoint, token: String, chatId: String): Flow<Unit>
+    fun changes(server: ServerEndpoint, token: String): Flow<ChatChange>
 }
 
-fun invalidatesChat(packet: String, chatId: String): Boolean {
-    if (chatId.isBlank() || !packet.startsWith("42[") || packet.length > MAX_EVENT_CHARS) return false
+/** A null ID is reserved for local connection establishment, never an unscoped server event. */
+data class ChatChange(val id: String?, val history: Boolean, val conversation: Boolean) {
+    fun affects(chatId: String) = conversation && chatId.isNotBlank() && (id == null || id == chatId)
+}
+
+fun chatChange(packet: String): ChatChange? {
+    if (!packet.startsWith("42[") || packet.length > MAX_EVENT_CHARS) return null
     val event = try {
         Json.parseToJsonElement(packet.substring(2)) as? JsonArray
     } catch (_: IllegalArgumentException) {
         null
-    } ?: return false
-    if (event.firstOrNull() != JsonPrimitive("events")) return false
-    val item = event.getOrNull(1) as? JsonObject ?: return false
-    if (item["chat_id"] != JsonPrimitive(chatId) || item["internal"] == JsonPrimitive(true)) return false
-    val data = item["data"] as? JsonObject ?: return false
+    } ?: return null
+    if (event.firstOrNull() != JsonPrimitive("events")) return null
+    val item = event.getOrNull(1) as? JsonObject ?: return null
+    val id = (item["chat_id"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: return null
+    if (item["internal"] == JsonPrimitive(true)) return null
+    val data = item["data"] as? JsonObject ?: return null
     val body = data["data"] as? JsonObject
-    if (body?.containsKey("chat_id") == true && body["chat_id"] != item["chat_id"]) return false
+    if (body?.containsKey("chat_id") == true && body["chat_id"] != item["chat_id"]) return null
     return when ((data["type"] as? JsonPrimitive)?.content) {
-        "chat:message", "chat:messages", "chat:reload", "chat:active", "chat:runs:cancel",
-        "chat:message:error", "response:completion", "chat:title" -> true
-        "chat:completion" -> body?.get("done") == JsonPrimitive(true) ||
-            body?.get("error")?.let { it != JsonNull } == true
-        else -> false
+        "chat:list" -> ChatChange(id, history = true, conversation = false)
+        "chat:title", "chat:active", "chat:messages" -> ChatChange(id, history = true, conversation = true)
+        "chat:message", "chat:reload", "chat:runs:cancel", "chat:message:error",
+        "response:completion" -> ChatChange(id, history = false, conversation = true)
+        "chat:completion" -> if (body?.get("done") == JsonPrimitive(true) ||
+            body?.get("error")?.let { it != JsonNull } == true) ChatChange(id, true, true) else null
+        else -> null
     }
 }

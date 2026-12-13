@@ -237,17 +237,23 @@ class ChatBetaLabTest {
                             addJsonObject { put("role", "user"); put("content", question) }
                         }
                     }
-                    val started = api.request(server, listOf("api", "chat", "completions"),
-                        session.token, body = body).objectValue()
-                    val id = started.requiredString("chat_id")
-                    created = id
-                    check(started["run_ids"]?.jsonArray?.size == 1)
-                    model.dispatch(ClientAction.OpenConversation(id))
-                    val initial = model.state.first { !it.isBusy }
-                    check(initial.conversation?.id == id && initial.activeServerRuns == 1) { "Expected active lab run" }
-                    model.dispatch(ClientAction.Draft("Keep this draft"))
+                    model.dispatch(ClientAction.Draft("Unsent on welcome"))
                     val observer = launch { model.watchVisibleConversation() }
                     try {
+                        delay(1_500) // Allow the initial subscription and history read to settle.
+                        val started = api.request(server, listOf("api", "chat", "completions"),
+                            session.token, body = body).objectValue()
+                        val id = started.requiredString("chat_id")
+                        created = id
+                        check(started["run_ids"]?.jsonArray?.size == 1)
+                        val listed = withTimeout(6_000) {
+                            model.state.first { state -> state.history.count { it.id == id } == 1 }
+                        }
+                        check(listed.conversation == null && listed.draft == "Unsent on welcome")
+                        model.dispatch(ClientAction.OpenConversation(id))
+                        val initial = model.state.first { !it.isBusy }
+                        check(initial.conversation?.id == id && initial.activeServerRuns == 1) { "Expected active lab run" }
+                        model.dispatch(ClientAction.Draft("Keep this draft"))
                         val finished = model.state.first { it.activeServerRuns == 0 }
                         val answer = checkNotNull(finished.conversation).messages.last()
                         check(answer.id == answerId && answer.text.contains("## Section 20")) { "Missing final section" }

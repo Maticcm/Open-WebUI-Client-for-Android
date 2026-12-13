@@ -55,8 +55,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.produceIn
-import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.channels.Channel
 import com.maticcm.openwebuiclient.core.ChatChanges
 import kotlinx.coroutines.flow.update
@@ -492,6 +491,32 @@ internal class ClientViewModel(
         }
     }
 
+    private data class Sidebar(
+        val rows: List<ConversationSummary>,
+        val folders: List<com.maticcm.openwebuiclient.core.ChatFolder>?,
+        val failed: Boolean = false,
+    ) {
+        fun applyTo(state: ClientState) = state.copy(
+            history = rows, folders = folders.orEmpty(), foldersEnabled = folders != null,
+            notice = if (failed) "Folders could not be loaded. Showing all chats together." else state.notice,
+        )
+    }
+
+    private suspend fun readSidebar(profile: ServerProfile, session: Account, allowFallback: Boolean): Sidebar {
+        val history = gateway.getHistory(profile.endpoint, session.token)
+        return try {
+            val folders = gateway.getFolders(profile.endpoint, session.token)
+            val members = gateway.getFolderHistory(profile.endpoint, session.token, folders.orEmpty())
+            // The global title list excludes folder_id. Keep its order and enrich with folder summaries.
+            val byId = members.associateBy { it.id }
+            val organized = history.map { entry -> if (entry.pinned) entry else byId[entry.id] ?: entry }
+            Sidebar((organized + members.filterNot { it.archived }).distinctBy { it.id }, folders)
+        } catch (failure: ApiException) {
+            if (!allowFallback || failure.status == 401) throw failure
+            Sidebar(history, null, failed = true)
+        }
+    }
+
     private suspend fun loadCatalog(profile: ServerProfile, session: Account, opening: Boolean = false) {
         val models = gateway.getModels(profile.endpoint, session.token)
         update {
@@ -499,24 +524,9 @@ internal class ClientViewModel(
             it.copy(models = models, selectedModel = models.find { model -> model.id == preferred } ?: models.firstOrNull())
         }
         if (opening) revealChat(session)
-        val history = gateway.getHistory(profile.endpoint, session.token)
+        val sidebar = readSidebar(profile, session, allowFallback = true)
         cache.clear()
-        try {
-            val folders = gateway.getFolders(profile.endpoint, session.token)
-            val members = gateway.getFolderHistory(profile.endpoint, session.token, folders.orEmpty())
-            // The upstream global title list excludes folder_id. Keep its order and enrich with folder summaries.
-            val byId = members.associateBy { it.id }
-            val organized = history.map { entry ->
-                if (entry.pinned) entry else byId[entry.id] ?: entry
-            }
-            update { it.copy(history = (organized + members.filterNot { member -> member.archived }).distinctBy { item -> item.id },
-                archivedHistory = null, folders = folders.orEmpty(),
-                foldersEnabled = folders != null) }
-        } catch (failure: ApiException) {
-            if (failure.status == 401) throw failure
-            update { it.copy(history = history, archivedHistory = null, folders = emptyList(), foldersEnabled = false,
-                notice = "Folders could not be loaded. Showing all chats together.") }
-        }
+        update { sidebar.applyTo(it).copy(archivedHistory = null) }
         val permissions = try {
             gateway.getChatPermissions(profile.endpoint, session.token)
         } catch (failure: ApiException) {
@@ -590,40 +600,68 @@ internal class ClientViewModel(
             !staleConversation && !it.unconfirmedReply && it.id.isNotBlank()
     }
 
-    /** Called only while resumed. Cancel pending reads on navigation, writes or account changes.
-     * Newly opened chats already have fresh data. Idle chats need no recurring requests. */
+    /** One account socket while resumed, including the welcome screen. Split signals before
+     * conflating so a burst of sidebar events cannot displace an open-chat invalidation. */
     internal suspend fun watchVisibleConversation() {
-        var resumedId = current.visibleChat()?.id
         state.map { snapshot ->
-            snapshot.visibleChat()?.let { snapshot.sessionGeneration to it.id }
-        }.distinctUntilChanged().collectLatest { key ->
-            val refresh = resumedId != null && resumedId == key?.second
-            resumedId = null
-            if (key == null) return@collectLatest
+            snapshot.sessionGeneration.takeIf { snapshot.destination == Destination.CHAT && snapshot.accountName != null }
+        }.distinctUntilChanged().collectLatest { generationId ->
+            if (generationId == null) return@collectLatest
             val profile = current.activeProfile ?: return@collectLatest
             val session = account ?: return@collectLatest
             kotlinx.coroutines.coroutineScope {
-                val changes = (gateway as? ChatChanges)?.changes(profile.endpoint, session.token, key.second)
-                    ?.buffer(Channel.CONFLATED)?.produceIn(this)
-                var wait = if (refresh) 0L else 2_500L
-                try {
+                val sidebar = Channel<Unit>(Channel.CONFLATED)
+                val transcript = Channel<String>(Channel.CONFLATED)
+                val source = gateway as? ChatChanges
+                if (source != null) {
+                    launch {
+                        source.changes(profile.endpoint, session.token).collect { change ->
+                            if (change.history) sidebar.trySend(Unit)
+                            current.visibleChat()?.id?.takeIf(change::affects)?.let { transcript.trySend(it) }
+                        }
+                    }
+                    launch { refreshSidebarOnChange(profile, session, sidebar) }
+                }
+                var resumedId = current.visibleChat()?.id
+                state.map { it.visibleChat()?.id }.distinctUntilChanged().collectLatest visible@ { id ->
+                    val refresh = resumedId != null && resumedId == id
+                    resumedId = null
+                    if (id == null) return@visible
+                    var wait = if (refresh) 0L else 2_500L
                     while (true) {
                         if (wait > 0) {
                             if ((current.activeServerRuns ?: 0) > 0) {
                                 kotlinx.coroutines.delay(wait)
                             } else {
-                                if (changes?.receiveCatching()?.getOrNull() == null) break
-                                // Fold adjacent completion and active-state events into a single read.
+                                if (transcript.receive() != id) continue
                                 kotlinx.coroutines.delay(250)
-                                changes.tryReceive()
+                                transcript.tryReceive()
                             }
                         }
-                        wait = reconcileVisibleChat(profile, session, key.first, key.second, wait) ?: break
+                        wait = reconcileVisibleChat(profile, session, generationId, id, wait) ?: break
                     }
-                } finally {
-                    changes?.cancel()
                 }
             }
+        }
+    }
+
+    private suspend fun refreshSidebarOnChange(profile: ServerProfile, session: Account, signals: Channel<Unit>) {
+        for (signal in signals) {
+            kotlinx.coroutines.delay(400)
+            signals.tryReceive()
+            val before = state.first { !it.isBusy && !it.isStreaming }
+            if (session !== account || before.destination != Destination.CHAT) return
+            val sidebar = try {
+                kotlinx.coroutines.withTimeoutOrNull(15_000) { readSidebar(profile, session, allowFallback = false) }
+            } catch (failure: ApiException) {
+                null // Keep the last complete folder projection during network outages.
+            } ?: continue
+            if (session !== account || current.destination != Destination.CHAT) return
+            if (current.isBusy || current.history !== before.history || current.folders !== before.folders) {
+                signals.trySend(Unit) // A local operation won the race. Read after it settles.
+                continue
+            }
+            update { sidebar.applyTo(it) }
         }
     }
 
