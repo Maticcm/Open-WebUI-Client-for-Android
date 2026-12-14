@@ -77,7 +77,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-04.02 | Cancel backend task | V | V | - | ChatBeta | K | stopsLegacyServerTask on v0.13.5 confirms through Compose, verifies task list, assistant ID and unsent draft. See Android stream controls. |
 | CHAT-04.03 | Cancel background run | I | I | - | ChatBeta | K | stopsRealBackgroundRunAcrossDevices confirmed Stop in Compose on 0.14.0, empty run list and preserved draft. Concurrent runs remain open. |
 | CHAT-05.01 | List unfinished tasks | I | I | - | API | - | NativeChatUiTest covers changing task membership and automatic dismissal. OpenWebUiApiTest covers both ID formats. Live list and refresh race verification pending. |
-| CHAT-05.02 | Rejoin active generation | I | I | - | ChatBeta | K | BackgroundTurnLabTest reopened an active run from two generating sidebar rows on 0.14.0, kept a draft and confirmed both final message paths. Uses socket notifications and server snapshots. Legacy runs and mid-run network faults need separate tests. |
+| CHAT-05.02 | Rejoin active generation | I | I | - | BackgroundLab | K | BackgroundTurnLabTest reopened an active run from two generating sidebar rows on 0.14.0, kept a draft and confirmed both final message paths. Uses socket notifications and server snapshots. Legacy runs and mid-run network faults need separate tests. |
 | CHAT-05.03 | Restore unfinished messages | I | I | - | API | K | OpenWebUiApiTest restores partial text and completion flags. ConversationBranchTest separates finished replies from background work. NativeChatUiTest covers pending, interrupted and retry states. Live recovery pending. |
 | CHAT-06.01 | Queue turn | V | V | - | ChatBeta | K | queuesFollowUpDuringRealBackgroundRun on Pixel 10, Open WebUI 0.14.0. Android submitted during a second client’s reply. One follow-up and the final answer matched history. The next draft survived. See queue-20261214/live.log. |
 | CHAT-06.02 | Reorder queue | V | V | - | ChatBeta | K | reorderedLocalFollowUpsSendOnce confirmed one ordered submission in Open WebUI 0.14.0. newDraftPausesLocalFollowUps confirmed that a draft preserved both queued items. Pixel 10 API 37.2 evidence in queue-20261214/local-order.log, local-order-queue-local.png and local-draft2.log. |
@@ -350,32 +350,32 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | MEDIA-05.03 | Select image provider model | M | M | - | - | - | No native flow |
 | MEDIA-06.01 | Generate video | M | M | - | - | - | No native flow |
 | MEDIA-07.01 | Microphone capture | V | V | - | - | - | Audit I1 device recording and cancellation |
-| MEDIA-07.02 | Reactive input waveform | I | I | - | - | - | See family |
-| MEDIA-07.03 | Submit transcription | I | I | - | VoiceLab | - | Audit I2 controller test. Live UI retest pending |
+| MEDIA-07.02 | Reactive input waveform | V | V | - | CallUi | - | CallUiLabTest on API 37. The synthetic PCM phrase produced a changing waveform in both themes. |
+| MEDIA-07.03 | Submit transcription | V | V | - | CallUi | - | CallUiLabTest on API 37. Confirmed recording sent a WAV to local Open WebUI Whisper and appended its result to a draft. |
 | MEDIA-07.04 | Cancel dictation | V | V | - | - | - | Audit I1 device recording and cancellation |
-| MEDIA-07.05 | Edit transcription | I | I | - | - | - | See family |
+| MEDIA-07.05 | Edit transcription | V | V | - | CallUi | - | CallUiLabTest on API 37. Changed blue bicycle to red bicycle in the editor without losing the previous text. |
 | MEDIA-07.06 | Automatic language choice | I | I | - | - | - | See family |
 | MEDIA-07.07 | Manual language choice | I | I | - | - | - | See family |
 | MEDIA-07.08 | Auto-send voice | I | I | - | - | - | See family |
 | MEDIA-07.09 | Attach recorded audio | I | I | - | API | - | VoiceTest covers WAV, attachment eligibility and retry isolation. NativeChatUiTest covers retry and discard actions. OpenWebUiApiTest verifies multipart upload against a mock server. VoiceToolbarCaptureTest compiled. Live server processing and UI verification pending. |
-| MEDIA-07.10 | Prevent cross-chat auto-send | I | I | - | VoiceLab | - | See family |
+| MEDIA-07.10 | Prevent cross-chat auto-send | V | V | - | CallUi | - | CallUiLabTest on API 37. Held a real Whisper result until another chat opened with auto-send on. No Send was dispatched and both histories and the second draft were preserved. |
 | MEDIA-08.01 | Request server speech | I | I | - | API | - | See family |
 | MEDIA-08.02 | Android speech synthesis | I | I | - | - | - | See family |
-| MEDIA-08.03 | Read aloud | I | I | - | - | - | See family |
-| MEDIA-08.04 | Pause playback | I | I | - | VoiceLab | - | Audit I2 controller test. Live UI retest pending |
-| MEDIA-08.05 | Resume playback | I | I | - | VoiceLab | - | Audit I2 controller test. Live UI retest pending |
-| MEDIA-08.06 | Stop playback | I | I | - | VoiceLab | - | Audit I2 controller test. Live UI retest pending |
+| MEDIA-08.03 | Read aloud | V | V | - | CallUi | - | CallUiLabTest on API 37. Read aloud started Android TTS on a saved assistant message. |
+| MEDIA-08.04 | Pause playback | V | V | - | CallUi | - | CallUiLabTest on API 37. Pause cleared the playing state in chat and exposed Resume in the call. |
+| MEDIA-08.05 | Resume playback | V | V | - | CallUi | - | CallUiLabTest on API 37. Resume restored playing state in chat and in the call. |
+| MEDIA-08.06 | Stop playback | V | V | - | CallUi | - | CallUiLabTest on API 37. Stop reading cleared the active message without ending the call. |
 | MEDIA-08.07 | Automatic playback | I | I | - | - | - | See family |
 | MEDIA-08.08 | Choose voice | I | I | - | - | - | See family |
 | MEDIA-08.09 | Change speed | I | I | - | - | - | See family |
 | MEDIA-08.10 | Play available sentences | I | I | - | Voice | K | See family |
-| MEDIA-08.11 | Open standard call | I | I | P | - | - | See family |
+| MEDIA-08.11 | Open standard call | V | V | P | CallUi | - | CallUiLabTest on API 37. Opened a standard call and returned to chat using End call in both themes. |
 | MEDIA-08.12 | Voice activity detection | I | I | - | Voice | K | See family |
-| MEDIA-08.13 | Turn taking | I | I | - | - | - | See family |
+| MEDIA-08.13 | Turn taking | V | V | - | CallUi | - | CallUiLabTest on API 37. Two PCM turns with silence produced two saved user and assistant pairs and separate playback without restarting the call. |
 | MEDIA-08.14 | Interrupt assistant | P | P | - | - | - | Physical audio path unverified |
 | MEDIA-08.15 | Realtime bridge | B | B | - | - | - | 14 bridge present. Lab realtime disabled |
-| MEDIA-08.16 | Call transcript | I | I | - | - | - | See family |
-| MEDIA-08.17 | Mute microphone | I | I | - | - | - | See family |
+| MEDIA-08.16 | Call transcript | V | V | - | CallUi | - | CallUiLabTest on API 37. The transcript sheet showed both turns and a separate read confirmed the saved messages. |
+| MEDIA-08.17 | Mute microphone | V | V | - | CallUi | - | CallUiLabTest on API 37. Mute and Unmute toggled capture processing and the call status. Physical routing is separate. |
 | MEDIA-08.18 | Select audio route | I | I | P | - | - | See family |
 | MEDIA-08.19 | Bluetooth routing | P | P | - | - | - | Physical audio path unverified |
 | MEDIA-08.20 | Echo cancellation | P | - | - | - | - | Physical audio path unverified |

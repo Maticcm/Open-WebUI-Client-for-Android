@@ -15,7 +15,7 @@ Temporary conversations, [snapshot links](docs/GOAL_PROGRESS.md#android-snapshot
 The next milestone focuses on reliable sign-in, chat, attachments, voice and appearance. Advanced workspace, administration, collaboration and full upstream parity remain longer-term work. Counts distinguish implemented behavior from verified journeys.
 
 <!-- core-metrics:start -->
-**Core beta: 37/37 implemented; 31/37 verified.** This priority subset is distinct from the full parity inventory below.
+**Core beta: 37/37 implemented; 36/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
 
 <!-- core-checks:start -->
@@ -58,11 +58,11 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 **Voice and appearance**
 
 - [x] Microphone capture · MEDIA-07.01 · verified
-- [ ] Submit transcription · MEDIA-07.03 · implemented
-- [ ] Prevent cross-chat auto-send · MEDIA-07.10 · implemented
-- [ ] Read aloud · MEDIA-08.03 · implemented
-- [ ] Open standard call · MEDIA-08.11 · implemented
-- [ ] Turn taking · MEDIA-08.13 · implemented
+- [x] Submit transcription · MEDIA-07.03 · verified
+- [x] Prevent cross-chat auto-send · MEDIA-07.10 · verified
+- [x] Read aloud · MEDIA-08.03 · verified
+- [x] Open standard call · MEDIA-08.11 · verified
+- [x] Turn taking · MEDIA-08.13 · verified
 - [x] Light theme · NATIVE-01.01 · verified
 - [x] Dark theme · NATIVE-01.02 · verified
 - [x] Select color palettes and preview · NATIVE-01.27 · verified
@@ -75,13 +75,13 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 192/632 | 30.38% |
-| Verified feature parity | 102/632 | 16.14% |
-| UI completion | 92/632 | 14.56% |
+| Verified feature parity | 114/632 | 18.04% |
+| UI completion | 104/632 | 16.46% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 132/632 | 20.89% |
+| Automated test coverage | 139/632 | 21.99% |
 | Multiplatform portability | 75/632 | 11.87% |
 
-102 VERIFIED · 90 IMPLEMENTED · 24 PARTIAL · 414 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+114 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 414 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -424,7 +424,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Attachments, multimodal input, voice and audio (6/66 verified)</summary>
+<details><summary>Attachments, multimodal input, voice and audio (18/66 verified)</summary>
 
 - [x] Pick document · MEDIA-01.01 · verified
 - [ ] Attach multiple files · MEDIA-01.02 · implemented
@@ -453,32 +453,32 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Select image provider model · MEDIA-05.03 · missing
 - [ ] Generate video · MEDIA-06.01 · missing
 - [x] Microphone capture · MEDIA-07.01 · verified
-- [ ] Reactive input waveform · MEDIA-07.02 · implemented
-- [ ] Submit transcription · MEDIA-07.03 · implemented
+- [x] Reactive input waveform · MEDIA-07.02 · verified
+- [x] Submit transcription · MEDIA-07.03 · verified
 - [x] Cancel dictation · MEDIA-07.04 · verified
-- [ ] Edit transcription · MEDIA-07.05 · implemented
+- [x] Edit transcription · MEDIA-07.05 · verified
 - [ ] Automatic language choice · MEDIA-07.06 · implemented
 - [ ] Manual language choice · MEDIA-07.07 · implemented
 - [ ] Auto-send voice · MEDIA-07.08 · implemented
 - [ ] Attach recorded audio · MEDIA-07.09 · implemented
-- [ ] Prevent cross-chat auto-send · MEDIA-07.10 · implemented
+- [x] Prevent cross-chat auto-send · MEDIA-07.10 · verified
 - [ ] Request server speech · MEDIA-08.01 · implemented
 - [ ] Android speech synthesis · MEDIA-08.02 · implemented
-- [ ] Read aloud · MEDIA-08.03 · implemented
-- [ ] Pause playback · MEDIA-08.04 · implemented
-- [ ] Resume playback · MEDIA-08.05 · implemented
-- [ ] Stop playback · MEDIA-08.06 · implemented
+- [x] Read aloud · MEDIA-08.03 · verified
+- [x] Pause playback · MEDIA-08.04 · verified
+- [x] Resume playback · MEDIA-08.05 · verified
+- [x] Stop playback · MEDIA-08.06 · verified
 - [ ] Automatic playback · MEDIA-08.07 · implemented
 - [ ] Choose voice · MEDIA-08.08 · implemented
 - [ ] Change speed · MEDIA-08.09 · implemented
 - [ ] Play available sentences · MEDIA-08.10 · implemented
-- [ ] Open standard call · MEDIA-08.11 · implemented
+- [x] Open standard call · MEDIA-08.11 · verified
 - [ ] Voice activity detection · MEDIA-08.12 · implemented
-- [ ] Turn taking · MEDIA-08.13 · implemented
+- [x] Turn taking · MEDIA-08.13 · verified
 - [ ] Interrupt assistant · MEDIA-08.14 · partial
 - [ ] Realtime bridge · MEDIA-08.15 · blocked
-- [ ] Call transcript · MEDIA-08.16 · implemented
-- [ ] Mute microphone · MEDIA-08.17 · implemented
+- [x] Call transcript · MEDIA-08.16 · verified
+- [x] Mute microphone · MEDIA-08.17 · verified
 - [ ] Select audio route · MEDIA-08.18 · implemented
 - [ ] Bluetooth routing · MEDIA-08.19 · partial
 - [ ] Echo cancellation · MEDIA-08.20 · partial

@@ -228,6 +228,56 @@ class VoiceLabTest {
         }
     }
 
+    @Test fun completedBetweenFramesIsReadOnceAfterTheSpokenTurn() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val old = ChatMessage("old", Role.ASSISTANT, "Do not repeat")
+        val chat = Conversation("saved", "Test", listOf(old))
+        var state = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("test", "Test"), conversation = chat)
+        val input = Channel<ByteArray>(Channel.UNLIMITED)
+        val requests = mutableListOf<String>()
+        val service = object : VoiceService {
+            override suspend fun configuration() = VoiceConfig(true, true, true, true, emptyMap(),
+                "punctuation", null, VoicePreferences())
+            override suspend fun transcribe(wav: ByteArray, language: String) = "Question"
+            override suspend fun synthesize(input: String, voice: String): ByteArray {
+                requests += input
+                awaitCancellation()
+            }
+            override fun connect(chat: Conversation?, model: String, receive: (VoiceEvent) -> Unit) = error("Unexpected bridge")
+        }
+        withContext(Dispatchers.Main) {
+            val voice = VoiceController(context, service, { state }, { action ->
+                when (action) {
+                    is ClientAction.Draft -> state = state.copy(draft = action.text)
+                    ClientAction.Send -> state = state.copy(draft = "", isBusy = true)
+                    else -> Unit
+                }
+            }, { _, _, _ -> }) { input.receiveAsFlow() }
+            try {
+                voice.configure()
+                voice.begin(true)
+                repeat(7) { input.send(ByteArray(640) { if (it % 2 == 0) 0 else 64 }) }
+                repeat(60) { input.send(ByteArray(640)) }
+                withTimeout(3_000) { while (!state.isBusy) delay(10) }
+                voice.observe(state)
+                check(requests.isEmpty() && voice.liveText == "Question")
+                state = state.copy(isBusy = false, conversation = chat.copy(messages = listOf(old,
+                    ChatMessage("question", Role.USER, "Question"), ChatMessage("answer", Role.ASSISTANT, "Answer."))))
+                voice.observe(state)
+                withTimeout(3_000) { while (requests.isEmpty()) delay(10) }
+                check(voice.liveText == "Answer." && voice.speakingId == "answer")
+                voice.stopPlayback()
+                repeat(3) { voice.observe(state) }
+                check(requests.size == 1 && voice.speakingId == null)
+                voice.end()
+                check(voice.liveText.isEmpty())
+            } finally {
+                voice.dispose()
+                input.close()
+            }
+        }
+    }
+
     @Test fun handsFreeBuffersTurnDuringTranscription() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         var state = ClientState(destination = Destination.CHAT, selectedModel = ChatModel("test", "Test"))

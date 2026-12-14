@@ -2,6 +2,14 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## Standard voice calls
+
+CallUiLabTest exercises the Compose editor, read-aloud controls, call and transcript on API 37.2 with generated 16 kHz PCM and the signed-in 0.14.0 lab. The Android speech engine played a saved response, paused, resumed and stopped. Whisper transcribed a recording into an existing draft. Editing the noun phrase retained the draft. A standard call detected two separate turns and played both replies. The transcript contained both questions and a fresh server read confirmed six distinct IDs including the original two messages. The test delayed a further Whisper result across a chat switch with auto-send enabled, counted zero send attempts and compared both histories.
+
+The first call test missed a short reply. VoiceLabTest.completedBetweenFramesIsReadOnceAfterTheSpokenTurn covers the case where streaming begins and ends between observations. Playback matches the preceding user turn and prior leaf, reads the final answer once and stays stopped after further observations. The voice controller suite also covers queued turns, interruption and draft changes. Two older opt-in server tests were omitted from the default controller run.
+
+Use callUi=true and callTheme=light or dark with the generated test16.wav fixture on the disposable lab. Evidence includes call-ui.log, call-ui-light.log, voice-controller.log, call-1214.mp4 and voice-*.png under live-socket-1214. The test host mirrors the real activity's edge-to-edge and resize behavior. The permission was already granted. Microphone hardware, acoustic quality, Bluetooth, server synthesis and Realtime require separate verification.
+
 ## Server background turns
 
 On API 37.2 and Open WebUI 0.14.0, BackgroundTurnLabTest started a fixture-model response through the composer menu. The test switched to a new chat, verified that a run was still active and exited. After a force-stop and a 13-second wait, another process loaded the complete 20-section answer. Both message IDs matched the original receipt-stage conversation. A follow-up in that chat ran concurrently with a new chat. Both showed activity in the drawer. Reopening the unselected row while generating retained a newly typed draft until completion. Fresh reads confirmed both paths with no extra messages. The first parallel test mistakenly tapped the selected row when titles matched. Selecting by accessibility state fixed the test.
@@ -18,13 +26,13 @@ On API 37, ThemePaletteUiTest covered 28 light and dark chat captures, doubled t
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 192/632 | 30.38% |
-| Verified feature parity | 102/632 | 16.14% |
-| UI completion | 92/632 | 14.56% |
+| Verified feature parity | 114/632 | 18.04% |
+| UI completion | 104/632 | 16.46% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 132/632 | 20.89% |
+| Automated test coverage | 139/632 | 21.99% |
 | Multiplatform portability | 75/632 | 11.87% |
 
-102 VERIFIED · 90 IMPLEMENTED · 24 PARTIAL · 414 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+114 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 414 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).

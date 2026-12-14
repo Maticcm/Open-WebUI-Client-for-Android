@@ -208,6 +208,7 @@ internal fun CallScreen(voice: VoiceController, state: ClientState, onAction: (C
     var settings by remember { mutableStateOf(false) }
     var routes by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    val paused by voice.paused.collectAsState()
     val status = when {
         voice.disconnected -> "Disconnected"
         voice.connecting -> "Connecting…"
@@ -215,6 +216,7 @@ internal fun CallScreen(voice: VoiceController, state: ClientState, onAction: (C
         voice.bufferingAudio -> "Finishing queued turns…"
         voice.resumingAudio -> "Resuming microphone…"
         voice.transcribing -> "Transcribing…"
+        paused -> "Playback paused"
         voice.remoteSpeaking || voice.audio.audible -> "Speaking"
         voice.speakingId != null -> "Thinking…"
         state.isBusy -> "Thinking…"
@@ -240,6 +242,14 @@ internal fun CallScreen(voice: VoiceController, state: ClientState, onAction: (C
             Text(voice.error ?: voice.liveText, Modifier.widthIn(max = 340.dp).heightIn(min = 88.dp).padding(14.dp),
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                if (!voice.realtime && voice.speakingId != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconAction(if (paused) Glyph.Play else Glyph.Pause, if (paused) "Resume" else "Pause", voice::pause)
+                        IconAction(Glyph.Stop, "Stop reading", voice::stopPlayback)
+                    }
+                }
+            }
             if (voice.disconnected) InkButton("Reconnect", { voice.begin(true) }, enabled = !state.isBusy)
         }
         Row(Modifier.padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -267,7 +277,7 @@ internal fun CallScreen(voice: VoiceController, state: ClientState, onAction: (C
             SheetHeading("Transcript", { transcript = false })
             LazyColumn(Modifier.heightIn(max = 480.dp), reverseLayout = true,
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (voice.liveText.isNotBlank() && voice.liveText != state.conversation?.messages?.lastOrNull()?.text) {
+                if (voice.realtime && voice.liveText.isNotBlank() && voice.liveText != state.conversation?.messages?.lastOrNull()?.text) {
                     item { Text(voice.liveText) }
                 } else if (state.conversation?.messages.isNullOrEmpty()) item { Text("Your conversation will appear here.") }
                 items(state.conversation?.messages.orEmpty().asReversed()) {

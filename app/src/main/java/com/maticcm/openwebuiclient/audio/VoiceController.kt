@@ -72,6 +72,7 @@ internal class VoiceController(
     private var ignored: String? = null
     private var busyTurn = false
     private var submittedDraft: String? = null
+    private var callReplyId: String? = null
     private data class Editor(val text: String, val files: List<ChatAttachment>, val model: String?)
     private var initialEditor: Editor? = null
     private fun ClientState.editor() = Editor(draft, draftAttachments, selectedModel?.id)
@@ -346,6 +347,9 @@ internal class VoiceController(
                 val updated = current()
                 if (send && updated.extensions.isEmpty && session == epoch && checkTarget(updated) && updated.canSubmitTranscript(state, combined)) {
                     if (call) {
+                        callReplyId = null
+                        dictationLeaf = state.conversation?.messages?.lastOrNull()?.id
+                        liveText = combined
                         busyTurn = true
                         submittedDraft = combined
                         if (origin == null) firstPrompt = combined.trim()
@@ -377,6 +381,15 @@ internal class VoiceController(
         if (stopForNewDraft(state)) return
         if (initialEditor != null && initialEditor != state.editor()) initialEditor = null
         if (speakingId != null && state.conversation?.messages?.any { it.id == speakingId } != true) stopPlayback()
+        // A fast response can start and finish between two UI frames. Bind playback once
+        // to the assistant immediately following our spoken turn, never to an older answer.
+        val path = state.conversation?.messages.orEmpty()
+        val reply = path.lastOrNull()
+        val newCallReply = call && busyTurn && callReplyId == null && reply?.role == Role.ASSISTANT &&
+            path.getOrNull(path.lastIndex - 1)?.let { it.role == Role.USER && it.text == submittedDraft?.trim() } == true &&
+            path.getOrNull(path.lastIndex - 2)?.id == dictationLeaf && reply.id != dictationLeaf &&
+            (state.isStreaming || (reply.text.isNotBlank() && state.notice == null))
+        if (newCallReply) callReplyId = reply?.id
         if (busyTurn && !state.isBusy) {
             busyTurn = false
             submittedDraft = null
@@ -384,9 +397,11 @@ internal class VoiceController(
         }
         drainAudio()
         if (bridge != null || config?.read != true) return
-        val reply = state.conversation?.messages?.lastOrNull()
-        if (state.isStreaming && reply?.role == Role.ASSISTANT && reply.id != autoId &&
-            reply.id != ignored && (call || options.autoPlay)) {
+        if (call && reply != null && reply.id == callReplyId && reply.text.isNotBlank()) {
+            liveText = reply.text
+        }
+        if (reply?.role == Role.ASSISTANT && reply.id != autoId && reply.id != ignored &&
+            (newCallReply || (!call && state.isStreaming && options.autoPlay))) {
             startPlayback(reply.id)
             autoId = reply.id
         }
@@ -542,6 +557,7 @@ internal class VoiceController(
         busyTurn = false
         initialEditor = null
         firstPrompt = null
+        callReplyId = null
         dictationLeaf = null
         submittedDraft = null
         recording = false
