@@ -24,3 +24,7 @@ Use the IDs in [Native requirements](NATIVE_REQUIREMENTS.md). Missing rows are u
 | CHAT-15.03 | V | P | - | V | - | 20261214-143352 archive.jpg and verify_history.py --collection archived confirmed archive membership and retained messages. |
 | CHAT-15.04 | V | P | - | V | - | 20261214-143352 restore-menu.jpg, active.jpg and verify_history.py confirmed the conversation returned to normal history. |
 | CHAT-15.05 | I | P | - | - | - | 20261214-143352 restore-menu.jpg shows a matching filter. Still needs a non-match check. |
+| RENDER-02.01 | V | P | - | - | - | [Code review](PLATFORMS.md#iphone-code-blocks) reopened a saved fenced Kotlin block in both appearances. |
+| RENDER-02.02 | V | P | - | - | - | [Code review](PLATFORMS.md#iphone-code-blocks) pasted the block alone and retained the final line break. |
+| RENDER-02.03 | V | P | - | - | - | [Code review](PLATFORMS.md#iphone-code-blocks) shows the Kotlin label above the code with its own copy control. |
+| RENDER-02.04 | I | P | - | - | - | PhoneCode.kt uses the shared tokenizer. Verified Kotlin keywords visually. Other languages and large streaming blocks still need runtime checks. |

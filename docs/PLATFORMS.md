@@ -7,6 +7,14 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## iPhone code blocks
+
+The [iPhone renderer](https://github.com/Maticcm/OpenWebUI-Mobile/commit/bad3f84) uses the shared tokenizer. Run 20261214-163355 reopened **Show the reading demo** from Open WebUI 0.14.0 on vphone. In both appearances, tapping the code header's copy button and pasting into an empty composer yielded only `val verified = true` and the final newline. Both drafts were cleared without sending. The dark recording showed the checkmark returning to the copy icon. The guest reported no crashes.
+
+<img src="images/iphone-code-light.jpg" width="240" alt="Light iPhone conversation with a highlighted Kotlin block and copy button"> <img src="images/iphone-code-dark.jpg" width="240" alt="The same saved Kotlin example in dark mode"> <img src="images/iphone-code-paste.jpg" width="240" alt="Only the copied Kotlin statement in the composer with the caret on the next line">
+
+The [test procedure](https://github.com/Maticcm/OpenWebUI-Mobile/blob/ios/iosApp/tools/README.md#code-and-clipboard-check) used the isolated test bundle with core `7806a2f`. The [subsequent sync](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49319230136) advanced the branch to core `c366719` before the renderer commit. The test IPA SHA-256 was `472535355cb11d19477d11b7dc799d668d0f39a11fa318975b2fc28f7fb9041f`. The dark appearance fixture used the same executable. Physical-device checks, other languages, malformed input and long streaming blocks remain open. Math and Mermaid still show source.
+
 ## Private network sign-in
 
 Run 20261214-154226 used the regular [iOS 3185787](https://github.com/Maticcm/OpenWebUI-Mobile/commit/3185787) ARM64 app, [shared core 7806a2f](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49304893214), vphone iOS 27.0.1 and Open WebUI 0.14.0. Unsigned IPA SHA-256 `ee7dc0ff4c45e69f434be3682ced227d4305386938917903b226ff1efb0b8cca`. The first boot failed to allocate 8 GiB. Retried with 6 GiB and a 512 MiB translation cache.
@@ -101,12 +109,12 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 18/632 | 2.85% |
-| Runtime verified | 13/632 | 2.06% |
+| Implementation | 22/632 | 3.48% |
+| Runtime verified | 16/632 | 2.53% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
 | Automated coverage | 6/632 | 0.95% |
-| Verified against implemented Android features | 13/171 | 7.60% |
+| Verified against implemented Android features | 16/171 | 9.36% |
 | Matched cross-platform comparisons | 0/171 | 0.00% |
 <!-- ios-coverage:end -->
 
