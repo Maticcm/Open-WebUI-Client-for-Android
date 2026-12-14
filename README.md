@@ -24,6 +24,13 @@
 
 Open WebUI Client is an independent Android app for connecting to your [Open WebUI](https://github.com/open-webui/open-webui) server. V2 rebuilds the interface in native Jetpack Compose and keeps your conversations available across devices through your server.
 
+> [!IMPORTANT]
+> **Help bring OpenWebUI Mobile to iPhone**
+>
+> Have a Mac and a physical iPhone? We’re looking for volunteers to test the app, refine interactions and help with SwiftUI, UIKit, Kotlin Multiplatform or Compose Multiplatform. Testers need no coding experience.
+>
+> [Join the discussion](https://github.com/Maticcm/OpenWebUI-Mobile/discussions/22) · [Read the iOS guide](CONTRIBUTING.md#ios-development) · [Explore the iOS branch](https://github.com/Maticcm/OpenWebUI-Mobile/tree/ios)
+
 ## Features
 
 - Connect to a server, sign in with a password and select a model.
