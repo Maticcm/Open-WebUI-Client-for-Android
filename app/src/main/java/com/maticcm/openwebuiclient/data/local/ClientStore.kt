@@ -247,12 +247,16 @@ class ClientStore(context: Context) {
         }
     }
 
-    internal suspend fun saveUnsent(profile: ServerProfile, account: Account, values: List<UnsentText>) {
+    internal suspend fun saveUnsent(
+        profile: ServerProfile, account: Account, values: List<UnsentText>, expectedPending: String? = null,
+    ) {
         val session = account.captureSessionId ?: return
         val envelope = encodeUnsent(profile, session, values)
         store.edit { prefs ->
+            // A delayed checkpoint must never cross the start, replacement or
+            // resolution of a pending write, even within the same account.
             if (!prefs.ownsRecovery(profile, session) ||
-                prefs[pendingUserSaveKey(profile.id)] != null) return@edit
+                prefs[pendingUserSaveKey(profile.id)] != expectedPending) return@edit
             val key = unsentKey(profile.id)
             if (envelope == null) prefs.remove(key) else prefs[key] = envelope
         }
@@ -274,7 +278,7 @@ class ClientStore(context: Context) {
         remaining: List<UnsentText> = emptyList(),
     ): String {
         val session = requireNotNull(account.captureSessionId) { "No saved account identity for pending message." }
-        val otherDrafts = encodeUnsent(profile, session, remaining.filterNot { it.chatId == pending.chatId })
+        val otherDrafts = encodeUnsent(profile, session, remaining.filterNot(pending::owns))
         val encrypted = withContext(Dispatchers.IO) {
             val key = checkNotNull(SessionKeys.get(create = true))
             Base64.encodeToString(PendingUserSaveCipher.encrypt(pending, profile, session, key), Base64.NO_WRAP)

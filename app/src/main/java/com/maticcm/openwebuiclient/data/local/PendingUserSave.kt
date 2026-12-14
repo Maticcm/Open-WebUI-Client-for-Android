@@ -15,7 +15,10 @@ internal data class PendingAttachment(val id: String, val name: String, val cont
 internal data class PendingUserSaveRecord(
     val chatId: String?, val messageId: String, val text: String, val draft: String,
     val modelId: String, val files: List<PendingAttachment>,
-)
+) {
+    fun owns(editor: UnsentText): Boolean = editor.chatId == chatId && editor.text == draft &&
+        editor.files.size == files.size && files.indices.all { files[it].id == editor.files[it].id }
+}
 
 /** Separate domain and session binding prevent copying recovery data across accounts. */
 internal object PendingUserSaveCipher {

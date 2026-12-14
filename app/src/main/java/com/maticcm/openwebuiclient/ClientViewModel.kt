@@ -19,6 +19,7 @@ import com.maticcm.openwebuiclient.core.restoreQueued
 import com.maticcm.openwebuiclient.core.consumeQueue
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.ConversationChanged
+import com.maticcm.openwebuiclient.core.confirmsPrompt
 import com.maticcm.openwebuiclient.core.TitleSuggestion
 import com.maticcm.openwebuiclient.core.AttachmentProgress
 import com.maticcm.openwebuiclient.core.AttachmentStage
@@ -1349,8 +1350,7 @@ internal class ClientViewModel(
                             if (error.status == 404 || error.status == 403) continue
                             throw error
                         }
-                        if (candidate.messages.any { it.id == pending.user.id && it.role == Role.USER } ||
-                            candidate.pendingTurns.any { it.id == pending.user.id }) {
+                        if (candidate.id == id && candidate.confirmsPrompt(pending.user)) {
                             match = candidate
                             break
                         }
@@ -1410,9 +1410,17 @@ internal class ClientViewModel(
         val files = record.files.map { ChatAttachment(it.id, it.name, it.contentType) }
         val user = ChatMessage(record.messageId, Role.USER, record.text, attachments = files)
         pendingUserSave = PendingUserSave(profile.id, session, record.chatId, user, record.modelId, record.draft, files)
-        if (record.chatId != null) drafts[record.chatId] = EditorDraft(record.draft, files, record.modelId)
+        record.chatId?.let { id ->
+            drafts.getOrPut(id) { EditorDraft(record.draft, files, record.modelId) }
+        }
         update {
+            val displaced = record.chatId == null && (it.draft.isNotEmpty() || it.draftAttachments.isNotEmpty()) &&
+                (it.draft != record.draft || it.draftAttachments != files)
             it.copy(pendingUserSave = true,
+                alternateDrafts = when {
+                    displaced -> it.alternateDrafts + EditorDraft(it.draft, it.draftAttachments, it.selectedModel?.id)
+                    else -> it.alternateDrafts
+                },
                 draft = if (record.chatId == null) record.draft else it.draft,
                 draftAttachments = if (record.chatId == null) files else it.draftAttachments,
                 selectedModel = if (record.chatId == null) it.models.find { model -> model.id == record.modelId } ?: it.selectedModel else it.selectedModel,
@@ -1737,16 +1745,19 @@ internal class ClientViewModel(
     private fun queueDraftWrite(immediate: Boolean = false) {
         val profile = current.activeProfile ?: return
         val owner = account ?: return
-        if (!draftsReady || current.pendingUserSave || owner.captureSessionId == null) return
+        if (!draftsReady || owner.captureSessionId == null) return
         draftRevision++
         if (!immediate && draftWrite?.isActive == true) return
         draftWrite?.cancel()
         draftWrite = viewModelScope.launch {
             // Save the first edit immediately. Continuous typing must not postpone every checkpoint.
-            while (account === owner && draftsReady && !current.pendingUserSave) {
+            while (account === owner && draftsReady) {
                 val revision = draftRevision
-                val snapshot = unsentSnapshot()
-                recoveryOrNull { store.saveUnsent(profile, owner, snapshot) }
+                val pending = if (current.pendingUserSave) pendingUserSave ?: break else null
+                val expected = if (pending != null) pendingUserSaveEnvelope ?: break else null
+                val editors = unsentSnapshot()
+                val snapshot = if (pending == null) editors else editors.filterNot(pending.record()::owns)
+                recoveryOrNull { store.saveUnsent(profile, owner, snapshot, expected) }
                 kotlinx.coroutines.delay(300)
                 if (revision == draftRevision) break
             }

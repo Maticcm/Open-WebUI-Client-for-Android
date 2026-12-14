@@ -1206,6 +1206,15 @@ class ChatBetaLabTest {
                     model.dispatch(ClientAction.OpenConversation(other.id))
                     model.state.first { !it.isBusy && it.conversation?.id == other.id }
                     model.dispatch(ClientAction.Draft("Unrelated draft"))
+                    model.flushDrafts()
+                    while (store.loadUnsent(profile, session).none { it.chatId == other.id && it.text == "Unrelated draft" }) {
+                        delay(100)
+                    }
+                    model = ClientViewModel(uncertain, store)
+                    model.state.first { !it.isBusy && it.pendingUserSave }
+                    model.dispatch(ClientAction.OpenConversation(other.id))
+                    val reopened = model.state.first { !it.isBusy && it.conversation?.id == other.id }
+                    check(reopened.draft == "Unrelated draft" && reopened.pendingUserSave)
                     if (!existing) {
                         blockHistory = true
                         model.dispatch(ClientAction.CheckPendingUserSave)
@@ -1213,6 +1222,18 @@ class ChatBetaLabTest {
                         check(model.state.value.pendingUserSave && model.state.value.draft == "Unrelated draft" && writes == 1)
                         blockHistory = false
                     }
+                    // A second client edits the committed node without changing its ID.
+                    // Only mutate the synthetic prompt created by this test.
+                    val target = checkNotNull(chatId)
+                    val node = api.loadConversation(profile.endpoint, session.token, target).messages.last()
+                    check(node.role == Role.USER && node.text == prompt)
+                    val route = listOf("api", "v1", "chats", target, "messages", node.id)
+                    api.request(profile.endpoint, route, session.token, body = buildJsonObject { put("content", "Edited remotely") })
+                    model.dispatch(ClientAction.CheckPendingUserSave)
+                    val changed = model.state.first { !it.isBusy && it.notice?.contains("Could not confirm") == true }
+                    check(changed.pendingUserSave && changed.draft == "Unrelated draft" && writes == 1 && streams == 0)
+                    check(store.loadPendingUserSaveEnvelope(profile, session) != null)
+                    api.request(profile.endpoint, route, session.token, body = buildJsonObject { put("content", prompt) })
                     model.dispatch(ClientAction.CheckPendingUserSave)
                     val recovered = model.state.first { !it.isBusy && !it.pendingUserSave }
                     check(recovered.conversation?.id == chatId && recovered.draft.isEmpty())

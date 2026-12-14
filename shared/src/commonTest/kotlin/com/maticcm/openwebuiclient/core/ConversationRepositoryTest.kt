@@ -10,6 +10,42 @@ class ConversationRepositoryTest {
     }}}""").jsonObject
     private val answer = ChatMessage("a", Role.ASSISTANT, "Hello back")
 
+    @Test fun creationRequiresTheExactPromptBeforeGeneration() = runTest {
+        val prompt = ChatMessage("u", Role.USER, "Hello")
+        val initial = Conversation("", "Custom title", listOf(prompt), modelId = "model")
+        var response = saved
+        val repo = ConversationRepository(ConversationTransport { path, body, _ ->
+            assertEquals(listOf("new"), path)
+            assertEquals(JsonPrimitive("Custom title"), body!!["chat"]!!.jsonObject["title"])
+            response
+        }) { null }
+        assertTrue(repo.save(initial, 1000).confirmsPrompt(prompt))
+        val file = ChatAttachment("file", "a.txt", "text/plain")
+        for (different in listOf(prompt.copy(id = "other"), prompt.copy(text = "Edited"),
+            prompt.copy(attachments = listOf(file)))) {
+            val failure = assertFailsWith<ApiException> { repo.save(initial.copy(messages = listOf(different)), 1000) }
+            assertNull(failure.status)
+        }
+        response = Json.parseToJsonElement("""{"id":"one","title":"Remote","chat":{}}""").jsonObject
+        assertNull(assertFailsWith<ApiException> { repo.save(initial, 1000) }.status)
+    }
+
+    @Test fun recoveryChecksPromptAndFileIdentitiesOnBothPaths() {
+        val files = listOf("a", "b").map { ChatAttachment(it, "note", "text/plain") }
+        val prompt = ChatMessage("u", Role.USER, "Hello", attachments = files)
+        val savedChat = Conversation("one", "Title", listOf(prompt, answer))
+        val queued = savedChat.copy(messages = emptyList(),
+            pendingTurns = listOf(PendingTurn("one", "parent", "u", "Hello", files)))
+        for (chat in listOf(savedChat, queued)) {
+            assertTrue(chat.confirmsPrompt(prompt.copy(attachments = files.map { it.copy(name = "renamed") })))
+            assertFalse(chat.confirmsPrompt(prompt.copy(text = "Edited")))
+            assertFalse(chat.confirmsPrompt(prompt.copy(attachments = files.reversed())))
+            assertFalse(chat.confirmsPrompt(prompt.copy(attachments = files.take(1))))
+            assertFalse(chat.confirmsPrompt(prompt.copy(role = Role.ASSISTANT)))
+        }
+        assertFalse(queued.copy(id = "another").confirmsPrompt(prompt))
+    }
+
     @Test fun remoteTextEditPreventsAppend() = runTest {
         val repo = ConversationRepository(ConversationTransport { _, body, _ ->
             assertNull(body)

@@ -6,6 +6,25 @@ import kotlinx.serialization.json.*
 class ConversationChanged(val latest: Conversation) :
     ApiException(409, "Conversation changed. Reopen it before sending.")
 
+private fun List<ChatAttachment>.matchesFiles(expected: List<ChatAttachment>) =
+    size == expected.size && indices.all { this[it].id == expected[it].id }
+
+private fun ChatMessage.matchesReceipt(expected: ChatMessage) =
+    id == expected.id && role == expected.role && text == expected.text &&
+        attachments.matchesFiles(expected.attachments)
+
+/** Recovery can find the prompt below a newer reply or still queued on the server. */
+fun Conversation.confirmsPrompt(prompt: ChatMessage): Boolean =
+    prompt.role == Role.USER && (messages.any { it.matchesReceipt(prompt) } ||
+        pendingTurns.any { it.chatId == id && it.id == prompt.id && it.text == prompt.text &&
+            it.files.matchesFiles(prompt.attachments) })
+
+private fun Conversation.requireReceipt(message: ChatMessage) {
+    // A mismatched POST response is ambiguous. Keep the recovery record.
+    if (messages.lastOrNull()?.matchesReceipt(message) != true)
+        throw ApiException(null, "Message save could not be confirmed. Check history before retrying.")
+}
+
 /** Per-account transport. Pass path segments separately so URL prefixes and escaping stay native. */
 fun interface ConversationTransport {
     suspend fun exchange(path: List<String>, body: JsonObject?, delete: Boolean): JsonElement
@@ -53,7 +72,10 @@ class ConversationRepository(
 
     suspend fun save(conversation: Conversation, now: Long): Conversation {
         val raw = conversation.id.takeIf { it.isNotEmpty() }?.let { call(it) }
-        return write(conversation, raw, now)
+        return write(conversation, raw, now).also { saved ->
+            if (raw == null) conversation.messages.lastOrNull()?.takeIf { it.role == Role.USER }
+                ?.let(saved::requireReceipt)
+        }
     }
 
     /** Direct streaming clients persist one new node per acknowledgement. */
@@ -71,13 +93,7 @@ class ConversationRepository(
                 })) throw ConversationChanged(latest)
         val previous = latest ?: Conversation("", message.text.lineSequence().first().take(72), emptyList())
         val next = previous.copy(messages = previous.messages + message, modelId = model)
-        return write(next, raw, now).also {
-            // A successful POST can return a different active branch. Unlike a preflight
-            // conflict this is an uncertain commit, so keep the caller's recovery record.
-            val leaf = it.messages.lastOrNull()
-            if (leaf?.id != message.id || leaf.role != message.role || leaf.text != message.text)
-                throw ApiException(null, "Message save could not be confirmed. Check history before retrying.")
-        }
+        return write(next, raw, now).also { it.requireReceipt(message) }
     }
 
     private suspend fun write(chat: Conversation, raw: JsonObject?, now: Long): Conversation {

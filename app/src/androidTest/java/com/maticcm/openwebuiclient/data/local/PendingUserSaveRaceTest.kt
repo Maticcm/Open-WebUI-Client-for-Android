@@ -38,8 +38,16 @@ class PendingUserSaveRaceTest {
             val oldEnvelope = store.savePendingUserSave(profile, account, first, editors)
             store.saveUnsent(profile, account, editors) // Late write arriving after the pending save.
             assertEquals(retained, store.loadUnsent(profile, account))
+            val newerDraft = retained + UnsentText(null, "Another new chat")
+            store.saveUnsent(profile, account, newerDraft, oldEnvelope)
+            assertEquals(newerDraft, store.loadUnsent(profile, account))
             store.clearPendingUserSave(profile, account, oldEnvelope)
-            val newEnvelope = store.savePendingUserSave(profile, account, second)
+            store.saveUnsent(profile, account, emptyList(), oldEnvelope)
+            assertEquals(newerDraft, store.loadUnsent(profile, account))
+            val newEnvelope = store.savePendingUserSave(profile, account, second,
+                newerDraft + UnsentText(null, second.draft))
+            store.saveUnsent(profile, account, emptyList(), oldEnvelope)
+            assertEquals(newerDraft, store.loadUnsent(profile, account))
             assertNotEquals(oldEnvelope, newEnvelope)
             assertThrows(IllegalStateException::class.java) {
                 runBlocking { store.clearPendingUserSave(profile, account, oldEnvelope) }

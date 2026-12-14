@@ -226,6 +226,40 @@ class ChatProcessKillLabTest {
         }
     }
 
+    /** Optional intermediate process between stage 1 and stage 2. */
+    @Test fun checkpointAnotherDraftWhileSaveIsUncertain() {
+        requireLab()
+        val info = JSONObject(marker.readText(Charsets.UTF_8))
+        check(info.getInt("pid") != Process.myPid() && !info.has("otherId"))
+        val store = ClientStore(context)
+        runBlocking(Dispatchers.Main) {
+            val profiles = store.load()
+            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(profile))
+            val api = OpenWebUiApi()
+            withTimeout(60_000) {
+                val model = ClientViewModel(api, store)
+                val restored = model.state.first { !it.isBusy && it.pendingUserSave }
+                check(restored.draft == info.getString("draft"))
+                val message = ChatMessage(UUID.randomUUID().toString(), Role.USER, "Another draft fixture")
+                val other = api.saveConversation(profile.endpoint, session.token,
+                    Conversation("", message.text, listOf(message), "fixture-model"))
+                val text = "Unsent in another chat " + UUID.randomUUID()
+                info.put("otherId", other.id).put("otherText", text).put("secondPid", Process.myPid())
+                FileOutputStream(marker).use { it.write(info.toString().toByteArray()); it.fd.sync() }
+                model.dispatch(ClientAction.OpenConversation(other.id))
+                model.state.first { !it.isBusy && it.conversation?.id == other.id }
+                model.dispatch(ClientAction.Draft(text))
+                model.flushDrafts()
+                while (store.loadUnsent(profile, session).none { it.chatId == other.id && it.text == text }) {
+                    kotlinx.coroutines.delay(100)
+                }
+                check(store.loadPendingUserSave(profile, session)?.messageId == info.getString("messageId"))
+            }
+        }
+    }
+
     @Test fun stage2RestoreWithoutReplayAndCleanUp() {
         requireLab()
         val info = JSONObject(marker.readText(Charsets.UTF_8))
@@ -260,9 +294,22 @@ class ChatProcessKillLabTest {
                     check(recovered.conversation?.messages?.lastOrNull()?.let { it.id == messageId && it.text == draft.trim() } == true)
                     check(writes == 0 && store.loadPendingUserSave(profile, session) == null)
                     check(api.loadConversation(profile.endpoint, session.token, id).messages.count { it.id == messageId } == 1)
+                    if (info.has("otherId")) {
+                        check(info.getInt("secondPid") != Process.myPid())
+                        val other = info.getString("otherId")
+                        model.dispatch(ClientAction.OpenConversation(other))
+                        val editor = model.state.first { !it.isBusy && it.conversation?.id == other }
+                        check(editor.draft == info.getString("otherText") && writes == 0)
+                        model.dispatch(ClientAction.Draft(""))
+                        model.flushDrafts()
+                        while (store.loadUnsent(profile, session).any { it.chatId == other }) {
+                            kotlinx.coroutines.delay(100)
+                        }
+                    }
                 }
             } finally {
                 api.deleteConversation(profile.endpoint, session.token, id)
+                if (info.has("otherId")) api.deleteConversation(profile.endpoint, session.token, info.getString("otherId"))
                 store.loadPendingUserSaveEnvelope(profile, session)?.let { store.clearPendingUserSave(profile, session, it) }
                 marker.delete()
             }
