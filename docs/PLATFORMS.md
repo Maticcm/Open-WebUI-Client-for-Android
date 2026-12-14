@@ -7,13 +7,21 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## iPhone draft storage
+
+[ff11301](https://github.com/Maticcm/OpenWebUI-Mobile/commit/ff11301) uses shared core b224cb2. Saved HTTPS sessions associate one random file identifier with the device-only Keychain record. The iPhone client requests complete file protection and excludes the draft folder from backups. Temporary chats, HTTP sign-ins and sessions without Keychain access never persist editor text. The snapshot limit is 2 MB. Termination before a write finishes may lose recent edits.
+
+The [isolated storage test](https://github.com/Maticcm/OpenWebUI-Mobile/blob/ff11301/iosApp/tools/README.md#draft-storage) passed on vphone run 20261214-181120. PID 417 saved synthetic Unicode text and a model-only selection. PID 464 read the same values after relaunch, checked another storage scope was empty, then erased the file while a write was pending. The snapshot excluded temporary text. No guest crash report or fatal log marker appeared. Evidence in phone-drafts includes saved.jpg, relaunched.jpg, restored.jpg and logs.txt. Test-only IPA SHA-256 was 67f32ab2de0a00858458dc9f2e7d9fed4ae89f02f5e9b35a1d143a6a4d0b6061.
+
+This test bypasses authentication with synthetic data. Verify signed-device Keychain migration, lock-state protection, backup exclusion, account switching and actual editor restoration on a trusted HTTPS server before claiming end-to-end recovery.
+
 ## iPhone editor switching
 
 The [iPhone client](https://github.com/Maticcm/OpenWebUI-Mobile/commit/99c0e5b) and Android use ChatEditors from main b224cb2. The [sync workflow](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49334237997) produced the identical source tree used for the preview. On vphone run 20261214-172921 with Open WebUI 0.14.0, switching to a new chat and back kept the draft and the new model. A temporary chat discarded its text without changing the new-chat draft.
 
 <img src="images/iphone-editor-restored.jpg" width="230" alt="The second model and unsent prompt restored after switching chats"> <img src="images/iphone-editor-reopened.jpg" width="230" alt="The reopened conversation shows both turns and the last submitted model">
 
-The [per-turn check](https://github.com/Maticcm/OpenWebUI-Mobile/blob/99c0e5b/iosApp/tools/README.md#switch-models-with-an-unsent-draft) confirmed four linked nodes and the saved model in a separate login. Reversing the expected models failed. Selecting another model without typing survived navigation and left server history unchanged. After restart (PID 350 to 973) and fresh sign-in, the chat reopened with the last submitted model. Unsent overrides and text remain memory-only on iPhone.
+The [per-turn check](https://github.com/Maticcm/OpenWebUI-Mobile/blob/99c0e5b/iosApp/tools/README.md#switch-models-with-an-unsent-draft) confirmed four linked nodes and the saved model in a separate login. Reversing the expected models failed. Selecting another model without typing survived navigation and left server history unchanged. After restart (PID 350 to 973) and fresh sign-in, the chat reopened with the last submitted model. This run used an HTTP session, which keeps unsent overrides and text in memory.
 
 Local evidence in editor-1214 includes restored.jpg, modelonly.jpg, private.jpg, returned.jpg and reopened.jpg. The isolated test IPA SHA-256 was 4c14e7e75e36621924f42b3361109042d088c6d240f1d20074c957fbcb71d29c. All 28 offline tool tests passed. Physical iPhone and Keychain checks remain open.
 

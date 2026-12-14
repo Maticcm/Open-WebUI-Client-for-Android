@@ -4,7 +4,7 @@ Beta 1 focuses on connecting a server and completing a text conversation. The [t
 
 ## Parallel development
 
-Android remains the release baseline. On iPhone, [reviewing concurrent edits](docs/PLATFORMS.md#iphone-conflict-review) now keeps the unsent draft in both themes. [Model choices and drafts](docs/PLATFORMS.md#iphone-editor-switching) survive chat switching within a session. The virtual iPhone can create, reopen, search, rename, pin, archive and restore conversations. [Code blocks and copying](docs/PLATFORMS.md#iphone-code-blocks) passed a Kotlin example in both themes. Next verify HTTPS sign-in and Keychain restoration on a signed device, protect interrupted saves and recover drafts after termination. Attachments, appearance and voice remain open. See the [platform checklist](docs/PLATFORMS.md).
+Android remains the release baseline. On iPhone, [reviewing concurrent edits](docs/PLATFORMS.md#iphone-conflict-review) now keeps the unsent draft in both themes. [Model choices and drafts](docs/PLATFORMS.md#iphone-editor-switching) survive chat switching within a session. The virtual iPhone can create, reopen, search, rename, pin, archive and restore conversations. [Code blocks and copying](docs/PLATFORMS.md#iphone-code-blocks) passed a Kotlin example in both themes. A [draft storage test](docs/PLATFORMS.md#iphone-draft-storage) passed across two virtual iPhone processes. Next verify HTTPS sign-in, Keychain and editor restoration on a signed device and protect interrupted saves. Attachments, appearance and voice remain open. See the [platform checklist](docs/PLATFORMS.md).
 
 ## Core beta priorities
 

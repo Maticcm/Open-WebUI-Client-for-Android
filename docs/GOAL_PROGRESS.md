@@ -27,7 +27,10 @@ The new-chat draft retained Unicode text. The first saved chat retained separate
 
 ## Active work
 
-- [Chat editor switching](PLATFORMS.md#iphone-editor-switching) now uses the same Kotlin code on Android and iPhone. The Android two-process lab passed again after extraction. DraftRecoveryTest covers opening the oldest editor at capacity, temporary isolation and model selection. iPhone unsent drafts still need protected persistence.
+- [iPhone storage test](PLATFORMS.md#iphone-draft-storage) passed across two guest processes. Next run the complete saved HTTPS session journey on signed hardware. Keep the existing functional counts until that evidence is available.
+- CHAT-03.05 pairs matching response deltas across the user and shared rooms on one socket. All six ChatChangesTest and six ChatReadSocketTest cases passed. Terminal signals remain independent. Check a real shared generation and a disconnect before counting replay coverage.
+
+- [Chat editor switching](PLATFORMS.md#iphone-editor-switching) now uses the same Kotlin code on Android and iPhone. The Android two-process lab passed again after extraction. DraftRecoveryTest covers opening the oldest editor at capacity, temporary isolation and model selection. See the separate storage test above for progress on relaunch.
 
 - Shared direct append now checks the active branch after a lost response on an existing chat. ChatBetaLabTest.directAppendReadsBackLostReceiptsWithoutReposting passed on the disposable Pixel 10 API 37.2 against Open WebUI 0.14.0. Three real writes lost their responses in the test transport. A fresh read returned the four expected IDs and texts in order. Evidence is in receipt-20261214/direct.log. This does not establish iOS runtime recovery, recovery after relaunch or recovery for an unknown new chat ID.
 
