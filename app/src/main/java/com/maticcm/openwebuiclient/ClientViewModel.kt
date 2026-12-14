@@ -538,8 +538,9 @@ internal class ClientViewModel(
             is ClientAction.SignIn -> signIn(action)
             is ClientAction.SignInLdap -> signInLdap(action)
             is ClientAction.SetAppearance -> {
-                update { it.copy(appearance = action.appearance) }
-                persistPreference { store.saveAppearance(action.appearance) }
+                update(action::applyTo)
+                val reading = current.reading.takeIf { action.resetPalette }
+                persistPreference { store.saveAppearance(action.appearance, reading) }
             }
             is ClientAction.SetReading -> {
                 update { it.copy(reading = action.reading) }

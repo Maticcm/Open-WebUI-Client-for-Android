@@ -84,8 +84,12 @@ class ClientStore(context: Context) {
         }
     }
 
-    suspend fun saveAppearance(appearance: Appearance) {
-        store.edit { it[APPEARANCE] = appearance.name }
+    suspend fun saveAppearance(appearance: Appearance, reading: ReadingPreferences? = null) {
+        // Reset mode and palette in the same transaction so a restart never observes half a reset.
+        store.edit {
+            it[APPEARANCE] = appearance.name
+            if (reading != null) it[READING] = json.encodeToString(reading)
+        }
     }
 
     suspend fun saveReading(reading: ReadingPreferences) {

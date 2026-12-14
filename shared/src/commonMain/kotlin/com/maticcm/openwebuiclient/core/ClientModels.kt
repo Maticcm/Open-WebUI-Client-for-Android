@@ -254,7 +254,12 @@ sealed interface ClientAction {
     data object CancelBrowserSignIn : ClientAction
     class SignIn(val email: String, val password: String) : ClientAction
     class SignInLdap(val username: String, val password: String) : ClientAction
-    data class SetAppearance(val appearance: Appearance) : ClientAction
+    data class SetAppearance(val appearance: Appearance, val resetPalette: Boolean = false) : ClientAction {
+        fun applyTo(state: ClientState) = state.copy(
+            appearance = appearance,
+            reading = if (resetPalette) state.reading.copy(theme = ThemePreferences()) else state.reading,
+        )
+    }
     data class SetReading(val reading: ReadingPreferences) : ClientAction
 }
 

@@ -249,22 +249,38 @@ private fun applyVariant(base: ColorScheme, v: ThemeVariant, tinted: Boolean): C
 }
 
 private fun customColors(base: ColorScheme, theme: ThemePreferences, dark: Boolean): ColorScheme {
-    var accent = Color((theme.customAccent and 0x00ffffff) or 0xff000000)
-    val background = if (theme.tintedBackgrounds) lerp(base.background, accent, if (dark) .06f else .035f) else base.background
-    fun contrast(a: Color, b: Color): Float {
-        val first = a.luminance() + .05f
-        val second = b.luminance() + .05f
-        return maxOf(first, second) / minOf(first, second)
+    val requested = Color((theme.customAccent and 0x00ffffff) or 0xff000000)
+    fun tint(surface: Color, strength: Float) =
+        if (theme.tintedBackgrounds) lerp(surface, requested, strength) else surface
+    val background = tint(base.background, if (dark) .06f else .035f)
+    val surface = tint(base.surface, if (dark) .06f else .025f)
+    val raised = tint(base.surfaceContainerHigh, if (dark) .09f else .04f)
+
+    // Pick the smallest adjustment readable on every surface, including sheets and menu rows.
+    // Always tint from the chosen color, so contrast correction cannot shift the target itself.
+    val low = minOf(background.luminance(), surface.luminance(), raised.luminance()) + .05f
+    val high = maxOf(background.luminance(), surface.luminance(), raised.luminance()) + .05f
+    fun legible(color: Color): Boolean {
+        val value = color.luminance() + .05f
+        return if (dark) value >= high * 4.5f else low >= value * 4.5f
     }
-    // Keep colored text legible against the selected surface, including extreme user inputs.
-    repeat(24) {
-        if (contrast(accent, background) < 4.5f) accent = lerp(accent, if (dark) Color.White else Color.Black, .12f)
+    val accent = if (legible(requested)) requested else {
+        val endpoint = if (dark) Color.White else Color.Black
+        var start = 0f
+        var end = 1f
+        repeat(10) {
+            val mix = (start + end) / 2f
+            if (legible(lerp(requested, endpoint, mix))) end = mix else start = mix
+        }
+        lerp(requested, endpoint, end)
     }
-    val onAccent = if (contrast(accent, Color.Black) >= contrast(accent, Color.White)) Color.Black else Color.White
-    val surface = if (theme.tintedBackgrounds) lerp(base.surface, accent, if (dark) .06f else .025f) else base.surface
-    val raised = if (theme.tintedBackgrounds) lerp(base.surfaceContainerHigh, accent, if (dark) .09f else .04f) else base.surfaceContainerHigh
+    val onAccent = if (accent.luminance() + .05f >= .225f) Color.Black else Color.White
     return base.copy(primary = accent, onPrimary = onAccent, secondary = accent, onSecondary = onAccent,
         tertiary = accent, onTertiary = onAccent, background = background, surface = surface,
+        primaryContainer = raised, onPrimaryContainer = base.onSurface,
+        secondaryContainer = raised, onSecondaryContainer = base.onSurface,
+        tertiaryContainer = raised, onTertiaryContainer = base.onSurface,
+        surfaceContainerLowest = background, surfaceDim = background, surfaceBright = surface,
         surfaceContainerLow = surface, surfaceContainer = surface, surfaceContainerHigh = raised,
         surfaceContainerHighest = raised, surfaceVariant = raised, surfaceTint = accent)
 }

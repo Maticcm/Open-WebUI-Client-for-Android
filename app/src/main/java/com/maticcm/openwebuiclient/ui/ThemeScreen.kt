@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.maticcm.openwebuiclient.core.*
@@ -101,7 +102,11 @@ internal fun ThemeScreen(state: ClientState, onAction: (ClientAction) -> Unit) {
                         group.forEach { option ->
                             val available = option != ColorTheme.DYNAMIC || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                             val prefs = selected.copy(theme = option)
-                            val preview = remember(context, dark, prefs) { resolveThemeColors(context, dark, prefs) }
+                            // Moving an RGB slider only invalidates the custom swatch.
+                            val preview = remember(context, dark, option, prefs.tintedBackgrounds,
+                                prefs.customAccent.takeIf { option == ColorTheme.CUSTOM }) {
+                                resolveThemeColors(context, dark, prefs)
+                            }
                             PreviewChoice(option.label, preview, selected.theme == option, available) {
                                 update(prefs)
                             }
@@ -116,8 +121,7 @@ internal fun ThemeScreen(state: ClientState, onAction: (ClientAction) -> Unit) {
         }
         Hairline(Modifier.padding(vertical = 8.dp))
         SettingsAction("Reset appearance", Glyph.Refresh) {
-            update(ThemePreferences())
-            onAction(ClientAction.SetAppearance(Appearance.SYSTEM))
+            onAction(ClientAction.SetAppearance(Appearance.SYSTEM, resetPalette = true))
         }
     }
 }
@@ -193,7 +197,9 @@ private fun CustomAccent(accent: Long, onChange: (Long) -> Unit) {
         }
     }
     InkField(hex, { input ->
-        hex = input.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.take(6)
+        val digits = input.trim().removePrefix("#").uppercase()
+        if (digits.length > 6 || digits.any { it !in '0'..'9' && it !in 'A'..'F' }) return@InkField
+        hex = digits
         if (hex.length == 6) onChange(0xff000000 or hex.toLong(16))
     }, "HEX color", placeholder = "RRGGBB", modifier = Modifier.fillMaxWidth())
     if (hex.length != 6) Text("Enter six hexadecimal digits.", style = MaterialTheme.typography.bodySmall,
@@ -206,8 +212,12 @@ private fun CustomAccent(accent: Long, onChange: (Long) -> Unit) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(name, Modifier.width(54.dp * scale), style = MaterialTheme.typography.bodyMedium)
             Slider(value = channel.toFloat(), onValueChange = { value ->
-                onChange(base or (value.roundToInt().toLong() shl shift))
-            }, valueRange = 0f..255f, modifier = Modifier.weight(1f).semantics { contentDescription = name },
+                val next = value.roundToInt()
+                if (next != channel) onChange(base or (next.toLong() shl shift))
+            }, valueRange = 0f..255f, modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                contentDescription = name
+                stateDescription = "$channel of 255"
+            },
                 interactionSource = remember { MutableInteractionSource() },
                 thumb = {
                     Box(Modifier.size(22.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape)

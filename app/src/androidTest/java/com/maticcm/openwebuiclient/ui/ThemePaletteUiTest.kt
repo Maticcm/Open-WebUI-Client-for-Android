@@ -19,6 +19,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.platform.app.InstrumentationRegistry
 import com.maticcm.openwebuiclient.core.*
 import java.io.File
@@ -36,7 +39,7 @@ class ThemePaletteUiTest {
                 OpenWebUiApp(state) { action ->
                     when (action) {
                         is ClientAction.SetReading -> state = state.copy(reading = action.reading)
-                        is ClientAction.SetAppearance -> state = state.copy(appearance = action.appearance)
+                        is ClientAction.SetAppearance -> state = action.applyTo(state)
                         else -> Unit
                     }
                 }
@@ -88,11 +91,16 @@ class ThemePaletteUiTest {
                     }
                 } finally { screenshot.recycle() }
             }
-            for (accent in listOf(0xff000000L, 0xffffffffL, 0xffffff00L, 0xff0000ffL)) {
+            for (accent in listOf(0xff000000L, 0xffffffffL, 0xffffff00L, 0xff0000ffL, 0xff767676L, 0xff6945bbL, 0xff999999L)) {
                 for (tinted in listOf(false, true)) {
                     val colors = resolveThemeColors(context, appearance == Appearance.DARK,
                         ThemePreferences(ColorTheme.CUSTOM, accent, tinted))
-                    check(contrast(colors.primary, colors.background) >= 4.5f) { "$appearance custom accent $accent" }
+                    for (surface in listOf(colors.background, colors.surface, colors.surfaceContainerHigh)) {
+                        val ratio = contrast(colors.primary, surface)
+                        check(ratio >= 4.5f) { "$appearance custom accent ${accent.toString(16)} tint=$tinted contrast=$ratio" }
+                        check(contrast(colors.onSurface, surface) >= 4.5f)
+                        check(contrast(colors.onSurfaceVariant, surface) >= 4.5f)
+                    }
                     check(contrast(colors.onPrimary, colors.primary) >= 4.5f) { "$appearance custom button $accent" }
                 }
             }
@@ -105,7 +113,7 @@ class ThemePaletteUiTest {
             OpenWebUiApp(state) { action ->
                 when (action) {
                     is ClientAction.SetReading -> state = state.copy(reading = action.reading)
-                    is ClientAction.SetAppearance -> state = state.copy(appearance = action.appearance)
+                    is ClientAction.SetAppearance -> state = action.applyTo(state)
                     else -> Unit
                 }
             }
@@ -114,9 +122,14 @@ class ThemePaletteUiTest {
         val hex = compose.onNodeWithContentDescription("HEX color")
         hex.performScrollTo().performTextClearance()
         hex.performTextInput("123456")
+        hex.performTextReplacement("00ABCD99")
+        hex.performTextReplacement("not-hex-abcdef")
         compose.runOnIdle {
             check(state.reading.theme.theme == ColorTheme.CUSTOM && state.reading.theme.customAccent == 0xff123456L)
         }
+        compose.onNodeWithContentDescription("Red").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(222f) }
+        compose.runOnIdle { check(state.reading.theme.customAccent == 0xffde3456L) }
         compose.onNodeWithText("Reset appearance").performScrollTo().performClick()
         compose.runOnIdle { check(state.reading.theme == ThemePreferences() && state.appearance == Appearance.SYSTEM) }
     }

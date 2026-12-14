@@ -41,7 +41,7 @@ Open WebUI Client is an independent Android app for connecting to your [Open Web
 
 In Android development builds, use **+ → Search & tools** to choose a knowledge collection, server tool, web search or generation settings for the next message. Availability depends on your server and account. You can also start a temporary chat, create or revoke a server-hosted sharing link, export a saved branch as Markdown or text, and manage individual memories in Settings.
 
-Current development builds include selectable color palettes, custom accents and Android dynamic colors. **Continue in browser** supports server-managed sign-in. We tested Chrome with Dex OIDC on Open WebUI 0.13.5 and 0.14.0. Return to the app after the browser confirms sign-in. These additions are not part of the published Beta 1 APK.
+Current development builds include 14 palette options including custom HEX accents and Android dynamic colors. You can reset colors and appearance without changing your reading preferences. **Continue in browser** supports server-managed sign-in. We tested Chrome with Dex OIDC on Open WebUI 0.13.5 and 0.14.0. Return to the app after the browser confirms sign-in. These additions are not part of the published Beta 1 APK.
 
 ## Quick start
 
@@ -58,7 +58,7 @@ You need Android 7.0 or later and a reachable Open WebUI server with password lo
 The counts below cover Android. Track [iPhone progress](docs/PLATFORMS.md) separately or check the [latest core sync](https://github.com/Maticcm/OpenWebUI-Mobile/actions/workflows/sync-core.yml).
 
 <!-- core-metrics:start -->
-**Core beta: 37/37 implemented; 29/37 verified.** This priority subset is distinct from the full parity inventory below.
+**Core beta: 37/37 implemented; 31/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
 
 Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are still in development. The counts below are generated from the [acceptance ledger](docs/NATIVE_REQUIREMENTS.md).
@@ -67,13 +67,13 @@ Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are st
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 191/632 | 30.22% |
-| Verified feature parity | 100/632 | 15.82% |
-| UI completion | 90/632 | 14.24% |
+| Verified feature parity | 102/632 | 16.14% |
+| UI completion | 92/632 | 14.56% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 131/632 | 20.73% |
 | Multiplatform portability | 74/632 | 11.71% |
 
-100 VERIFIED · 91 IMPLEMENTED · 24 PARTIAL · 415 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+102 VERIFIED · 89 IMPLEMENTED · 24 PARTIAL · 415 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Automated test coverage counts requirements linked to tests. Portability counts requirements with shared Kotlin implementations. [See the technical matrix](docs/NATIVE_FEATURE_PARITY.md) for definitions and evidence.

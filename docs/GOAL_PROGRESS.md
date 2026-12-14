@@ -2,19 +2,23 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## Android theme persistence
+
+On API 37, ThemePaletteUiTest covered 28 light and dark chat captures, doubled text size, malformed HEX input and contrast. White on a raised light surface initially measured 4.37 to 1. Custom accents now meet 4.5 to 1 across the three tested surfaces. ThemeRestartLabTest ran with paletteStage write and restore in separate processes. It checked the saved selection for each palette, retained the chat and draft, restored dark #6945BB with tint off and reset appearance without changing other reading preferences. The lab restored the original settings. Startup frame skips in instrumentation remain outside this functional result.
+
 ## Current ledger
 
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 191/632 | 30.22% |
-| Verified feature parity | 100/632 | 15.82% |
-| UI completion | 90/632 | 14.24% |
+| Verified feature parity | 102/632 | 16.14% |
+| UI completion | 92/632 | 14.56% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 131/632 | 20.73% |
 | Multiplatform portability | 74/632 | 11.71% |
 
-100 VERIFIED · 91 IMPLEMENTED · 24 PARTIAL · 415 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+102 VERIFIED · 89 IMPLEMENTED · 24 PARTIAL · 415 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).

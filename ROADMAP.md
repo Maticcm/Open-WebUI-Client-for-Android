@@ -15,7 +15,7 @@ Temporary conversations, [snapshot links](docs/GOAL_PROGRESS.md#android-snapshot
 The next milestone focuses on reliable sign-in, chat, attachments, voice and appearance. Advanced workspace, administration, collaboration and full upstream parity remain longer-term work. Counts distinguish implemented behavior from verified journeys.
 
 <!-- core-metrics:start -->
-**Core beta: 37/37 implemented; 29/37 verified.** This priority subset is distinct from the full parity inventory below.
+**Core beta: 37/37 implemented; 31/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
 
 <!-- core-checks:start -->
@@ -65,8 +65,8 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 - [ ] Turn taking · MEDIA-08.13 · implemented
 - [x] Light theme · NATIVE-01.01 · verified
 - [x] Dark theme · NATIVE-01.02 · verified
-- [ ] Select color palettes and preview · NATIVE-01.27 · implemented
-- [ ] Customize accent and tint · NATIVE-01.28 · implemented
+- [x] Select color palettes and preview · NATIVE-01.27 · verified
+- [x] Customize accent and tint · NATIVE-01.28 · verified
 <!-- core-checks:end -->
 
 ## Full parity inventory
@@ -75,13 +75,13 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 191/632 | 30.22% |
-| Verified feature parity | 100/632 | 15.82% |
-| UI completion | 90/632 | 14.24% |
+| Verified feature parity | 102/632 | 16.14% |
+| UI completion | 92/632 | 14.56% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 131/632 | 20.73% |
 | Multiplatform portability | 74/632 | 11.71% |
 
-100 VERIFIED · 91 IMPLEMENTED · 24 PARTIAL · 415 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+102 VERIFIED · 89 IMPLEMENTED · 24 PARTIAL · 415 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -661,7 +661,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Native integrations (11/37 verified)</summary>
+<details><summary>Native integrations (13/37 verified)</summary>
 
 - [x] Light theme · NATIVE-01.01 · verified
 - [x] Dark theme · NATIVE-01.02 · verified
@@ -689,8 +689,8 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Diagnostics · NATIVE-01.24 · missing
 - [ ] About screen · NATIVE-01.25 · partial
 - [ ] Choose startup suggestions · NATIVE-01.26 · implemented
-- [ ] Select color palettes and preview · NATIVE-01.27 · implemented
-- [ ] Customize accent and tint · NATIVE-01.28 · implemented
+- [x] Select color palettes and preview · NATIVE-01.27 · verified
+- [x] Customize accent and tint · NATIVE-01.28 · verified
 - [ ] System dynamic colors · NATIVE-01.29 · implemented
 - [ ] Android notifications · NATIVE-02.01 · missing
 - [ ] Widget · NATIVE-02.02 · missing
