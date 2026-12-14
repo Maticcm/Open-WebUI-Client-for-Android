@@ -25,6 +25,24 @@ python -B $tool logs
 - `logs` filters the last MiB of each guest serial and emulator error log in `%LOCALAPPDATA%/vphone-windows/phone`. Set `VPHONE_VM` to use another phone directory. Keep logs and captures private and redact sensitive information before sharing.
 - `python -B iosApp/tools/test_vphone.py` runs offline mocked tests. Record the archive digest, app state, screenshots and outcomes separately for real VM and physical device checks.
 
+## Code and clipboard check
+
+Open a saved **Show the reading demo** reply from the disposable fixture server.
+Check the Kotlin label and colored keywords in both appearances. Tap the copy
+symbol in the code header. The checkmark should briefly replace it. Focus a
+blank message field in the same app, then run these commands individually.
+
+```powershell
+python -B iosApp/tools/vphone.py shortcut paste
+python -B iosApp/tools/vphone.py shortcut select-all
+python -B iosApp/tools/vphone.py shortcut backspace
+```
+
+After paste, expect only `val verified = true` and a trailing newline.
+Capture the result before selecting and clearing the disposable draft.
+These shortcuts send keyboard input to the focused guest field. They never
+read the host clipboard or submit a message.
+
 ## Two-turn persistence check
 
 Use the disposable local-test bundle with the fixture model. Send two short, unique ASCII prompts. Keep the first under 72 characters and use its exact text as the title. Close the app, relaunch, sign in again if required and reopen the same title from Chats. Compare the transcript with the web client and Android.

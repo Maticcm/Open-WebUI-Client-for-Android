@@ -79,6 +79,13 @@ class VphoneTest(unittest.TestCase):
         events = [c.kwargs["keys"] for c in send.call_args_list[1:]]
         self.assertEqual([[k["data"] for k in chord] for chord in events], [["a"], ["shift", "2"], ["dot"]])
 
+    def test_guest_edit_shortcuts_never_send_return(self):
+        with patch.object(vphone, "send_chords") as send:
+            for name in ("paste", "select-all", "backspace"):
+                vphone.cli(["shortcut", name])
+        self.assertEqual([call.args[0] for call in send.call_args_list],
+                         [[["meta_l", "v"]], [["meta_l", "a"]], [["backspace"]]])
+
     def test_install_newest_valid_archive(self):
         with tempfile.TemporaryDirectory() as folder:
             older = Path(folder) / "older.ipa"

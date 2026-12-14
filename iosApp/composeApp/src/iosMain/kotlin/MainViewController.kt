@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.runtime.*
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -189,6 +190,8 @@ private enum class Symbol(val label: String, val systemName: String) {
     Clear("Clear search", "xmark.circle.fill"),
     Refresh("Refresh models", "arrow.clockwise"),
     Copy("Copy response", "doc.on.doc"),
+    CopyCode("Copy code", "doc.on.doc"),
+    Copied("Copied", "checkmark"),
     Latest("Jump to latest", "arrow.down")
 }
 
@@ -218,6 +221,7 @@ private fun Control(symbol: Symbol, enabled: Boolean = true, onClick: () -> Unit
                 else -> ink
             }, when {
                 symbol == Symbol.Stop -> 12
+                symbol == Symbol.CopyCode || symbol == Symbol.Copied -> 16
                 symbol == Symbol.Close -> 16
                 compact || symbol == Symbol.Clear || symbol == Symbol.Copy -> 20
                 else -> 25
@@ -569,9 +573,9 @@ private fun Answer(text: String, streaming: Boolean) {
                         Spacer(Modifier.width(12.dp))
                         InlineBody(block.body, live)
                     }
-                    is MarkdownBlock.Code -> SourcePanel(block.language, block.displaySource)
-                    is MarkdownBlock.Math -> SourcePanel("LaTeX", block.latex)
-                    is MarkdownBlock.Mermaid -> SourcePanel("Mermaid", block.source)
+                    is MarkdownBlock.Code -> SourcePanel(block.language, block.displaySource, live, block.source)
+                    is MarkdownBlock.Math -> SourcePanel("LaTeX source", block.latex, live)
+                    is MarkdownBlock.Mermaid -> SourcePanel("Mermaid source", block.source, live)
                     is MarkdownBlock.Table -> ReplyTable(block, live)
                     MarkdownBlock.Rule -> Hairline()
                 }
@@ -586,13 +590,32 @@ private fun Hairline() {
 }
 
 @Composable
-private fun SourcePanel(language: String, source: String) {
-    Column(Modifier.fillMaxWidth().background(Ink.current.copy(alpha = .055f), RoundedCornerShape(12.dp))
-        .padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (language.isNotBlank()) Label(language, 13, secondary = true)
-        BasicText(source.trimEnd('\n'), Modifier.horizontalScroll(rememberScrollState()),
+private fun SourcePanel(language: String, display: String, live: Boolean, rawCode: String? = null) {
+    val dark = isSystemInDarkTheme()
+    val formatted = remember(display, language, dark, rawCode != null) {
+        formatSource(display, language.takeIf { rawCode != null }, dark)
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Ink.current.copy(alpha = .055f))) {
+        DisableSelection {
+            Row(Modifier.fillMaxWidth().heightIn(min = PhoneStyle.target).padding(start = 14.dp, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Label(language.ifBlank { "Code" }, 13, strong = true, secondary = true,
+                    modifier = Modifier.weight(1f), lines = 1)
+                if (!live && !rawCode.isNullOrEmpty()) {
+                    var copied by remember(rawCode) { mutableStateOf(false) }
+                    if (copied) LaunchedEffect(rawCode) { delay(1500); copied = false }
+                    Control(if (copied) Symbol.Copied else Symbol.CopyCode) {
+                        UIPasteboard.generalPasteboard.string = rawCode
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        copied = true
+                    }
+                }
+            }
+        }
+        BasicText(formatted, Modifier.padding(bottom = 14.dp).horizontalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp), softWrap = false,
             style = TextStyle(color = Ink.current, fontFamily = FontFamily.Monospace,
-                fontSize = 14.sp, lineHeight = 21.sp))
+                fontFeatureSettings = "'liga' 0, 'calt' 0", fontSize = 14.sp, lineHeight = 21.sp))
     }
 }
 
