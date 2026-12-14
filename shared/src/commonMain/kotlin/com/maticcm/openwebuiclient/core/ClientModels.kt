@@ -54,6 +54,8 @@ data class ChatMessage(
     val attachments: List<ChatAttachment> = emptyList(),
     val modelId: String? = null,
     val alternatives: List<String> = emptyList(),
+    /** Null for local messages and servers which omit the completion flag. */
+    val serverDone: Boolean? = null,
 )
 
 sealed interface ReplyEvent {
@@ -72,6 +74,7 @@ data class Conversation(
     val updatedAt: Long? = null,
     val supportsBranchEdits: Boolean = false,
     val unconfirmedReply: Boolean = false,
+    val pendingTurns: List<PendingTurn> = emptyList(),
 )
 data class ConversationSummary(
     val id: String,
@@ -127,6 +130,7 @@ data class ClientState(
     val staleConversation: Boolean = false,
     val serverRuns: ServerRuns? = null,
     val pendingUserSave: Boolean = false,
+    val queuedTurns: List<QueuedTurn> = emptyList(),
     val draft: String = "",
     val alternateDrafts: List<EditorDraft> = emptyList(),
     val savedEditCount: Long = 0,
@@ -182,6 +186,11 @@ sealed interface ClientAction {
     data object SignOut : ClientAction
     data object DismissNotice : ClientAction
     data object CancelUpload : ClientAction
+    data class RemovePendingTurn(val turn: PendingTurn, val generation: Long) : ClientAction
+    data object QueueDraft : ClientAction
+    data class MoveQueuedEarlier(val id: String) : ClientAction
+    data class RemoveQueued(val id: String) : ClientAction
+    data class RestoreQueued(val id: String) : ClientAction
     data object RetryRecording : ClientAction
     data object DismissAttachmentError : ClientAction
     data class Draft(val text: String) : ClientAction

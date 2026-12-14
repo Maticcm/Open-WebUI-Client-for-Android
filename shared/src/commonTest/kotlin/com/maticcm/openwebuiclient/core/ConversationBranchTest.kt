@@ -5,6 +5,40 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class ConversationBranchTest {
+    @Test fun queuedTurnsKeepOrderAndOnlyDrainIntoAnEmptyMatchingEditor() {
+        val chat = Conversation("chat", "Topic", listOf(ChatMessage("reply", Role.ASSISTANT, "Partial")))
+        val first = ClientState(destination = Destination.CHAT, isStreaming = true, isBusy = true,
+            selectedModel = ChatModel("m", "Model"), conversation = chat, draft = "First").queueDraft("one")
+        val second = first.copy(draft = "Second").queueDraft("two")
+        assertEquals("", second.draft)
+        assertEquals(listOf("First", "Second"), second.chatQueue.map { it.text })
+        val ready = second.moveQueuedEarlier("two").copy(isStreaming = false, isBusy = false)
+        assertEquals("Second", ready.restoreQueued("two").draft)
+        assertEquals("First", ready.removeQueued("two").chatQueue.single().text)
+        assertEquals("Second\n\nFirst", ready.consumeQueue("reply").draft)
+        assertEquals(emptyList(), ready.consumeQueue("reply").chatQueue)
+        for (blocked in listOf(ready.copy(draft = "Other"), ready.copy(selectedModel = ChatModel("b", "B")),
+            ready.copy(conversation = chat.copy(id = "other")), ready.copy(pendingUserSave = true),
+            ready.copy(sessionGeneration = 2), ready.copy(staleConversation = true), second)) {
+            assertEquals(blocked, blocked.consumeQueue("reply"))
+        }
+        assertEquals(ready, ready.consumeQueue("different"))
+        assertEquals(ready, ready.moveQueuedEarlier("missing"))
+        val tooLong = first.copy(draft = "x".repeat(12_000))
+        assertEquals(tooLong, tooLong.queueDraft("three"))
+    }
+
+    @Test fun onlyExplicitlyFinishedAssistantLeavesReleaseBackgroundWork() {
+        val runs = ServerRuns("c", setOf("work"), RunProtocol.RUNS)
+        val message = ChatMessage("m", Role.ASSISTANT, "Partial")
+        fun chat(tail: ChatMessage) = Conversation("c", "Topic", listOf(tail))
+        assertEquals(runs, runs.forReply(chat(message)))
+        assertEquals(runs, runs.forReply(chat(message.copy(serverDone = false))))
+        assertEquals(runs, runs.forReply(chat(message.copy(role = Role.USER, serverDone = true))))
+        assertEquals(emptySet(), runs.forReply(chat(message.copy(serverDone = true))).ids)
+        assertEquals(setOf("work"), runs.ids)
+    }
+
     @Test fun revisionNeedsExplicitApprovalOfUpdatedTextAndCannotMoveToAnotherTurn() {
         val message = ChatMessage("m", Role.USER, "Original")
         val chat = Conversation("c", "Topic", listOf(message), supportsBranchEdits = true)
