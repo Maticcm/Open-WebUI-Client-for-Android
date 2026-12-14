@@ -7,6 +7,20 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## Native iPhone controls on 14 December 2026
+
+The first UIKit pass used shared core 2fbf3f2 and the isolated test server on Open WebUI 0.14.0. Local run 20261214-145207, SHA-256 `68ecc172e435688a987d43225edcf4897e01c61794564cb8b86ebf52064582ca`.
+
+- Reviewed the grouped sign-in form, empty chat, history, long-press action sheet, native rename alert and model picker. Cancel left the title intact. Swipe-down dismissal kept the draft visible. Switching from fixture-model to fixture-notes preserved it. Reopening the saved chat restored fixture-model, all three turns and the remote edit.
+- Evidence includes launch.jpg, history.jpg, menu2.jpg, rename.jpg, dismiss.mp4, changed.jpg and reopened.jpg. The clip contains 50 guest screenshots over 7.7 seconds. This checks the transition outcome only. The guest reported no matching crashes.
+- Toolbar glyphs appeared small and the menu pointed at the sheet center. Follow-up changes enlarge the symbols and anchor the native popover to the pressed row. Physical-device checks, software keyboard, VoiceOver and motion measurements remain open.
+
+The [Apple simulator run](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49304886049) passed on f902cf0. Both onboarding screenshots showed the sign-in form clear of the Dynamic Island and home indicator. The heading wraps after “your”. This run predates the UIKit toolbar changes.
+
+In vphone run 20261214-151424 the native controls opened history and started a new chat. Returning to the saved chat restored the two-line draft (multiline.jpg and draftBack.jpg). The dark variant exposed black rectangular corners around the native controls. The revised UIKit container uses the conversation background behind those buttons.
+
+In run 20261214-152353 the install helper initially failed. Explicit reinstall confirmed the foreground process. Reviewed lightEmpty.jpg, lightChat.jpg, empty.jpg, list.jpg and reopened.jpg. Both appearances showed round controls without black corners. The same saved three-turn thread opened in both. The dark history sheet grouped chats under Today and Earlier. No matching guest crash reports appeared. Local test SHA-256 values were `5bf275d847dd68448e6e57ae3264c245b33787d0876c2de141e4a0899f58d17d` (system light) and `2eccbe730738bab3191bb29d4ccbe0fc295d9d9b0adad28838a5851b44c23b78` (forced dark). The forced variant keeps the executable identical. It does not test live appearance changes.
+
 ## Conversation management on 14 December 2026
 
 [Shared sync](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49242633339) verified main 2fbf3f2. Both shared source trees and Gradle files matched before [iOS 8ec60d8](https://github.com/Maticcm/OpenWebUI-Mobile/commit/8ec60d8) was pushed. Local-test SHA-256 `8fb791f52390ee36b17c40b9747ea770b6186ab90b1703ce88ebd068b8ae14a0` ran in vphone against Open WebUI 0.14.0. The evidence directory is 20261214-143352.
