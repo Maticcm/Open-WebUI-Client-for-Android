@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -246,8 +247,16 @@ private fun CodeBlock(source: String, displayCode: String, language: String, rea
             Text(language.ifBlank { "Code" }, modifier = Modifier.weight(1f), maxLines = 1,
                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             SaveCodeAction(source)
-            IconAction(Glyph.Copy, "Copy code", {
-                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Code", source))) }
+            var copied by remember(source) { mutableStateOf(false) }
+            if (copied) LaunchedEffect(source) {
+                kotlinx.coroutines.delay(1500)
+                copied = false
+            }
+            IconAction(if (copied) Glyph.Check else Glyph.Copy, if (copied) "Code copied" else "Copy code", {
+                scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Code", source)))
+                    copied = true
+                }
             })
         }
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp)) {
