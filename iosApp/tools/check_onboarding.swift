@@ -10,10 +10,17 @@ let image = URL(fileURLWithPath: CommandLine.arguments[1])
 try VNImageRequestHandler(url: image, options: [:]).perform([request])
 let words = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
     .joined(separator: " ").lowercased()
-for label in ["connect to your", "server", "email", "password", "sign in"] {
+let supporter = CommandLine.arguments.dropFirst(2).first == "supporter"
+let expected = supporter ? ["thank you", "supporting", "continue"]
+                         : ["connect to your", "server", "email", "password", "sign in"]
+if !supporter && words.contains("thank you") {
+    print("Unexpected appreciation screen")
+    exit(1)
+}
+for label in expected {
     guard words.contains(label) else {
-        print("Missing onboarding text in \(image.lastPathComponent) — \(label)")
+        print("Missing expected text in \(image.lastPathComponent) — \(label)")
         exit(1)
     }
 }
-print("Onboarding text found in \(image.lastPathComponent)")
+print("Expected text found in \(image.lastPathComponent)")

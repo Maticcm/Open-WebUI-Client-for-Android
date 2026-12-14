@@ -12,6 +12,17 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: regular
+            supporter: 'false'
+          - edition: supporter
+            supporter: 'true'
+    env:
+      SUPPORTER_BUILD: ${{ matrix.supporter }}
+      EDITION: ${{ matrix.edition }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +47,7 @@ jobs:
         working-directory: iosApp
         run: |
           sh prepare.sh
-          ./gradlew :composeApp:linkReleaseFrameworkIosArm64 :composeApp:iosSimulatorArm64Test
+          ./gradlew "-PsupporterBuild=$SUPPORTER_BUILD" :composeApp:linkReleaseFrameworkIosArm64 :composeApp:iosSimulatorArm64Test
       - name: Launch SwiftUI host on disposable iPhone simulator
         working-directory: iosApp
         run: |
@@ -45,25 +56,53 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           xcodebuild -project apple/OpenWebUI.xcodeproj -scheme OpenWebUIHost \
             -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/Derived" \
-            ONLY_ACTIVE_ARCH=YES build
+            ONLY_ACTIVE_ARCH=YES SUPPORTER_BUILD="$SUPPORTER_BUILD" build
           app=$(find "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
           xcrun simctl install "$device" "$app"
-          pid=$(xcrun simctl launch "$device" com.maticcm.openwebuiclient | awk '{print $NF}')
-          for mode in light dark; do
-            xcrun simctl ui "$device" appearance "$mode"
-            sleep 5
-            kill -0 "$pid"
-            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/iphone-$mode.png"
-          done
-      - name: Verify the signed-out screen in both appearances
+          python3 - "$device" "$RUNNER_TEMP" <<'PY'
+          from pathlib import Path
+          import os, signal, subprocess, sys, time
+          device, folder = sys.argv[1:]
+          video = Path(folder, "iphone-launch.mp4")
+          sim = ["xcrun", "simctl"]
+          subprocess.run([*sim, "ui", device, "appearance", "light"], check=True)
+          recorder = subprocess.Popen([*sim, "io", device, "recordVideo", str(video)])
+          try:
+              time.sleep(2)
+              response = subprocess.check_output(
+                  [*sim, "launch", device, "com.maticcm.openwebuiclient"], text=True, timeout=60)
+              pid = int(response.split()[-1])
+              time.sleep(5)
+              if recorder.poll() is not None:
+                  raise RuntimeError("Simulator recording ended before launch")
+          finally:
+              recorder.send_signal(signal.SIGINT)
+              try:
+                  result = recorder.wait(timeout=30)
+              except subprocess.TimeoutExpired:
+                  recorder.kill()
+                  recorder.wait()
+                  raise
+          if result not in (0, -signal.SIGINT, 130) or not video.stat().st_size:
+              raise RuntimeError(f"Simulator recording failed ({result})")
+          for mode in ("light", "dark"):
+              if mode == "dark":
+                  subprocess.run([*sim, "ui", device, "appearance", mode], check=True)
+                  time.sleep(5)
+              os.kill(pid, 0)
+              subprocess.run([*sim, "io", device, "screenshot", f"{folder}/iphone-{mode}.png"], check=True)
+          PY
+      - name: Verify edition-specific first launch in both appearances
         run: |
           for mode in light dark; do
-            swift iosApp/tools/check_onboarding.swift "$RUNNER_TEMP/iphone-$mode.png"
+            swift iosApp/tools/check_onboarding.swift "$RUNNER_TEMP/iphone-$mode.png" "$EDITION"
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: iphone-onboarding
-          path: ${{ runner.temp }}/iphone-*.png
+          name: iphone-onboarding-${{ matrix.edition }}
+          path: |
+            ${{ runner.temp }}/iphone-*.png
+            ${{ runner.temp }}/iphone-launch.mp4
           if-no-files-found: error
           retention-days: 10

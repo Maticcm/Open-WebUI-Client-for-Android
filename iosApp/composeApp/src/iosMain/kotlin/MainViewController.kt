@@ -60,8 +60,10 @@ fun MainViewController(): UIViewController = ComposeUIViewController {
     LaunchedEffect(chat) { chat.restore() }
     val state by chat.state.collectAsState()
     PhoneSurface(state) {
-        if (state.destination == Destination.CHAT) Transcript(state, chat)
-        else Connect(state, chat)
+        SupporterWelcome(Ink.current, Paper.current) {
+            if (state.destination == Destination.CHAT) Transcript(state, chat)
+            else Connect(state, chat)
+        }
     }
 }
 
@@ -193,6 +195,7 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
 
 private enum class Symbol(val label: String, val systemName: String) {
     History("Chat history", "sidebar.left"),
+    Settings("Settings", "gearshape"),
     Compose("New chat", "square.and.pencil"),
     Send("Send", "arrow.up"),
     Stop("Stop response", "stop.fill"),
@@ -409,7 +412,12 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Action("Temporary chat", enabled = idle) { chat.newChat(true); close() }
                 Spacer(Modifier.weight(1f))
-                Action("Sign out", enabled = idle) { scope.launch { chat.disconnect() } }
+                if (SupporterBuild.allowSupportLink) {
+                    val browser = androidx.compose.ui.platform.LocalUriHandler.current
+                    Control(Symbol.Settings, idle) {
+                        host.showAccountSettings(browser) { scope.launch { chat.disconnect() } }
+                    }
+                } else Action("Sign out", enabled = idle) { scope.launch { chat.disconnect() } }
                 Control(Symbol.Compose, idle) { chat.newChat(); close() }
             }
         }

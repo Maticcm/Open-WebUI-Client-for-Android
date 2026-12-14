@@ -80,7 +80,7 @@
             name = "Build Compose framework";
             runOnlyForDeploymentPostprocessing = 0;
             shellPath = /bin/sh;
-            shellScript = "set -eu\ncd \"$SRCROOT/..\"\nsh prepare.sh\n./gradlew :composeApp:embedAndSignAppleFrameworkForXcode\n";
+            shellScript = "set -eu\ncd \"$SRCROOT/..\"\nsh prepare.sh\n./gradlew \"-PsupporterBuild=${SUPPORTER_BUILD:-false}\" -PindependentDistribution=false :composeApp:embedAndSignAppleFrameworkForXcode\n";
         };
         AAA000000000000000000021 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AAA000000000000000000009); runOnlyForDeploymentPostprocessing = 0; };
         AAA000000000000000000022 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
