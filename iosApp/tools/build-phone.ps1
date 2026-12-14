@@ -1,6 +1,7 @@
 # From the ios branch on Windows. The xcross SDK and toolchain stay in WSL.
 [CmdletBinding()]
-param([switch]$LocalTest, [switch]$AlreadyRunning, [switch]$BuildOnly, [switch]$WaitForImage)
+param([switch]$LocalTest, [switch]$AlreadyRunning, [switch]$BuildOnly, [switch]$WaitForImage,
+      [ValidateSet(6,8)][int]$MemoryGiB = 8, [ValidateRange(256,4096)][int]$CacheMiB = 1024)
 $ErrorActionPreference = 'Stop'
 $output = Join-Path $env:LOCALAPPDATA 'OpenWebUI-testing'
 # Both distributions share the WSL memory budget. Do not link while restoring a phone.
@@ -33,5 +34,5 @@ try {
 } finally { Pop-Location }
 if (!$BuildOnly) {
     $file = if ($LocalTest) { 'OWUI-Local-Test.ipa' } else { 'OpenWebUI.ipa' }
-    & "$PSScriptRoot/phone-test.ps1" -Ipa (Join-Path $output $file) -LocalTest:$LocalTest -AlreadyRunning:$AlreadyRunning -WaitForImage:$WaitForImage
+    & "$PSScriptRoot/phone-test.ps1" -Ipa (Join-Path $output $file) -LocalTest:$LocalTest -AlreadyRunning:$AlreadyRunning -WaitForImage:$WaitForImage -MemoryGiB $MemoryGiB -CacheMiB $CacheMiB
 }

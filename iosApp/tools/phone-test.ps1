@@ -6,6 +6,7 @@ param(
     [switch]$LocalTest,
     [switch]$AlreadyRunning,
     [ValidateRange(2,8)][int]$Cores = 4,
+    [ValidateSet(6,8)][int]$MemoryGiB = 8,
     [ValidateRange(256,4096)][int]$CacheMiB = 1024,
     [string]$Evidence = "$env:LOCALAPPDATA\OpenWebUI-testing\runs"
 )
@@ -54,7 +55,7 @@ if (!$AlreadyRunning) {
         $env:VK_LOADER_DRIVERS_SELECT = '*nv-vk64.json'
         $launcher = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList @(
             '-NoProfile', '-File', ('"{0}\vphone.ps1"' -f $program), '-VM', ('"{0}"' -f $phone),
-            '-Smp', $Cores, '-Mem', '8G'
+            '-Smp', $Cores, '-Mem', "${MemoryGiB}G"
         ) -RedirectStandardOutput "$run\boot.log" -RedirectStandardError "$run\boot.err"
     } finally {
         $env:VPHONE_TB_SIZE = $priorCache
@@ -64,6 +65,16 @@ if (!$AlreadyRunning) {
 $deadline = (Get-Date).AddMinutes(35)
 do {
     if ($launcher -and $launcher.HasExited -and $launcher.ExitCode -ne 0) { throw "See $run\boot.err" }
+    if ($launcher -and $launcher.HasExited) {
+        # The launcher can report success before QEMU reserves guest RAM.
+        $line = Get-Content "$run/boot.log" -Raw
+        if ($line -match 'started \(pid (\d+)\)') {
+            $guestProcess = Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue
+            if (!$guestProcess -or $guestProcess.ProcessName -notlike 'qemu-system-*') {
+                throw "The VM exited before it became ready. Inspect $phone/qemu.err.log. For RAM allocation failures retry with -MemoryGiB 6 -CacheMiB 512."
+            }
+        }
+    }
     $health = & python -B $helper health 2>> "$run\startup.log"
     if ($LASTEXITCODE -eq 0) {
         # The daemon answers during first-boot migration, before apps can launch.

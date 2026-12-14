@@ -28,6 +28,14 @@ sh prepare.sh
 
 Windows cross-compilation does not exercise Xcode or the simulator. Keep physical-device, simulator and archive checks separate in the project status.
 
+## Connect to a server
+
+Enter your Open WebUI base address, including any reverse-proxy prefix. An omitted scheme uses HTTPS. Use the final server address because the client does not follow sign-in redirects.
+
+For a trusted local network, an explicit HTTP address must use a private IPv4 address in `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`. Confirm the host and port before signing in. HTTP exposes passwords, session tokens and chat content to network interception. Use HTTPS whenever possible. HTTP sessions remain in memory and require a new sign-in after the process ends. A saved conversation still lives on your Open WebUI server.
+
+The [Apple transport exceptions](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsexceptiondomains) cover only those ranges. The client also checks each address and binds the confirmation to the full server path. A private address alone does not establish trust.
+
 ## Conversation persistence
 
 Normal conversations use server history. Tap the sidebar symbol to browse Chats or search the server. Touch and hold a title to rename, pin or archive it. Archived chats support title filtering and restore. Choose Temporary chat for an unsaved conversation.
