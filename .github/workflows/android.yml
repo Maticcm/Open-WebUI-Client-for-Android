@@ -22,5 +22,7 @@ jobs:
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
       - run: python3 docs/check_parity.py
       - run: python3 tools/test_ci_gradle.py
+      - name: Validate startup measurement and benchmark baselines
+        run: python3 tools/test_android_startup.py
       - name: Build, test and lint
         run: python3 tools/ci_gradle.py :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :shared:jvmTest :app:lintDebug

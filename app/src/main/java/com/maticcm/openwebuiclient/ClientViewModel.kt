@@ -1635,16 +1635,24 @@ internal class ClientViewModel(
                         (gateway as? ChatExtensionsGateway ?: throw ApiException(null, "Chat options unavailable."))
                             .streamReply(profile.endpoint, session.token, model, branch.messages, requestOptions)
                     else gateway.streamReply(profile.endpoint, session.token, model, branch.messages)
-                    stream.collect { event ->
-                        when (event) {
-                            is ReplyEvent.Text -> response.append(event.delta)
-                            is ReplyEvent.Reasoning -> if (reasoning.length < MAX_REASONING_LENGTH) {
-                                reasoning.append(event.delta.take(MAX_REASONING_LENGTH - reasoning.length))
-                            } else Unit
-                            is ReplyEvent.Sources -> citations.addAll(event.citations.take((MAX_CITATIONS - citations.size).coerceAtLeast(0)))
-                        }
-                        if (response.length > MAX_REPLY_LENGTH) throw ApiException(null, "This reply exceeds the client’s size limit.")
+                    val frames = com.maticcm.openwebuiclient.core.StreamFrames(this, kotlin.time.TimeSource.Monotonic) {
                         update { it.copy(conversation = branch.withReply(message())) }
+                    }
+                    try {
+                        stream.collect { event ->
+                            when (event) {
+                                is ReplyEvent.Text -> response.append(event.delta)
+                                is ReplyEvent.Reasoning -> if (reasoning.length < MAX_REASONING_LENGTH) {
+                                    reasoning.append(event.delta.take(MAX_REASONING_LENGTH - reasoning.length))
+                                } else Unit
+                                is ReplyEvent.Sources -> citations.addAll(event.citations.take((MAX_CITATIONS - citations.size).coerceAtLeast(0)))
+                            }
+                            if (response.length > MAX_REPLY_LENGTH) throw ApiException(null, "This reply exceeds the client’s size limit.")
+                            frames.changed()
+                        }
+                    } finally {
+                        // Even a cancelled temporary turn needs its last accepted text.
+                        frames.finish()
                     }
                 } finally {
                     writer?.cancel()

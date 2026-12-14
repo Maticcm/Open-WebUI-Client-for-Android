@@ -1,5 +1,16 @@
 # Android performance audit
 
+## Android streaming burst · 14 December 2026
+
+StreamBurstLabTest uses a temporary chat with a deterministic in-process provider and real Android state updates. Run with streamBurst=true against the signed-in disposable emulator. Two warmups precede ten measured bursts of 2,000 eight-character deltas. Every burst checked immediate first text and the exact 16,000-character answer.
+
+| State writer | Changes during the producer loop | Median producer thread CPU |
+|---|---:|---:|
+| [Every event](performance/burst-pre.csv) | 2,000 | 27.78 ms |
+| [First and scheduled snapshots](performance/burst-post.csv) | 1 | 22.56 ms |
+
+The final flush is outside the producer loop and its CPU measurement. All measured bursts were shorter in CPU time than the 40 ms refresh interval. This isolated result does not measure rendered frame rate, total generation time or network performance. The common StreamFramesTest suite checks virtual-time delivery during pauses, sustained input, cancellation and completion. Android flushes pending text on stop, with separate server checkpoint handling. The iPhone implementation at ff7fcd9 supplied the scheduler, pending automated core synchronization and migration of its caller.
+
 ## Signed-in startup experiment · 14 December 2026
 
 Run [android_startup.py](../tools/android_startup.py) in the project Android shell on a disposable device. Each pair starts a stopped process, then recreates its activity in the same process. The script records Android TotalTime and samples process memory three seconds after launch. This measures initial display. Session restoration and time to an editable composer require separate instrumentation.
@@ -15,7 +26,7 @@ Debug builds on the same rebooted API 37.2 emulator and local 0.14 server gave t
 | Eager · fd802fba1902 | 1,406 (1,377–1,425) | 265 (208–410) | 82,003 / 88,802 | 211,136 / 214,972 |
 | Lazy · d016c1fff216 | 1,368 (1,322–1,622) | 260 (167–295) | 82,776 / 89,563 | 211,988 / 215,172 |
 
-The first catalog request now initializes the HTTP client on an IO worker. The ranges overlap and guest load at the start differed (4.94 vs 1.44). These samples establish no statistically reliable speedup. Memory medians rose slightly. Repeat on release builds with matched load before setting a regression threshold. Local raw reports are `rebooted-baseline.json` and `lazy-network.json` in the live-socket-1214 evidence directory.
+The first catalog request now initializes the HTTP client on an IO worker. The ranges overlap and guest load at the start differed (4.94 vs 1.44). These samples establish no statistically reliable speedup. Memory medians rose slightly. Repeat on release builds with matched load before setting a regression threshold. Compare [raw startup samples](performance/rebooted-baseline.json) with [lazy initialization](performance/lazy-network.json).
 
 A separate pre-reboot stress sample on APK 426567e153dd had 22,320 ms cold and 7,481 ms warm medians with heavy guest swap. Keep it separate from application comparisons.
 

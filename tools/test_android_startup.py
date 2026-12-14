@@ -1,3 +1,6 @@
+import csv
+import json
+from pathlib import Path
 import unittest
 from unittest.mock import Mock
 
@@ -26,6 +29,21 @@ class StartupTest(unittest.TestCase):
             "flags=[ DEBUGGABLE HAS_CODE ]", "8.96 6.46 3.75 2/2627 20507",
             LAUNCH, MEMORY, LAUNCH.replace("COLD", "WARM"), MEMORY, final_digest or digest,
         ])
+
+    def test_recorded_baselines(self):
+        data = Path(__file__).resolve().parents[1] / "docs" / "performance"
+        for name in ("rebooted-baseline", "lazy-network"):
+            report = json.loads((data / (name + ".json")).read_text(encoding="utf-8"))
+            self.assertEqual(len(report["pairs"]), 5)
+            self.assertEqual(report["summary"], bench.summarize(report["pairs"]))
+        for phase in ("pre", "post"):
+            with (data / ("burst-" + phase + ".csv")).open(encoding="utf-8", newline="") as file:
+                rows = list(csv.DictReader(file))
+            self.assertEqual(len(rows), 10)
+            for row in rows:
+                self.assertEqual(int(row["events"]), 2000)
+                self.assertGreater(int(row["producer_cpu_ns"]), 0)
+                self.assertTrue(1 <= int(row["inline_changes"]) <= 2000)
 
     def test_paired_report(self):
         adb = self.fake_adb()

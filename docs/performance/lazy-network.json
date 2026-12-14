@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "started_utc": "2026-12-14T18:33:12.222776+00:00",
+  "scenario": "signed-in-lab-debug",
+  "avd": "OpenWebUI_Pixel10_API37_2",
+  "fingerprint": "google/sdk_gphone16k_x86_64/emu64xa16k:17/CP41.260831.015/16516427:userdebug/dev-keys",
+  "apk_sha256": "d016c1fff21664000910af3c3a32508e6fab62e3955eb243d5c79883620c83f7",
+  "apk_bytes": 29268103,
+  "debuggable": true,
+  "initial_guest_load_1m": 1.44,
+  "settle_seconds": 3,
+  "pairs": [
+    {
+      "cold": {
+        "pid": 5741,
+        "initial_display_ms": 1622,
+        "wait_ms": 1635,
+        "pss_kib": 82538,
+        "rss_kib": 211988
+      },
+      "warm": {
+        "pid": 5741,
+        "initial_display_ms": 280,
+        "wait_ms": 292,
+        "pss_kib": 89423,
+        "rss_kib": 215416
+      }
+    },
+    {
+      "cold": {
+        "pid": 5896,
+        "initial_display_ms": 1322,
+        "wait_ms": 1325,
+        "pss_kib": 83048,
+        "rss_kib": 212876
+      },
+      "warm": {
+        "pid": 5896,
+        "initial_display_ms": 295,
+        "wait_ms": 296,
+        "pss_kib": 89458,
+        "rss_kib": 214700
+      }
+    },
+    {
+      "cold": {
+        "pid": 6034,
+        "initial_display_ms": 1368,
+        "wait_ms": 1369,
+        "pss_kib": 83342,
+        "rss_kib": 212912
+      },
+      "warm": {
+        "pid": 6034,
+        "initial_display_ms": 167,
+        "wait_ms": 226,
+        "pss_kib": 89819,
+        "rss_kib": 215820
+      }
+    },
+    {
+      "cold": {
+        "pid": 6178,
+        "initial_display_ms": 1378,
+        "wait_ms": 1379,
+        "pss_kib": 82776,
+        "rss_kib": 211084
+      },
+      "warm": {
+        "pid": 6178,
+        "initial_display_ms": 260,
+        "wait_ms": 264,
+        "pss_kib": 89563,
+        "rss_kib": 215172
+      }
+    },
+    {
+      "cold": {
+        "pid": 6331,
+        "initial_display_ms": 1345,
+        "wait_ms": 1347,
+        "pss_kib": 82680,
+        "rss_kib": 210380
+      },
+      "warm": {
+        "pid": 6331,
+        "initial_display_ms": 221,
+        "wait_ms": 223,
+        "pss_kib": 89895,
+        "rss_kib": 214504
+      }
+    }
+  ],
+  "summary": {
+    "cold": {
+      "initial_display_ms": {
+        "median": 1368,
+        "median_absolute_deviation": 23,
+        "min": 1322,
+        "max": 1622
+      },
+      "pss_kib": {
+        "median": 82776,
+        "median_absolute_deviation": 238,
+        "min": 82538,
+        "max": 83342
+      },
+      "rss_kib": {
+        "median": 211988,
+        "median_absolute_deviation": 904,
+        "min": 210380,
+        "max": 212912
+      }
+    },
+    "warm": {
+      "initial_display_ms": {
+        "median": 260,
+        "median_absolute_deviation": 35,
+        "min": 167,
+        "max": 295
+      },
+      "pss_kib": {
+        "median": 89563,
+        "median_absolute_deviation": 140,
+        "min": 89423,
+        "max": 89895
+      },
+      "rss_kib": {
+        "median": 215172,
+        "median_absolute_deviation": 472,
+        "min": 214504,
+        "max": 215820
+      }
+    }
+  }
+}
