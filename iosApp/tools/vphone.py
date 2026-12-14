@@ -186,6 +186,35 @@ def gesture(x, y, end=None, ms=300):
             button(False)
 
 
+def record_guest(output, seconds):
+    """Sample the guest display with measured timestamps. Never capture the Windows desktop."""
+    if not .5 <= seconds <= 30 or output.suffix.lower() != ".mp4":
+        raise ValueError("Choose an MP4 destination and a duration between 0.5 and 30 seconds")
+    if output.exists():
+        raise ValueError("Choose a new recording path")
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("Recording needs FFmpeg on PATH")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as work:
+        timeline = []
+        start = time.monotonic()
+        while time.monotonic() - start < seconds and len(timeline) < 300:
+            frame = Path(work) / f"capture-{len(timeline)}.jpg"
+            daemon("screenshot", frame)
+            timeline.append((time.monotonic(), frame.name))
+        if len(timeline) < 2:
+            raise RuntimeError("Insufficient frames. Increase the sample duration")
+        with (Path(work) / "frames.txt").open("w", encoding="ascii") as manifest:
+            for (at, name), (following, _) in zip(timeline, timeline[1:]):
+                print(f"file {name}", f"duration {following - at:.6f}", sep=chr(10), file=manifest)
+            print(f"file {timeline[-1][1]}", file=manifest)
+        subprocess.run([ffmpeg, "-nostdin", "-v", "error", "-n", "-f", "concat", "-i", "frames.txt",
+                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-fps_mode", "vfr", "-pix_fmt", "yuv420p",
+                        "-c:v", "libx264", "-threads", "2", str(output.resolve())], cwd=work, check=True, timeout=90)
+        print(json.dumps({"samples": len(timeline), "span_seconds": timeline[-1][0] - timeline[0][0]}))
+
+
 def cli(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local-test", action="store_true", help="Target only the isolated HTTP test app")
@@ -196,6 +225,9 @@ def cli(argv=None):
         sub.add_parser(op).add_argument("ipa", type=Path, nargs="?")
     sub.add_parser("restart-test", help="Terminate and relaunch only the isolated test app")
     sub.add_parser("type", help="Read one US keyboard line from stdin without pressing Return")
+    record = sub.add_parser("record", help="Sample only the virtual iPhone display into a new MP4")
+    record.add_argument("output", type=Path)
+    record.add_argument("seconds", type=float)
     sub.add_parser("shot").add_argument("output", type=Path)
     sub.add_parser("perf").add_argument("seconds", type=float, nargs="?", default=3)
     for op in ("tap", "swipe", "hold"):
@@ -230,6 +262,8 @@ def cli(argv=None):
         print(rpc("apps.launch", bundle_id=bundle))
     elif args.op == "health":
         print(daemon("health"))
+    elif args.op == "record":
+        record_guest(args.output, args.seconds)
     elif args.op == "shot":
         output = args.output.resolve()
         output.parent.mkdir(parents=True, exist_ok=True)

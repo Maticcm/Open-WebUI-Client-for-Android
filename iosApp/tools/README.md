@@ -11,11 +11,13 @@ python -B $tool status
 python -B $tool shot "$env:TEMP/owui-onboarding.jpg"
 python -B $tool tap 0.5 0.4
 python -B $tool swipe 0.5 0.8 0.5 0.2 350
+python -B $tool record "$env:TEMP/owui-sheet.mp4" 8
 python -B $tool perf 3
 python -B $tool crashes
 python -B $tool logs
 ```
 
+- `record` samples the virtual iPhone display for 0.5 to 30 seconds. Run gestures in another terminal. Install FFmpeg on PATH and choose a new MP4 filename. The recording uses elapsed time between guest screenshots and can miss short transitions. Use it for interaction review only. Keep captures private.
 - `verify` works offline. `install` checks the same archive, uploads a verified snapshot and requests a launch through the installed vphoned helper. This can unlock the guest. Use `launch` to reopen an installed app on an unlocked phone.
 - Pass an explicit IPA to `verify` or `install` for reproducible runs. Otherwise the newest structurally valid archive wins by modification time. Set `OWUI_IPA_DIR` to restrict discovery to one trusted directory. Defaults include `iosApp/build/xcross-ios`, `%LOCALAPPDATA%/OpenWebUI-testing` and the workstation's `D:/Tools/Android-Codex/evidence/ios-*/OpenWebUI.ipa`. Only use trusted build outputs. Bundle checks and a printed hash do not authenticate the publisher.
 - The guest daemon uses localhost port 4456. `shot` uses the installed vphone-ctl PowerShell script. Override the installation folder with `VPHONE_HOME`. Pointer commands use [QMP](https://github.com/atomsprout/vphone-windows/blob/main/tools/qmp.py) at 127.0.0.1:4455. Coordinates range from 0 to 1 from the top left. Divide screenshot pixels by full width and height. Swipe duration is in milliseconds.

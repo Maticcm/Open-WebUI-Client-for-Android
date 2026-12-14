@@ -24,6 +24,26 @@ class VphoneTest(unittest.TestCase):
         self.out = self.stdout.start()
         self.addCleanup(self.stdout.stop)
 
+    def test_record_preserves_existing_clip(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "example.mp4"
+            output.write_bytes(b"keep")
+            with self.assertRaises(ValueError):
+                vphone.cli(["record", str(output), "3"])
+            self.assertEqual(output.read_bytes(), b"keep")
+            self.daemon.assert_not_called()
+
+    def test_record_uses_guest_frames_and_elapsed_time(self):
+        self.time.monotonic.side_effect = [0, 0, .1, .2, .75, 1]
+        with tempfile.TemporaryDirectory() as folder, patch("shutil.which", return_value="ffmpeg"):
+            def inspect(command, cwd, **kwargs):
+                self.assertIn("duration 0.650000", (Path(cwd) / "frames.txt").read_text())
+                self.assertIn("-n", command)
+            self.subprocess.run.side_effect = inspect
+            vphone.cli(["record", str(Path(folder) / "guest.mp4"), "1"])
+            self.assertEqual([call.args[0] for call in self.daemon.call_args_list], ["screenshot"] * 2)
+            self.subprocess.run.assert_called_once()
+
     def test_hold_keeps_pointer_still(self):
         with patch.object(vphone, "gesture") as gesture:
             vphone.cli(["hold", ".25", ".45"])
