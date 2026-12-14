@@ -7,6 +7,16 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## Private network sign-in
+
+Run 20261214-154226 used the regular [iOS 3185787](https://github.com/Maticcm/OpenWebUI-Mobile/commit/3185787) ARM64 app, [shared core 7806a2f](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49304893214), vphone iOS 27.0.1 and Open WebUI 0.14.0. Unsigned IPA SHA-256 `ee7dc0ff4c45e69f434be3682ced227d4305386938917903b226ff1efb0b8cca`. The first boot failed to allocate 8 GiB. Retried with 6 GiB and a 512 MiB translation cache.
+
+1. Entered a private address and disposable credentials. The native confirmation showed host and port. Cancel preserved the form and produced zero sign-in requests. Confirming on the second attempt produced one request, loaded the catalog and opened a saved thread. Local evidence includes consent.jpg, cancelled.jpg, accepted.jpg and reopened.jpg. See the [request-count procedure](https://github.com/Maticcm/OpenWebUI-Mobile/blob/ios/iosApp/tools/WINDOWS.md).
+2. Terminated PID 380 and launched PID 503. Cold start returned to sign-in without another request. A non-private IPv4 HTTP address was rejected (cold.jpg and public.jpg). This guest lacks a Keychain entitlement. Its behavior cannot prove credential persistence on a signed iPhone.
+3. Relaunched as PID 560, entered the private reverse-proxy address with its required prefix and signed in again. The server recorded a second sign-in. History showed the same three-turn thread and the remote edit (proxyChat.jpg). No matching crash reports appeared. The proxy address and credentials are excluded from published evidence.
+
+Physical-device network permissions, HTTPS trust failures, redirect refusal and signed-device Keychain behavior still need independent verification.
+
 ## Native iPhone controls on 14 December 2026
 
 The first UIKit pass used shared core 2fbf3f2 and the isolated test server on Open WebUI 0.14.0. Local run 20261214-145207, SHA-256 `68ecc172e435688a987d43225edcf4897e01c61794564cb8b86ebf52064582ca`.
@@ -91,12 +101,12 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 16/632 | 2.53% |
-| Runtime verified | 10/632 | 1.58% |
+| Implementation | 18/632 | 2.85% |
+| Runtime verified | 13/632 | 2.06% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
 | Automated coverage | 6/632 | 0.95% |
-| Verified against implemented Android features | 10/171 | 5.85% |
+| Verified against implemented Android features | 13/171 | 7.60% |
 | Matched cross-platform comparisons | 0/171 | 0.00% |
 <!-- ios-coverage:end -->
 

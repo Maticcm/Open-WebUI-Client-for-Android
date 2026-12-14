@@ -21,6 +21,8 @@ Run `python docs/check_parity.py --write` after reviewing evidence. The denomina
 
 ## Active work
 
+- iPhone 3185787 and shared 7806a2f passed [private HTTP consent, password sign-in and proxy prefix checks](PLATFORMS.md#private-network-sign-in) on vphone. See the [independent iOS counts](PLATFORMS.md#comparable-ios-coverage). Next, check redirect refusal, local network denial and signed-device Keychain behavior. No Android credit transfers.
+
 - CHAT-14.01–02 and CHAT-15.01–05 passed twice on the disposable Pixel 10 against 0.14.0. See queue-20261214/flags.log and flags-video.log. The recording flags.mp4 covers the context menu, archive search and rename, ending before deletion. Server assertions cover the full flows. No motion credit assigned.
 
 - CHAT-06.02 passed with the slow queue fixture. The draft test initially timed out closing the sheet after screenshot capture. Entering the draft immediately after reorder and rerunning without capture verified that the server received only the original turn. See [iPhone audit](IOS_AUDIT.md) for separate iOS gates.

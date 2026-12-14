@@ -4,7 +4,9 @@ Use the IDs in [Native requirements](NATIVE_REQUIREMENTS.md). Missing rows are u
 
 | ID | Function | UI | Motion | Automation | Matched | Evidence |
 |---|---|---|---|---|---|---|
-| AUTH-01.01 | I | P | - | - | - | DarwinChat.connect and Connect. [13 December lab](PLATFORMS.md) used the isolated HTTP variant only. |
+| CONNECT-01.05 | V | P | - | - | - | [Run 20261214-154226](PLATFORMS.md#private-network-sign-in). Cancel left the server request count at zero, approval sent one sign-in. Non-private HTTP was rejected. |
+| CONNECT-01.06 | V | P | - | - | - | [Run 20261214-154226](PLATFORMS.md#private-network-sign-in). The access-controlled LAN proxy required the URL prefix. Signed in, fetched models and reopened all three turns through it. |
+| AUTH-01.01 | V | P | - | - | - | [Run 20261214-154226](PLATFORMS.md#private-network-sign-in). Password sign-in from the regular ARM64 application to Open WebUI 0.14.0 succeeded on both the guest alias and prefixed LAN endpoint. |
 | AUTH-01.02 | P | P | - | - | - | SessionStore and restore. Keychain access unavailable on vphone. |
 | MODEL-01.01 | I | P | - | - | - | DarwinChat.open, 13 December fixture catalog. |
 | MODEL-01.02 | V | P | - | - | - | Run 20261214-090300 models.jpg, temp-reply.jpg and back.jpg. Selected fixture-notes, sent a turn and reopened a saved chat with fixture-model. |
