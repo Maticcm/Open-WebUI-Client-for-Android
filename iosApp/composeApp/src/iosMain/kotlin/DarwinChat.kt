@@ -7,6 +7,8 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.*
+import platform.Foundation.NSUUID
+import kotlin.time.Clock
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +26,7 @@ private fun endpoint(input: String): ServerEndpoint {
     return ServerEndpoint(raw)
 }
 
-private suspend fun HttpResponse.payload(): JsonObject {
+private suspend fun HttpResponse.jsonBody(): JsonElement {
     if (!status.isSuccess()) throw ApiException(status.value, when (status.value) {
         400, 401 -> "Check your sign-in details or reconnect to your server."
         403 -> "Your account doesn’t have access."
@@ -32,10 +34,18 @@ private suspend fun HttpResponse.payload(): JsonObject {
         429 -> "Too many requests. Try again shortly."
         else -> "Server returned HTTP ${status.value}. Try again."
     })
-    return Json.parseToJsonElement(bodyAsText()).jsonObject
+    return Json.parseToJsonElement(bodyAsText())
 }
 
-/** Only the signed-in session is persisted. Chat drafts and transcripts are temporary. */
+private suspend fun HttpResponse.payload() = jsonBody().jsonObject
+
+private fun safeSource(raw: String): String? {
+    val parsed = runCatching { Url(raw) }.getOrNull() ?: return null
+    return raw.takeIf { parsed.protocol in listOf(URLProtocol.HTTP, URLProtocol.HTTPS) &&
+        parsed.user == null && parsed.password == null && parsed.host.isNotBlank() }
+}
+
+/** Session persistence and server conversation persistence are independent. */
 internal class DarwinChat(persist: Boolean = true) {
     private val ephemeral = MutableStateFlow(!persist)
     val temporarySession = ephemeral.asStateFlow()
@@ -68,12 +78,96 @@ internal class DarwinChat(persist: Boolean = true) {
     }
     fun draft(text: String) = current.update { it.copy(draft = text) }
     fun select(model: ChatModel) = current.update { it.copy(selectedModel = model) }
-    fun newChat() = current.update { it.copy(conversation = null, draft = "", notice = null) }
+    private val drafts = mutableMapOf<String, String>()
+    private val privateChat = MutableStateFlow(false)
+    val temporary = privateChat.asStateFlow()
+    private val more = MutableStateFlow<Int?>(null)
+    val nextPage = more.asStateFlow()
+
+    private fun switchTo(conversation: Conversation?, temporary: Boolean = false) {
+        val old = current.value
+        if (!privateChat.value) {
+            val key = old.conversation?.id.orEmpty()
+            if (old.draft.isEmpty()) drafts.remove(key) else drafts[key] = old.draft
+        }
+        privateChat.value = temporary
+        current.update { state ->
+            state.copy(conversation = conversation, notice = null,
+                selectedModel = if (conversation?.modelId == null) state.selectedModel ?: state.models.firstOrNull()
+                    else state.models.find { it.id == conversation.modelId },
+                draft = if (temporary) "" else drafts[conversation?.id.orEmpty()].orEmpty())
+        }
+    }
+
+    fun newChat(temporary: Boolean = false) {
+        if (!current.value.isBusy) switchTo(null, temporary)
+    }
+
+    private fun path(id: String): String {
+        if (id.isBlank() || id == "." || id == ".." || id.any { !it.isLetterOrDigit() && it !in "-_" })
+            throw ApiException(null, "Invalid conversation identifier.")
+        return checkNotNull(current.value.activeProfile).endpoint.baseUrl + "/api/v1/chats/" + id
+    }
+
+    private suspend fun read(id: String): JsonObject {
+        val data = http.get(path(id)) { bearerAuth(checkNotNull(account).token) }.payload()
+        if (data["id"]?.jsonPrimitive?.content != id) throw branchConflictError()
+        return data
+    }
+
+    private fun branchConflictError() = ApiException(409, "Conversation changed. Reopen it before sending.")
+
+    suspend fun openConversation(id: String) = request {
+        val conversation = withContext(Dispatchers.Default) { read(id).readConversationGraph(::safeSource) }
+        switchTo(conversation)
+    }
+
+    suspend fun refreshHistory(page: Int = 1) = request { history(page) }
+
+    private suspend fun history(page: Int) {
+        val base = checkNotNull(current.value.activeProfile).endpoint.baseUrl + "/api/v1/chats/"
+        val token = checkNotNull(account).token
+        val rows = http.get(base) {
+            bearerAuth(token)
+            parameter("page", page)
+            parameter("include_folders", true)
+        }.jsonBody().jsonArray.map { it.jsonObject.chatSummary() }
+        val pinned = if (page == 1) http.get(base + "pinned") {
+            bearerAuth(token)
+        }.jsonBody().jsonArray.map { it.jsonObject.chatSummary().copy(pinned = true) }
+        else current.value.history
+        val combined = (pinned + rows).distinctBy { it.id }
+        more.value = (page + 1).takeIf { rows.size >= 60 && (page == 1 || combined.size > pinned.size) }
+        current.update { it.copy(history = combined) }
+    }
+
+    private suspend fun append(base: Conversation?, message: ChatMessage, model: String): Conversation =
+        withContext(Dispatchers.Default) {
+            val raw = base?.let { read(it.id) }
+            val latest = raw?.readConversationGraph(::safeSource)
+            if (raw?.get("write_access") == JsonPrimitive(false)) throw ApiException(403, "This chat is read-only.")
+            if (latest?.messages?.map { it.id to it.text } != base?.messages?.map { it.id to it.text })
+                throw branchConflictError()
+            val next = (latest ?: Conversation("", message.text.lineSequence().first().take(72), emptyList()))
+                .copy(messages = latest?.messages.orEmpty() + message, modelId = model)
+            val result = http.post(path(base?.id ?: "new")) {
+                bearerAuth(checkNotNull(account).token)
+                contentType(ContentType.Application.Json)
+                setBody(next.chatPatch(raw, Clock.System.now().toEpochMilliseconds()).toString())
+            }.payload().readConversationGraph(::safeSource)
+            if ((base != null && result.id != base.id) || result.messages.lastOrNull()?.id != message.id)
+                throw branchConflictError()
+            result
+        }
+
 
     suspend fun disconnect() = request {
         if (!ephemeral.value && !SessionStore.clear()) throw ApiException(null, "Unlock your phone and try signing out again.")
         val user = account
         val server = current.value.activeProfile?.endpoint
+        drafts.clear()
+        privateChat.value = false
+        more.value = null
         account = null
         current.value = ClientState(isBusy = true)
         if (user != null && server != null) {
@@ -152,15 +246,25 @@ internal class DarwinChat(persist: Boolean = true) {
     private suspend fun open(server: ServerEndpoint, user: Account, remember: Boolean) {
         val list = http.get(server.baseUrl + "/api/models") { bearerAuth(user.token) }.payload()
         val models = parseChatModels(list.getValue("data").jsonArray)
-        if (models.isEmpty()) throw ApiException(null, "No models are available to this account.")
         if (remember && !SessionStore.save(PhoneSession(server.baseUrl, user.token, user.displayName))) {
             throw ApiException(null, "Unable to save the session in Keychain. Unlock your iPhone and retry.")
         }
         account = user
         current.update {
             it.copy(activeProfile = ServerProfile(server.baseUrl, Url(server.baseUrl).host, server),
-                accountName = user.displayName, models = models, selectedModel = models.first(),
-                destination = Destination.CHAT)
+                accountName = user.displayName, models = models, selectedModel = models.firstOrNull(),
+                destination = Destination.CHAT, restoringSession = false)
+        }
+        history(1)
+    }
+
+    suspend fun refreshModels() = request {
+        val server = checkNotNull(current.value.activeProfile).endpoint
+        val list = http.get(server.baseUrl + "/api/models") { bearerAuth(checkNotNull(account).token) }.payload()
+        val models = parseChatModels(list.getValue("data").jsonArray)
+        current.update { old ->
+            old.copy(models = models, selectedModel = models.find { it.id == old.selectedModel?.id }
+                ?: models.firstOrNull())
         }
     }
 
@@ -175,24 +279,30 @@ internal class DarwinChat(persist: Boolean = true) {
         val user = account ?: return@request
         if (snapshot.draft.isBlank()) return@request
 
-        // An interrupted turn remains visible for copying, but retrying replaces it.
+        val temporary = privateChat.value
         val previous = snapshot.conversation
-        val prior = if (previous?.unconfirmedReply == true) previous.messages.dropLast(2)
-            else previous?.messages.orEmpty()
-        val messages = prior + ChatMessage(prior.size.toString(), Role.USER, snapshot.draft.trim())
-        val assistant = ChatMessage(messages.size.toString(), Role.ASSISTANT, "", modelId = model.id)
+        if (previous?.unconfirmedReply == true && !temporary)
+            throw ApiException(null, "Reopen the saved conversation to check its latest reply first.")
+        val prompt = ChatMessage(NSUUID().UUIDString, Role.USER, snapshot.draft.trim())
+        val saved = if (temporary) {
+            val base = previous ?: Conversation("temporary", "Temporary chat", emptyList())
+            base.copy(messages = base.messages + prompt, modelId = model.id)
+        } else append(previous, prompt, model.id)
+        val messages = saved.messages
+        val assistant = ChatMessage(NSUUID().UUIDString, Role.ASSISTANT, "", modelId = model.id)
         val answer = StringBuilder()
         val reasoning = StringBuilder()
         val citations = linkedSetOf<Citation>()
         fun turn(incomplete: Boolean): Conversation {
             val reply = assistant.copy(text = answer.toString(), reasoning = reasoning.toString(),
                 citations = citations.toList())
-            return Conversation("temporary", "Temporary chat", messages + reply, model.id,
+            return saved.copy(messages = messages + reply,
                 unconfirmedReply = incomplete)
         }
 
         replyJob = currentCoroutineContext().job
-        current.update { it.copy(isStreaming = true, conversation = turn(true)) }
+        current.update { it.copy(isStreaming = true, conversation = turn(true),
+            draft = if (it.draft == snapshot.draft) "" else it.draft) }
         try {
             withContext(Dispatchers.Default) {
                 var lastFrame: TimeMark? = null
@@ -203,14 +313,7 @@ internal class DarwinChat(persist: Boolean = true) {
                     setBody(buildJsonObject {
                         put("model", model.id)
                         put("stream", true)
-                        putJsonArray("messages") {
-                            messages.forEach { message ->
-                                addJsonObject {
-                                    put("role", message.role.name.lowercase())
-                                    put("content", message.text)
-                                }
-                            }
-                        }
+                        put("messages", JsonArray(messages.map { it.completionMessage() }))
                     }.toString())
                 }.execute { response ->
                     response.readReplies { events ->
@@ -237,19 +340,21 @@ internal class DarwinChat(persist: Boolean = true) {
             }
             currentCoroutineContext().ensureActive()
             if (answer.isBlank()) throw ApiException(null, "The model returned no text. Try another model.")
-            current.update { it.copy(conversation = turn(false), draft = "", isStreaming = false) }
+            val final = turn(false)
+            val confirmed = if (temporary) final else append(saved, final.messages.last(), model.id)
+            current.update { it.copy(conversation = confirmed, isStreaming = false) }
         } catch (error: Exception) {
             val stopped = !currentCoroutineContext().isActive
-            // A failed retry that delivered nothing must not erase the last partial answer.
-            val partial = if (answer.isNotBlank() || reasoning.isNotBlank()) turn(true) else previous
+            val partial = if (answer.isNotBlank() || reasoning.isNotBlank()) turn(true) else if (temporary) previous else saved
             val reason = when {
                 stopped -> "Reply stopped."
                 error is ApiException -> error.message ?: "Reply interrupted."
                 else -> "Connection interrupted."
             }
             current.update {
-                it.copy(isStreaming = false, conversation = partial, draft = snapshot.draft,
-                    notice = "$reason Your draft is ready to edit or retry.")
+                it.copy(isStreaming = false, conversation = partial,
+                    draft = if (temporary && it.draft.isEmpty()) snapshot.draft else it.draft,
+                    notice = if (temporary) reason else "$reason Your prompt was saved. Reopen to check the conversation.")
             }
             if (error is CancellationException) throw error
         } finally {

@@ -22,3 +22,11 @@ python -B $tool logs
 - `status` and `perf` require a matching process. CPU is measured over the requested seconds with 100% representing one core. If iOS omits bundle IDs, other apps named Runner can match. Confirm the foreground screen separately. `crashes` lists matching historical [CrashReporter filenames](https://github.com/atomsprout/vphone-windows/blob/main/tools/crash-summary.py). Compare before and after the test. A missing process alone cannot distinguish a crash from normal termination.
 - `logs` filters the last MiB of each guest serial and emulator error log in `%LOCALAPPDATA%/vphone-windows/phone`. Set `VPHONE_VM` to use another phone directory. Keep logs and captures private and redact sensitive information before sharing.
 - `python -B iosApp/tools/test_vphone.py` runs offline mocked tests. Record the archive digest, app state, screenshots and outcomes separately for real VM and physical device checks.
+
+## Two-turn persistence check
+
+Use the disposable local-test bundle with the fixture model. Send two short, unique ASCII prompts. Keep the first under 72 characters and use its exact text as the title. Close the app, relaunch, sign in again if required and reopen the same title from Chats. Compare the transcript with the web client and Android.
+
+Run `python -B iosApp/tools/verify_history.py "first prompt" "second prompt"` with `OWUI_LAB_EMAIL` set to the disposable account. The tool asks for its password privately or accepts `OWUI_LAB_PASSWORD` from the process environment. It uses a fresh session on loopback port 18080 and checks the active graph, roles, IDs, model and completed text without logging chat contents. It does not modify chats or certify UI behavior. A temporary chat with a different title should be absent.
+
+Run `python -B -m unittest discover -s iosApp/tools -p 'test_*.py'` to test the verifier and vphone controls offline.

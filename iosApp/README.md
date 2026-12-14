@@ -27,3 +27,9 @@ sh prepare.sh
 ```
 
 Windows cross-compilation does not exercise Xcode or the simulator. Keep physical-device, simulator and archive checks separate in the project status.
+
+## Conversation persistence
+
+Normal conversations use server history. Open Chats to refresh the list, load more rows, filter loaded titles or explicitly start a temporary chat. The model picker can refresh the catalog. In-memory drafts survive navigation between saved chats until logout or process termination. A missing Keychain entitlement means signing in again after relaunch.
+
+The server receives the prompt before generation and the final reply after streaming. The client checks the selected branch before each write. This check is not an atomic lock. If a request is interrupted, check the server before resubmitting. Automatic recovery, remote cancellation and simultaneous edits still need testing. See the [two-turn test](tools/README.md#two-turn-persistence-check).
