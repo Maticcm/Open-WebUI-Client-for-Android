@@ -102,6 +102,7 @@ import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.RunProtocol
 import com.maticcm.openwebuiclient.core.ServerRuns
 import com.maticcm.openwebuiclient.core.chatQueue
+import com.maticcm.openwebuiclient.core.PendingTurn
 import androidx.compose.ui.draw.rotate
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -298,7 +299,7 @@ internal fun ChatScreen(
                     enabled = !state.isBusy && voice?.recording != true && voice?.transcribing != true)
             }
         }
-        if (chat != null && (state.queuedTurns.isNotEmpty() || state.isStreaming)) {
+        if (chat != null && (state.queuedTurns.isNotEmpty() || chat.pendingTurns.isNotEmpty() || state.isStreaming)) {
             FollowUpQueue(state, onAction)
         }
         Composer(
@@ -877,33 +878,76 @@ private fun SourceList(sources: List<Citation>) {
 @Composable
 private fun FollowUpQueue(state: ClientState, dispatch: (ClientAction) -> Unit) {
     val items = state.chatQueue
+    val remote = state.conversation?.pendingTurns.orEmpty()
+    val count = items.size + remote.size
+    var removing by remember(state.sessionGeneration, state.conversation?.id) { mutableStateOf<PendingTurn?>(null) }
+    val canRemove = state.chatDeleteMessageAllowed && !state.staleConversation && !state.pendingUserSave &&
+        !state.isBusy && !state.isStreaming && state.conversation?.unconfirmedReply == false
     val canAdd = state.isStreaming && state.draft.isNotBlank() && state.draftAttachments.isEmpty()
     var open by remember(state.sessionGeneration, state.conversation?.id) { mutableStateOf(false) }
-    if (items.isEmpty()) LaunchedEffect(Unit) { open = false }
-    if (items.isEmpty() && !canAdd) return
+    if (count == 0) LaunchedEffect(Unit) { open = false; removing = null }
+    if (count == 0 && !canAdd) return
     val active = state.isStreaming && items.all { it.replyId == state.conversation?.messages?.lastOrNull()?.id &&
         it.modelId == state.selectedModel?.id }
     Row(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (items.isNotEmpty()) {
-            val label = if (active) "${items.size} queued" else "${items.size} paused"
+        if (count > 0) {
+            val label = when {
+                remote.isNotEmpty() && items.isNotEmpty() -> "$count follow-ups"
+                remote.isNotEmpty() || active -> "$count queued"
+                else -> "$count paused"
+            }
             InkButton(label, { open = true }, leading = Glyph.Clock, filled = false)
         }
         Spacer(Modifier.weight(1f))
         if (canAdd) InkButton("Queue", { dispatch(ClientAction.QueueDraft) }, leading = Glyph.Plus, filled = false)
     }
-    if (!open || items.isEmpty()) return
+    val target = removing
+    if (target != null) {
+        if (target !in remote || !canRemove) {
+            LaunchedEffect(target) { removing = null }
+        } else {
+            InkDialog("Remove queued message?", { removing = null }, "Remove", {
+                removing = null
+                open = false
+                dispatch(ClientAction.RemovePendingTurn(target, state.sessionGeneration))
+            }, destructive = true) {
+                Text(target.text.ifBlank { "Attachment" }, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium)
+                Text("This affects all devices. If processing starts during removal, the server may also delete the reply.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        return
+    }
+    if (!open || count == 0) return
     val close = { open = false }
     InkSheet(close) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             SheetHeading("Follow-ups", close)
-            Text(if (active) "These send together after the reply finishes if the composer is empty."
-                else "Automatic sending paused. Move a follow-up back to the empty composer to review it.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Stored in this session only.", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(Modifier.heightIn(max = 420.dp).padding(vertical = 8.dp)) {
-                itemsIndexed(items, key = { _, turn -> turn.id }) { index, turn ->
+                if (remote.isNotEmpty()) item {
+                    Text("On the server", style = MaterialTheme.typography.labelLarge)
+                }
+                itemsIndexed(remote, key = { _, turn -> "remote-${turn.id}" }) { index, turn ->
+                    Row(Modifier.fillMaxWidth().animateItem().heightIn(min = Layout.touchTarget),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            if (turn.text.isNotBlank() || turn.files.isEmpty()) Text(turn.text.ifBlank { "Queued message" },
+                                maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                            if (turn.files.isNotEmpty()) Text(turn.files.joinToString { it.name },
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (canRemove) IconAction(Glyph.Trash, "Remove server follow-up ${index + 1}", { removing = turn })
+                    }
+                }
+                if (items.isNotEmpty()) item {
+                    Text("This session only", style = MaterialTheme.typography.labelLarge)
+                    Text(if (active) "These send together after the reply finishes if the composer is empty."
+                        else "Sending paused. Move a follow-up to the empty composer to review it.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                itemsIndexed(items, key = { _, turn -> "local-${turn.id}" }) { index, turn ->
                     Row(Modifier.fillMaxWidth().animateItem().padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(turn.text, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,

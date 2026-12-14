@@ -11,6 +11,7 @@ import com.maticcm.openwebuiclient.core.canStopRuns
 import com.maticcm.openwebuiclient.core.forReply
 import com.maticcm.openwebuiclient.core.queueDraft
 import com.maticcm.openwebuiclient.core.removeQueued
+import com.maticcm.openwebuiclient.core.removePendingTurn
 import com.maticcm.openwebuiclient.core.moveQueuedEarlier
 import com.maticcm.openwebuiclient.core.restoreQueued
 import com.maticcm.openwebuiclient.core.consumeQueue
@@ -284,6 +285,22 @@ internal class ClientViewModel(
             is ClientAction.DiscardVoiceSave -> if (!current.isBusy && current.unsavedVoice === action.snapshot) {
                 voiceTurns.discard()
                 publishUnsentVoice()
+            }
+            is ClientAction.RemovePendingTurn -> {
+                val chat = current.conversation ?: return
+                if (action.generation != current.sessionGeneration || !current.chatDeleteMessageAllowed ||
+                    current.destination != Destination.CHAT || current.isBusy || current.staleConversation ||
+                    current.pendingUserSave || current.isStreaming || chat.unconfirmedReply ||
+                    action.turn !in chat.pendingTurns || action.turn.chatId != chat.id) return
+                authenticated { profile, session ->
+                    cache.remove(chat.id)
+                    reloadChatId = chat.id
+                    val saved = gateway.removePendingTurn(profile.endpoint, session.token, action.turn)
+                    if (account === session && current.conversation?.id == chat.id) {
+                        remember(saved)
+                        reloadChatId = null
+                    }
+                }
             }
             ClientAction.QueueDraft -> {
                 val id = identifier()

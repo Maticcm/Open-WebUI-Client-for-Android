@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Follow-ups now separates queued messages on the server from local drafts. Removing a server message affects all devices. If processing begins during removal, its reply may also be deleted.
+
 - Queue text while a reply streams on this device. Reorder or remove follow-ups before they send together. A stop or a new draft pauses sending. Queued text stays in memory for this session only.
 
 - Reopened chats distinguish partial and interrupted replies. An empty interrupted reply offers a manual retry once the server confirms the run has stopped. Background tasks no longer block a reply marked complete.

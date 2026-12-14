@@ -74,6 +74,7 @@ data class Conversation(
     val updatedAt: Long? = null,
     val supportsBranchEdits: Boolean = false,
     val unconfirmedReply: Boolean = false,
+    val pendingTurns: List<PendingTurn> = emptyList(),
 )
 data class ConversationSummary(
     val id: String,
@@ -185,6 +186,7 @@ sealed interface ClientAction {
     data object SignOut : ClientAction
     data object DismissNotice : ClientAction
     data object CancelUpload : ClientAction
+    data class RemovePendingTurn(val turn: PendingTurn, val generation: Long) : ClientAction
     data object QueueDraft : ClientAction
     data class MoveQueuedEarlier(val id: String) : ClientAction
     data class RemoveQueued(val id: String) : ClientAction

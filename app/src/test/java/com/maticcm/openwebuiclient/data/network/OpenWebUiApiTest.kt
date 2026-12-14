@@ -1,6 +1,7 @@
 package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.removePendingTurn
 import com.maticcm.openwebuiclient.core.AttachmentInput
 import com.maticcm.openwebuiclient.core.BrowserSessionChallenge
 import com.maticcm.openwebuiclient.core.BrowserSessionExchange
@@ -949,6 +950,45 @@ class OpenWebUiApiTest {
         val allowed = api.getChatPermissions(lab(), "session")
         assertTrue(allowed.deleteMessages)
         assertTrue(allowed.deleteResponses)
+    }
+
+    private fun queuedChat(status: String = "pending") = """
+        {"id":"chat","title":"Queue","write_access":true,"current_message_id":"a",
+         "chat":{"history":{"currentId":"a","messages":{
+            "a":{"id":"a","role":"assistant","content":"Partial","parentId":null,"childrenIds":["p","secret","p","wrong"]},
+            "p":{"id":"p","role":"user","content":"Next","parentId":"a","childrenIds":[],"meta":{"status":"$status"}},
+            "secret":{"id":"secret","role":"user","content":"Hidden","parentId":"a","childrenIds":[],"meta":{"status":"pending","internal":true}},
+            "wrong":{"id":"wrong","role":"user","content":"Other","parentId":"b","childrenIds":[],"meta":{"status":"pending"}}
+         }}}}
+    """.trimIndent()
+
+    @Test fun queuedTurnsAreSeparateAndRemovalRejectsPromotedOrChangedMessages() = runBlocking {
+        backend.enqueue(json(queuedChat()))
+        val chat = api.loadConversation(lab(), "session", "chat")
+        assertEquals(listOf("a"), chat.messages.map { it.id })
+        val item = chat.pendingTurns.single()
+        assertEquals("Next", item.text)
+        val allowed = """{"role":"user","permissions":{"chat":{"delete_message":true}}}"""
+        for (latest in listOf(queuedChat("active"), queuedChat().replace("Next", "Changed"),
+            queuedChat().replace(""""write_access":true""", """"write_access":false"""))) {
+            backend.enqueue(json(allowed))
+            backend.enqueue(json(latest))
+            val error = runCatching { api.removePendingTurn(lab(), "session", item) }.exceptionOrNull()
+            assertEquals(409, (error as ApiException).status)
+        }
+        backend.enqueue(json("""{"role":"user","permissions":{"chat":{}}}"""))
+        val denied = runCatching { api.removePendingTurn(lab(), "session", item) }.exceptionOrNull()
+        assertEquals(403, (denied as ApiException).status)
+        assertEquals(8, backend.requestCount)
+        repeat(8) { assertEquals("GET", backend.takeRequest().method) }
+        backend.enqueue(json(allowed))
+        backend.enqueue(json(queuedChat()))
+        backend.enqueue(json(branchFixture()))
+        assertTrue(api.removePendingTurn(lab(), "session", item).pendingTurns.isEmpty())
+        repeat(2) { assertEquals("GET", backend.takeRequest().method) }
+        val removal = backend.takeRequest()
+        assertEquals("DELETE", removal.method)
+        assertEquals("/webui/api/v1/chats/chat/messages/p", removal.path)
     }
 
     @Test fun deleteMessageUsesServerRepairedHistoryAndChecksResponse() = runBlocking {

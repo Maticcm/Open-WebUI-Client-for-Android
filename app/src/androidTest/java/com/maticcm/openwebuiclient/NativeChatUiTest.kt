@@ -181,6 +181,25 @@ class NativeChatUiTest {
         compose.runOnIdle { assertEquals(listOf(ClientAction.Regenerate), actions) }
     }
 
+    @Test fun serverFollowUpRequiresConfirmationAndDismissesWhenPromoted() {
+        val turn = com.maticcm.openwebuiclient.core.PendingTurn("c", "a", "next", "Next question")
+        val chat = com.maticcm.openwebuiclient.core.Conversation("c", "Chat", listOf(
+            com.maticcm.openwebuiclient.core.ChatMessage("a", com.maticcm.openwebuiclient.core.Role.ASSISTANT, "Answer")),
+            pendingTurns = listOf(turn), supportsBranchEdits = true)
+        val model = ChatModel("m", "Model")
+        var state by mutableStateOf(ClientState(destination = Destination.CHAT, conversation = chat,
+            selectedModel = model, models = listOf(model), chatDeleteMessageAllowed = true))
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent { OpenWebUiApp(state) { actions.add(it) } }
+        compose.onNodeWithText("1 queued").performClick()
+        compose.onNodeWithText("On the server").assertExists()
+        compose.onNodeWithContentDescription("Remove server follow-up 1").performClick()
+        compose.onNodeWithText("Remove queued message?").assertExists()
+        compose.runOnIdle { state = state.copy(conversation = chat.copy(pendingTurns = emptyList())) }
+        compose.onNodeWithText("Remove queued message?").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(emptyList<ClientAction>(), actions) }
+    }
+
     @Test fun followUpQueuePreservesStopAndRestoresTextForEditing() {
         val chat = com.maticcm.openwebuiclient.core.Conversation("c", "Chat", listOf(
             com.maticcm.openwebuiclient.core.ChatMessage("a", com.maticcm.openwebuiclient.core.Role.ASSISTANT, "Partial")))

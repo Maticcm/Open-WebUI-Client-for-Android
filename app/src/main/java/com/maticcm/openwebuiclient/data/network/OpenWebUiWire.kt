@@ -4,6 +4,7 @@ import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.PendingTurn
 import com.maticcm.openwebuiclient.core.MAX_EVENT_CHARS
 import com.maticcm.openwebuiclient.core.ReplyStreamDecoder
 import com.maticcm.openwebuiclient.core.citations
@@ -111,6 +112,8 @@ internal fun JsonObject.toConversation(): Conversation {
     return Conversation(
         id = summary.id,
         supportsBranchEdits = choices != null && boolean("write_access") == true,
+        pendingTurns = if (choices != null && boolean("write_access") == true)
+            choices.pendingTurns(summary.id, messages.lastOrNull()?.id) else emptyList(),
         title = string("title") ?: chat.string("title").orEmpty(),
         messages = messages,
         modelId = (chat["models"] as? JsonArray)?.firstNotNullOfOrNull { it.stringValue() },
@@ -129,6 +132,20 @@ private fun JsonObject.navigationIndex(): JsonObject? {
     val history = nested("chat")?.nested("history") ?: return null
     if (history.string("currentId") != current) return null
     return history.nested("messages")
+}
+
+private fun JsonObject.pendingTurns(chatId: String, parent: String?): List<PendingTurn> {
+    if (parent == null) return emptyList()
+    val children = nested(parent)?.get("childrenIds") as? JsonArray ?: return emptyList()
+    return children.mapNotNull { it.stringValue() }.distinct().mapNotNull { id ->
+        val node = nested(id) ?: return@mapNotNull null
+        val meta = node.nested("meta") ?: return@mapNotNull null
+        if (id.isBlank() || id == parent || node.string("id") != id || node.string("parentId") != parent ||
+            node.string("role") != "user" || meta.string("status") != "pending" ||
+            meta.boolean("internal") == true || (node["childrenIds"] as? JsonArray)?.isEmpty() != true)
+            return@mapNotNull null
+        PendingTurn(chatId, parent, id, node.string("content").orEmpty(), node.chatAttachments())
+    }
 }
 
 private fun JsonObject.siblings(id: String): List<String> {

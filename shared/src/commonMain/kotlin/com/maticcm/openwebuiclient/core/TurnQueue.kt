@@ -1,5 +1,27 @@
 package com.maticcm.openwebuiclient.core
 
+/** Server queue entries are children of the visible leaf, never part of the current prompt. */
+data class PendingTurn(val chatId: String, val parentId: String, val id: String, val text: String,
+    val files: List<ChatAttachment> = emptyList())
+
+suspend fun OpenWebUiGateway.removePendingTurn(
+    server: ServerEndpoint, token: String, turn: PendingTurn,
+): Conversation {
+    if (!getChatPermissions(server, token).deleteMessages)
+        throw ApiException(403, "Message removal is no longer allowed.")
+    val latest = loadConversation(server, token, turn.chatId)
+    if (!latest.supportsBranchEdits || latest.messages.lastOrNull()?.id != turn.parentId ||
+        turn !in latest.pendingTurns) throw ApiException(409, "The queue changed. Refresh this chat before trying again.")
+    // The upstream route has no conditional delete. Never retry a failed write.
+    return try {
+        deleteMessage(server, token, turn.chatId, turn.id)
+    } catch (failure: ApiException) {
+        if (failure.status != 401) throw failure
+        getChatPermissions(server, token)
+        throw ApiException(403, "You cannot remove this queued message.")
+    }
+}
+
 /** Direct-stream follow-ups live only in this client session. */
 data class QueuedTurn(val id: String, val generation: Long, val chatId: String, val replyId: String,
     val modelId: String, val text: String)
