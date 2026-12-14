@@ -10,7 +10,8 @@ interface ChatChanges {
 }
 
 /** A null ID is reserved for local connection establishment, never an unscoped server event. */
-data class ChatChange(val id: String?, val history: Boolean, val conversation: Boolean) {
+data class ChatChange(val id: String?, val history: Boolean, val conversation: Boolean,
+                      val terminal: Boolean = false) {
     fun affects(chatId: String) = conversation && chatId.isNotBlank() && (id == null || id == chatId)
 }
 
@@ -77,14 +78,16 @@ private fun decodeChange(packet: String, feed: ChatChangeFeed?): ChatChange? {
     return when ((data["type"] as? JsonPrimitive)?.content) {
         "chat:list" -> ChatChange(id, history = true, conversation = false)
         "chat:access", "chat:title", "chat:active", "chat:messages" -> ChatChange(id, history = true, conversation = true)
-        "chat:message", "chat:reload", "chat:runs:cancel", "chat:message:error" ->
+        "chat:message", "chat:reload" ->
             ChatChange(id, history = false, conversation = true)
+        "chat:runs:cancel", "chat:message:error" ->
+            ChatChange(id, history = false, conversation = true, terminal = true)
         "response:completion" -> {
             if (packet.length <= 8192 && body != null && feed?.paired(id, item, body) == true) return null
             ChatChange(id, history = false, conversation = true)
         }
         "chat:completion" -> if (body?.get("done") == JsonPrimitive(true) ||
-            body?.get("error")?.let { it != JsonNull } == true) ChatChange(id, true, true) else null
+            body?.get("error")?.let { it != JsonNull } == true) ChatChange(id, true, true, terminal = true) else null
         else -> null
     }
 }
