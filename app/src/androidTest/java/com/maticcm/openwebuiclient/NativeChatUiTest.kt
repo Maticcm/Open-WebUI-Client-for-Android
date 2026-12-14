@@ -149,6 +149,11 @@ class NativeChatUiTest {
         compose.onNodeWithText("Copy this reply", substring = true).assertExists()
         compose.onNodeWithContentDescription("Send message").assertIsNotEnabled()
         compose.onNodeWithText("Reload").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { check(actions.isEmpty()) }
+        compose.onNodeWithText("Partial reply").assertExists()
+        compose.onNodeWithText("Reload").performClick()
+        compose.onNodeWithText("Discard and reload").performClick()
         compose.runOnIdle { assertEquals(listOf(ClientAction.OpenConversation("chat")), actions) }
     }
 

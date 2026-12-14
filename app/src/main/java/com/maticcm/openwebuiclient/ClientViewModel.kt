@@ -50,6 +50,7 @@ import com.maticcm.openwebuiclient.core.PromptFilter
 import com.maticcm.openwebuiclient.core.PromptLibrary
 import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
+import com.maticcm.openwebuiclient.core.ReplyRecovery
 import com.maticcm.openwebuiclient.core.ServerProfile
 import com.maticcm.openwebuiclient.core.SignInCapabilities
 import com.maticcm.openwebuiclient.core.UnsavedVoice
@@ -325,7 +326,7 @@ internal class ClientViewModel(
                 throw cancelled
             } catch (failure: Exception) {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                update { it.copy(extensionsLoading = false, extensionError = "Couldn’t load chat options. Check your connection and try again.") }
+                update { it.copy(extensionsLoading = false, extensionError = "Could not load chat options. Check your connection and try again.") }
             }
         }
     }
@@ -1047,7 +1048,6 @@ internal class ClientViewModel(
                 it.copy(
                     isTemporary = false, conversation = recovered ?: conversation,
                     staleConversation = stale || recovered != null,
-                    notice = if (recovered != null) "Recovered an interrupted reply. Reload to discard the local copy." else it.notice,
                     serverRuns = (runs ?: it.serverRuns?.takeIf { previous ->
                         previous.ids.isNotEmpty() && it.conversation?.id == id && previous.chatId == id
                     })?.forReply(conversation),
@@ -1668,7 +1668,7 @@ internal class ClientViewModel(
                         cache.remove(branch.id)
                         reloadChatId = branch.id
                         update { it.copy(conversation = branch.withReply(message()).copy(unconfirmedReply = true),
-                            staleConversation = true, notice = "Could not confirm the partial response was saved. Copy it or reload this chat.") }
+                            staleConversation = true) }
                     }
                 }
             } else {
@@ -1693,13 +1693,13 @@ internal class ClientViewModel(
                 // has no final write. In both cases reload by reading, never replay a turn.
                 cache.remove(branch.id)
                 reloadChatId = branch.id
-                update { it.copy(conversation = branch.withReply(message()).copy(unconfirmedReply = true),
-                    staleConversation = true,
-                    notice = when {
-                        retained != null -> "Response interrupted. This partial reply is only on this device."
-                        interrupted -> "Response interrupted. Copy the reply before leaving."
-                        else -> null
-                    }) }
+                val recovery = when {
+                    retained != null -> ReplyRecovery.LOCAL_COPY
+                    interrupted -> ReplyRecovery.IN_MEMORY
+                    else -> null
+                }
+                update { it.copy(conversation = branch.withReply(message()).copy(
+                    unconfirmedReply = true, recovery = recovery), staleConversation = true) }
             } else {
                 if (error is ApiException && error.status in listOf(401, 403, 404)) clearCheckpoint()
                 update { it.copy(conversation = previous) }

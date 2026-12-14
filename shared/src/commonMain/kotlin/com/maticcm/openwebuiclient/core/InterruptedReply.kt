@@ -18,7 +18,7 @@ data class InterruptedReply private constructor(
         if (chat.id != chatId || user.role != Role.USER || user.id != promptId || user.text != prompt ||
             user.attachments.map { it.id } != files || chat.messages.any { it.id == replyId }) return null
         val answer = ChatMessage(replyId, Role.ASSISTANT, text, modelId = modelId)
-        return chat.copy(messages = chat.messages + answer, unconfirmedReply = true)
+        return chat.copy(messages = chat.messages + answer, unconfirmedReply = true, recovery = ReplyRecovery.RESTORED)
     }
 
     companion object {

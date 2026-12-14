@@ -737,7 +737,14 @@ class ChatBetaLabTest {
                     })
             var created: String? = null
             var activity: ActivityScenario<MainActivity>? = null
+            val previous = store.load()
+            val testProfile = if (legacy) ServerProfile(java.util.UUID.randomUUID().toString(),
+                "Task cancellation lab", server, "0.13.5", selected) else null
             try {
+                if (testProfile != null) {
+                    store.saveProfiles(previous.profiles + testProfile, testProfile.id)
+                    store.saveSession(testProfile, session)
+                }
                 withTimeout(if (remove) 150_000L else 90_000L) {
                     val sid = withTimeout(8_000) { ready.await() }
                     val question = if (remove) "Show the slow queue demo" else "Show the scroll demo"
@@ -758,21 +765,6 @@ class ChatBetaLabTest {
                         putJsonArray("messages") {
                             addJsonObject { put("role", "user"); put("content", question) }
                         }
-                    }
-                    if (legacy) {
-                        val started = api.request(server, listOf("api", "chat", "completions"),
-                            session.token, body = body).objectValue()
-                        val id = started.requiredString("chat_id")
-                        created = id
-                        val tasks = api.activeRuns(server, session.token, id)
-                        check(tasks.protocol == RunProtocol.TASKS)
-                        check(tasks.ids.single() == started["task_ids"]!!.jsonArray.single().jsonPrimitive.content)
-                        delay(1_500)
-                        api.cancelServerRuns(server, session.token, tasks)
-                        check(api.activeRuns(server, session.token, id).ids.isEmpty())
-                        val saved = api.loadConversation(server, session.token, id)
-                        check(saved.messages.last().id == answerId && !saved.messages.last().text.contains("## Section 20"))
-                        return@withTimeout
                     }
                     // Keep the initiating socket independent. Only interrupt the observer, never generation.
                     val opened = CompletableDeferred<String>()
@@ -819,7 +811,8 @@ class ChatBetaLabTest {
                     model.state.first { !it.isBusy && it.models.isNotEmpty() }
                     val originalAppearance = model.state.value.appearance
                     if (queue && args.getString("queueTheme") == "light") model.dispatch(ClientAction.SetAppearance(Appearance.LIGHT))
-                    model.dispatch(ClientAction.Draft("Unsent on welcome"))
+                    val welcomeDraft = model.state.value.draft
+                    check(model.state.value.activeProfile?.endpoint?.baseUrl == server.baseUrl)
                     val observer = if (stop || queue) null else launch { model.watchVisibleConversation() }
                     try {
                         delay(1_500) // Allow the initial subscription and history read to settle.
@@ -827,14 +820,20 @@ class ChatBetaLabTest {
                             session.token, body = body).objectValue()
                         val id = started.requiredString("chat_id")
                         created = id
-                        check(started["run_ids"]?.jsonArray?.size == 1)
-                        val listed = withTimeout(6_000) {
-                            model.state.first { state -> state.history.count { it.id == id } == 1 }
+                        val idsKey = if (legacy) "task_ids" else "run_ids"
+                        val ids = checkNotNull(started[idsKey]).jsonArray
+                        check(ids.size == 1)
+                        if (!legacy) {
+                            val listed = withTimeout(6_000) {
+                                model.state.first { state -> state.history.count { it.id == id } == 1 }
+                            }
+                            check(listed.conversation == null && listed.draft == welcomeDraft)
                         }
-                        check(listed.conversation == null && listed.draft == "Unsent on welcome")
                         model.dispatch(ClientAction.OpenConversation(id))
                         val initial = model.state.first { !it.isBusy }
-                        check(initial.conversation?.id == id && initial.activeServerRuns == 1) { "Expected active lab run" }
+                        check(initial.conversation?.id == id && initial.activeServerRuns == 1) {
+                            "Expected active lab run (open=${initial.conversation?.id == id}, count=${initial.activeServerRuns})"
+                        }
                         if (queue) {
                             fun captureQueue(stage: String) {
                                 if (args.getString("captureQueue") != "true") return
@@ -911,7 +910,8 @@ class ChatBetaLabTest {
                         }
                         if (stop) {
                             val runs = checkNotNull(initial.serverRuns)
-                            check(runs.ids.single() == started["run_ids"]!!.jsonArray.single().jsonPrimitive.content)
+                            check(runs.protocol == if (legacy) RunProtocol.TASKS else RunProtocol.RUNS)
+                            check(runs.ids.single() == ids.single().jsonPrimitive.content)
                             val stopAction = ClientAction.CancelServerRuns(runs, initial.sessionGeneration)
                             model.dispatch(stopAction.copy(generation = initial.sessionGeneration + 1))
                             model.dispatch(stopAction.copy(expected = runs.copy(ids = setOf("different"))))
@@ -920,10 +920,10 @@ class ChatBetaLabTest {
                             check(api.activeRuns(server, session.token, id) == runs)
                             withContext(Dispatchers.IO) {
                                 fun capture(name: String) {
-                                    if (args.getString("captureStop") != "true") return
+                                    if (!legacy && args.getString("captureStop") != "true") return
                                     compose.waitForIdle()
                                     android.os.SystemClock.sleep(350)
-                                    File(context.cacheDir, name).outputStream().use {
+                                    File(context.cacheDir, if (legacy) "legacy-$name" else name).outputStream().use {
                                         InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
                                             .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
                                     }
@@ -959,7 +959,15 @@ class ChatBetaLabTest {
                 try {
                     withContext(Dispatchers.IO) { activity?.close() }
                 } finally {
-                    created?.let { api.deleteConversation(server, session.token, it) }
+                    try {
+                        created?.let { api.deleteConversation(server, session.token, it) }
+                    } finally {
+                        if (testProfile != null) {
+                            val latest = store.load()
+                            store.saveProfiles(latest.profiles.filterNot { it.id == testProfile.id },
+                                if (latest.activeId == testProfile.id) previous.activeId else latest.activeId)
+                        }
+                    }
                 }
             }
         }
@@ -1112,6 +1120,92 @@ class ChatBetaLabTest {
         }
     }
 
+    @Test fun stopOllamaFromComposer() = composerInterruption(disconnect = false)
+
+    @Test fun reloadTruncatedReplyFromComposer() = composerInterruption(disconnect = true)
+
+    private fun composerInterruption(disconnect: Boolean) {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("chatBetaLab") == "true" && (disconnect || args.getString("ollamaLab") == "true"))
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = ClientStore(context)
+        val profiles = runBlocking { store.load() }
+        val server = profiles.profiles.single { it.id == profiles.activeId }
+        check(server.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+        val session = runBlocking { checkNotNull(store.loadSession(server)) }
+        val api = OpenWebUiApi()
+        val modelId = if (disconnect) fixtureId else "qwen3:8b"
+        val prompt = if (disconnect) "Show the interrupted demo" else
+            "Write a numbered list of 200 distinct trees with a sentence describing each. /no_think"
+        val seed = ChatMessage(java.util.UUID.randomUUID().toString(), Role.USER, "Stream test")
+        val reply = ChatMessage(java.util.UUID.randomUUID().toString(), Role.ASSISTANT, "Ready.", modelId = modelId)
+        val chat = runBlocking { api.saveConversation(server.endpoint, session.token,
+            Conversation("", "Stream test", listOf(seed, reply), modelId = modelId)) }
+        fun read() = runBlocking { api.loadConversation(server.endpoint, session.token, chat.id) }
+        fun capture(name: String) {
+            val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            File(context.cacheDir, "$name.png").outputStream().use {
+                check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            }
+            bitmap.recycle()
+        }
+        try {
+            withChat { model ->
+                fun dispatch(action: ClientAction) = compose.runOnUiThread { model.dispatch(action) }
+                val welcome = model.state.value.draft
+                dispatch(ClientAction.OpenConversation(chat.id))
+                compose.waitUntil(20_000) { !model.state.value.isBusy && model.state.value.conversation?.id == chat.id }
+                check(model.state.value.selectedModel?.id == modelId)
+                await(hasContentDescription("Message")).performTextInput(prompt)
+                await(hasContentDescription("Send message")).performClick()
+                if (disconnect) {
+                    await(hasText("Reload")).assertIsDisplayed()
+                    val interrupted = model.state.value
+                    check(interrupted.staleConversation && interrupted.conversation?.unconfirmedReply == true)
+                    check(interrupted.conversation?.messages?.last()?.text?.startsWith("## A readable") == true)
+                    check(read().messages.size == 3)
+                    capture("truncated-reply")
+                    await(hasText("Reload")).performClick()
+                    await(hasText("Reload from server?")).assertIsDisplayed()
+                    capture("truncated-reload")
+                    await(hasText("Discard and reload")).performClick()
+                    compose.waitUntil(20_000) { !model.state.value.isBusy && !model.state.value.staleConversation }
+                    check(model.state.value.conversation?.messages?.size == 3)
+                    check(read().messages.single { it.text == prompt }.role == Role.USER)
+                } else {
+                    compose.waitUntil(90_000) {
+                        val state = model.state.value
+                        val assistant = state.conversation?.messages?.lastOrNull()
+                        state.isStreaming && assistant?.role == Role.ASSISTANT &&
+                            (assistant.text.length > 40 || assistant.reasoning.length > 120)
+                    }
+                    val stop = await(hasContentDescription("Stop generation"))
+                    capture("ollama-stream")
+                    stop.performClick()
+                    compose.waitUntil(20_000) { !model.state.value.isBusy }
+                    val state = model.state.value
+                    check(state.notice == "Generation stopped. The partial response was saved.")
+                    val partial = checkNotNull(state.conversation).messages.last()
+                    check(partial.role == Role.ASSISTANT && (partial.text.isNotBlank() || partial.reasoning.isNotBlank()))
+                    val saved = read().messages
+                    check(saved.size == 4 && saved.last().id == partial.id && saved.last().text == partial.text)
+                    check(saved.last().reasoning == partial.reasoning)
+                    await(hasText("Generation stopped. The partial response was saved.")).assertIsDisplayed()
+                    compose.onNodeWithContentDescription("Stop generation").assertDoesNotExist()
+                    await(hasContentDescription("Message")).performTextInput("Continue")
+                    await(hasContentDescription("Send message")).assertIsEnabled()
+                    await(hasContentDescription("Message")).performTextClearance()
+                    capture("ollama-stopped")
+                }
+                dispatch(ClientAction.NewChat)
+                check(model.state.value.draft == welcome)
+            }
+        } finally {
+            runBlocking { api.deleteConversation(server.endpoint, session.token, chat.id) }
+        }
+    }
+
     @Test fun stopActualStreamingResponseAndReloadPartial() = interruptLiveReply(false)
 
     @Test fun disconnectedStreamKeepsVisibleTextWithoutReplaying() = interruptLiveReply(true)
@@ -1160,7 +1254,7 @@ class ChatBetaLabTest {
                     if (disconnect) {
                         check(stopped.staleConversation && stopped.conversation?.unconfirmedReply == true)
                         check(partial.startsWith("## A readable"))
-                        check(stopped.notice?.contains("interrupted") == true)
+                        check(stopped.conversation?.recovery == ReplyRecovery.LOCAL_COPY)
                         model.dispatch(ClientAction.Send)
                         if (InstrumentationRegistry.getArguments().getString("stopAfterInterruption") == "true") {
                             val marker = File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "interrupted-lab.json")

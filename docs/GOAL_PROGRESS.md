@@ -8,16 +8,24 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 188/632 | 29.75% |
-| Verified feature parity | 94/632 | 14.87% |
-| UI completion | 84/632 | 13.29% |
+| Verified feature parity | 97/632 | 15.35% |
+| UI completion | 87/632 | 13.77% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 126/632 | 19.94% |
 | Multiplatform portability | 69/632 | 10.92% |
 
-94 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 420 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+97 VERIFIED · 91 IMPLEMENTED · 22 PARTIAL · 420 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
+
+## Android stream controls
+
+On API 37, ChatBetaLabTest.stopOllamaFromComposer stopped an actual Qwen3 8B reply on Open WebUI 0.14.0 during reasoning. A fresh server read matched the message ID, content and reasoning. Ollama recorded cancellation. Run with chatBetaLab=true and ollamaLab=true on the disposable fixture. The empty composer returned to Voice and typing a follow-up enabled Send.
+
+reloadTruncatedReplyFromComposer verified early EOF with the fixture provider. The local reply survived until explicit reload and the original question appeared once. NativeChatUiTest.incompleteReplyOffersReadOnlyRecovery covers cancelling the confirmation. Local evidence includes composer-final.log, truncated-reply.png, truncated-reload.png, ollama-stream.png and ollama-stopped.png under live-socket-1214.
+
+The compatibility lab used browser_session_lab.py --stop-task on port 18081 with a temporary non-admin account. The first attempt missed the running task on open. Subsequent runs passed the Stop dialog, empty task list, original answer ID and draft checks. See task13-final.log and legacy-stop-live-confirm.png. Concurrent tasks remain unverified.
 
 ## Android chat options
 

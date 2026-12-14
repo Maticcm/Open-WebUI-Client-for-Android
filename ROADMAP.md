@@ -15,7 +15,7 @@ Temporary conversations, active-branch export, memory management and per-message
 The next milestone focuses on reliable sign-in, chat, attachments, voice and appearance. Advanced workspace, administration, collaboration and full upstream parity remain longer-term work. Counts distinguish implemented behavior from verified journeys.
 
 <!-- core-metrics:start -->
-**Core beta: 37/37 implemented; 26/37 verified.** This priority subset is distinct from the full parity inventory below.
+**Core beta: 37/37 implemented; 29/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
 
 <!-- core-checks:start -->
@@ -39,9 +39,9 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 - [x] Retain unsent text by chat · CHAT-01.03 · verified
 - [ ] Recover after process death · CHAT-02.07 · implemented
 - [x] Stream incremental text · CHAT-03.01 · verified
-- [ ] Detect truncated stream · CHAT-03.03 · implemented
-- [ ] Cancel client stream · CHAT-04.01 · implemented
-- [ ] Cancel backend task · CHAT-04.02 · implemented
+- [x] Detect truncated stream · CHAT-03.03 · verified
+- [x] Cancel client stream · CHAT-04.01 · verified
+- [x] Cancel backend task · CHAT-04.02 · verified
 - [x] Full-text server search · CHAT-12.03 · verified
 - [x] Rename conversation · CHAT-14.01 · verified
 - [x] Delete conversation · CHAT-14.02 · verified
@@ -75,13 +75,13 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 188/632 | 29.75% |
-| Verified feature parity | 94/632 | 14.87% |
-| UI completion | 84/632 | 13.29% |
+| Verified feature parity | 97/632 | 15.35% |
+| UI completion | 87/632 | 13.77% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 126/632 | 19.94% |
 | Multiplatform portability | 69/632 | 10.92% |
 
-94 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 420 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+97 VERIFIED · 91 IMPLEMENTED · 22 PARTIAL · 420 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -155,7 +155,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Core chat and conversation management (36/102 verified)</summary>
+<details><summary>Core chat and conversation management (39/102 verified)</summary>
 
 - [x] Create saved conversation · CHAT-01.01 · verified
 - [x] Reopen saved conversation · CHAT-01.02 · verified
@@ -172,12 +172,12 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Recover after process death · CHAT-02.07 · implemented
 - [x] Stream incremental text · CHAT-03.01 · verified
 - [ ] Handle nonstreamed reply · CHAT-03.02 · implemented
-- [ ] Detect truncated stream · CHAT-03.03 · implemented
+- [x] Detect truncated stream · CHAT-03.03 · verified
 - [ ] Reconnect incomplete reply · CHAT-03.04 · partial
 - [ ] Deduplicate socket events · CHAT-03.05 · partial
 - [x] Handle socket completion · CHAT-03.06 · verified
-- [ ] Cancel client stream · CHAT-04.01 · implemented
-- [ ] Cancel backend task · CHAT-04.02 · implemented
+- [x] Cancel client stream · CHAT-04.01 · verified
+- [x] Cancel backend task · CHAT-04.02 · verified
 - [ ] Cancel background run · CHAT-04.03 · implemented
 - [ ] List unfinished tasks · CHAT-05.01 · implemented
 - [ ] Rejoin active generation · CHAT-05.02 · missing

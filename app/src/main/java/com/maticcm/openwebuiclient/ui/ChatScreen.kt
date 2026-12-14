@@ -99,6 +99,7 @@ import com.maticcm.openwebuiclient.core.canAttachRecording
 import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.ReadingPreferences
 import com.maticcm.openwebuiclient.core.Role
+import com.maticcm.openwebuiclient.core.ReplyRecovery
 import com.maticcm.openwebuiclient.core.RunProtocol
 import com.maticcm.openwebuiclient.core.ServerRuns
 import com.maticcm.openwebuiclient.core.chatQueue
@@ -209,11 +210,29 @@ internal fun ChatScreen(
             Row(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 val pending = chat?.unconfirmedReply == true
-                Text(if (pending) "Copy this reply before leaving or reloading. It may be missing from history." else "Offline · Saved copy",
-                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                var confirmReload by remember(state.sessionGeneration, chat?.id, chat?.messages?.lastOrNull()?.id) {
+                    mutableStateOf(false)
+                }
+                val explanation = when (chat?.recovery) {
+                    ReplyRecovery.LOCAL_COPY -> "Response interrupted. This reply is saved only on this device."
+                    ReplyRecovery.IN_MEMORY -> "Response interrupted. Copy this reply before leaving."
+                    ReplyRecovery.RESTORED -> "Recovered a partial reply from this device."
+                    null -> if (pending) "Save unconfirmed. Copy this reply before reloading." else "Offline · Saved copy"
+                }
+                Text(explanation, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                InkButton(if (pending) "Reload" else "Retry", { state.conversation?.let { onAction(ClientAction.OpenConversation(it.id)) } },
-                    enabled = !state.isBusy, filled = false)
+                fun reload() {
+                    confirmReload = false
+                    chat?.let { onAction(ClientAction.OpenConversation(it.id)) }
+                }
+                InkButton(if (pending) "Reload" else "Retry", {
+                    if (pending) confirmReload = true else reload()
+                }, enabled = !state.isBusy, filled = false)
+                if (pending && confirmReload) InkDialog("Reload from server?", { confirmReload = false },
+                    "Discard and reload", ::reload, enabled = !state.isBusy, destructive = true) {
+                    Text("This replaces the local reply with the server’s history. Copy anything you want to keep first.",
+                        style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
         Box(

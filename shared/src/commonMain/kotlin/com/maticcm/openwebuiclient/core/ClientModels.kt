@@ -63,6 +63,8 @@ sealed interface ReplyEvent {
     data class Reasoning(val delta: String) : ReplyEvent
     data class Sources(val citations: List<Citation>) : ReplyEvent
 }
+enum class ReplyRecovery { LOCAL_COPY, IN_MEMORY, RESTORED }
+
 data class Conversation(
     val id: String,
     val title: String,
@@ -75,6 +77,7 @@ data class Conversation(
     val supportsBranchEdits: Boolean = false,
     val unconfirmedReply: Boolean = false,
     val pendingTurns: List<PendingTurn> = emptyList(),
+    val recovery: ReplyRecovery? = null,
 )
 data class ConversationSummary(
     val id: String,
