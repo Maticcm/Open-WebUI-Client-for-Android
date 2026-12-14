@@ -24,6 +24,26 @@ class VphoneTest(unittest.TestCase):
         self.out = self.stdout.start()
         self.addCleanup(self.stdout.stop)
 
+    def test_hold_keeps_pointer_still(self):
+        with patch.object(vphone, "gesture") as gesture:
+            vphone.cli(["hold", ".25", ".45"])
+            gesture.assert_called_once_with(.25, .45, (.25, .45), 900)
+
+    def test_restart_rejects_production(self):
+        with self.assertRaises(ValueError):
+            vphone.cli(["restart-test"])
+        self.daemon.assert_not_called()
+
+    def test_restart_checks_process_identity(self):
+        bundle = vphone.TEST_BUNDLE
+        self.daemon.side_effect = [
+            json.dumps({"processes": [{"pid": 10, "bundle_id": bundle}]}),
+            json.dumps({"killed": bundle, "pids": [10]}),
+            json.dumps({"frontmost_verified": True, "pid": 11}),
+        ]
+        vphone.cli(["--local-test", "restart-test"])
+        self.assertEqual(json.loads(self.out.getvalue())["current"], 11)
+
     def test_keyboard_rejects_unsupported_text_before_contact(self):
         for text in ("", "a" * 513, "abc\ndef", "abc💬"):
             with self.assertRaises(ValueError):

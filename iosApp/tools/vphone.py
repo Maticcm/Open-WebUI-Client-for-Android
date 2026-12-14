@@ -194,10 +194,11 @@ def cli(argv=None):
         sub.add_parser(op)
     for op in ("install", "verify"):
         sub.add_parser(op).add_argument("ipa", type=Path, nargs="?")
+    sub.add_parser("restart-test", help="Terminate and relaunch only the isolated test app")
     sub.add_parser("type", help="Read one US keyboard line from stdin without pressing Return")
     sub.add_parser("shot").add_argument("output", type=Path)
     sub.add_parser("perf").add_argument("seconds", type=float, nargs="?", default=3)
-    for op in ("tap", "swipe"):
+    for op in ("tap", "swipe", "hold"):
         cmd = sub.add_parser(op)
         cmd.add_argument("x", type=float)
         cmd.add_argument("y", type=float)
@@ -211,6 +212,20 @@ def cli(argv=None):
             ipa = verified_copy(Path(folder), args.ipa, local_test=args.local_test)
             if args.op == "install":
                 print(daemon("install", ipa, "--launch", bundle))
+    elif args.op == "restart-test":
+        if not args.local_test:
+            raise ValueError("Only the disposable --local-test app may be restarted")
+        before = {item["pid"] for item in processes(TEST_BUNDLE) if item.get("bundle_id") == TEST_BUNDLE}
+        if not before:
+            raise RuntimeError("Start the disposable app before testing restart")
+        result = rpc("apps.terminate", bundle_id=TEST_BUNDLE)
+        if result.get("killed") != TEST_BUNDLE or not before.intersection(result.get("pids", [])):
+            raise RuntimeError("Could not verify test process termination")
+        time.sleep(2)
+        launched = rpc("apps.launch", bundle_id=TEST_BUNDLE)
+        if not launched.get("frontmost_verified") or not launched.get("pid") or launched["pid"] in before:
+            raise RuntimeError("Test app did not return in a fresh foreground process")
+        print(json.dumps({"previous": sorted(before), "current": launched["pid"]}))
     elif args.op == "launch":
         print(rpc("apps.launch", bundle_id=bundle))
     elif args.op == "health":
@@ -224,6 +239,8 @@ def cli(argv=None):
         type_line(sys.stdin.readline(515).rstrip("\r\n"))
     elif args.op == "tap":
         gesture(args.x, args.y)
+    elif args.op == "hold":
+        gesture(args.x, args.y, (args.x, args.y), 900)
     elif args.op == "swipe":
         gesture(args.x, args.y, args.end, args.ms)
     elif args.op == "logs":

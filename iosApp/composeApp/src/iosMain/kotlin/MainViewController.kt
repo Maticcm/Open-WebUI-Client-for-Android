@@ -27,6 +27,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.ComposeUIViewController
+import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import com.maticcm.openwebuiclient.core.*
 import kotlinx.coroutines.launch
 import platform.UIKit.UIViewController
@@ -163,7 +166,42 @@ private fun Control(symbol: Symbol, enabled: Boolean = true, onClick: () -> Unit
     }
 }
 
-private enum class Panel { History, Models }
+private enum class Panel { History, Archive, Models }
+
+@Composable
+private fun ChatActions(row: ConversationSummary, busy: Boolean, dismiss: () -> Unit,
+                        apply: (ChatOperation, String) -> Unit) {
+    var editing by remember(row.id) { mutableStateOf(false) }
+    var title by remember(row.id) { mutableStateOf(row.title) }
+    Dialog(onDismissRequest = dismiss) {
+        Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().background(Paper.current, tile)
+            .imePadding().verticalScroll(rememberScrollState()).padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label(if (editing) "Rename chat" else row.title, 17, strong = true, lines = 2,
+                    modifier = Modifier.weight(1f).padding(start = 10.dp))
+                Control(Symbol.Close, !busy, dismiss)
+            }
+            if (editing) {
+                Entry(title, "Chat title", KeyboardType.Ascii, !busy, Modifier.fillMaxWidth()) { title = it }
+                Spacer(Modifier.height(12.dp))
+                Action("Save", Modifier.fillMaxWidth(), !busy && title.isNotBlank() && title.trim() != row.title, true) {
+                    apply(ChatOperation.Rename, title.trim())
+                }
+            } else {
+                Hairline()
+                fun change(operation: ChatOperation) = apply(operation, row.title)
+                @Composable fun Choice(label: String, click: () -> Unit) {
+                    Label(label, 16, modifier = Modifier.fillMaxWidth().clip(tile)
+                        .clickable(enabled = !busy, role = SemanticRole.Button, onClick = click)
+                        .padding(12.dp))
+                }
+                Choice("Rename") { editing = true }
+                if (!row.archived) Choice(if (row.pinned) "Unpin" else "Pin") { change(ChatOperation.Pin) }
+                Choice(if (row.archived) "Restore" else "Archive") { change(ChatOperation.Archive) }
+            }
+        }
+    }
+}
 
 @Composable
 private fun Transcript(state: ClientState, chat: DarwinChat) {
@@ -176,27 +214,64 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
     val list = key(state.conversation?.id) { rememberLazyListState() }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         if (panel != null) {
-            val history = panel == Panel.History
+            val history = panel != Panel.Models
+            val archive = panel == Panel.Archive
             var query by remember(panel) { mutableStateOf("") }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Label(if (history) "Chats" else "Models", 21, strong = true,
-                    modifier = Modifier.weight(1f).padding(start = 10.dp))
-                Control(Symbol.Close) { panel = null }
+            var selectedChat by remember(panel) { mutableStateOf<ConversationSummary?>(null) }
+            var matches by remember(query) { mutableStateOf<ChatSearchPage?>(null) }
+            var searchPage by remember(query) { mutableStateOf(1) }
+            var searchError by remember(query) { mutableStateOf(false) }
+            var searching by remember(query) { mutableStateOf(false) }
+            val remote = history && !archive && query.isNotBlank()
+            LaunchedEffect(remote, query, searchPage) {
+                if (!remote) return@LaunchedEffect
+                searching = true
+                try {
+                    if (searchPage == 1) delay(280)
+                    val page = chat.search(query, searchPage)
+                    matches = matches?.append(page) ?: page
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    searchError = true
+                } finally {
+                    searching = false
+                }
             }
-            Entry(query, if (history) "Search loaded chats" else "Search models",
+            selectedChat?.let { row ->
+                ChatActions(row, !idle, { selectedChat = null }) { action, title ->
+                    scope.launch {
+                        chat.manage(row, action, title, archive)
+                        selectedChat = null
+                        if (chat.state.value.notice == null) query = ""
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Label(if (archive) "Archived" else if (history) "Chats" else "Models", 21, strong = true,
+                    modifier = Modifier.weight(1f).padding(start = 10.dp))
+                if (history) Action(if (archive) "Chats" else "Archived", enabled = idle) {
+                    panel = if (archive) Panel.History else Panel.Archive
+                    scope.launch { chat.refreshHistory(archived = !archive) }
+                }
+                Control(Symbol.Close, idle) { panel = null }
+            }
+            Entry(query, if (archive) "Filter loaded titles" else if (history) "Search chats" else "Search models",
                 KeyboardType.Ascii, true, Modifier.fillMaxWidth()) { query = it }
             state.notice?.let { Label(it, 14, modifier = Modifier.padding(10.dp)) }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 10.dp)) {
                 if (history) {
-                    val results = state.history.filter { it.title.contains(query.trim(), true) }
+                    val loaded = if (archive) state.archivedHistory.orEmpty() else state.history
+                    val results = matches?.chats ?: loaded.filter { it.title.contains(query.trim(), true) }
+                    if (searchError) item { Label("Server search failed. Showing available matches.", 14, secondary = true) }
                     if (results.isEmpty()) item {
-                        Label(if (!idle) "Loading chats…" else "No chats here", secondary = true,
+                        Label(if (!idle || searching) "Loading chats…" else "No chats here", secondary = true,
                             modifier = Modifier.padding(14.dp))
                     }
                     for (pinned in listOf(true, false)) {
                         val group = results.filter { it.pinned == pinned }
                         if (group.isNotEmpty()) item {
-                            Label(if (pinned) "Pinned" else "Recent", 14, strong = true, secondary = true,
+                            Label(if (pinned) "Pinned" else if (remote) "Matches" else if (archive) "Archived chats" else "Recent", 14, strong = true, secondary = true,
                                 modifier = Modifier.padding(12.dp))
                         }
                         items(group, key = { it.id }) { row ->
@@ -204,16 +279,19 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
                             Label(row.title.ifBlank { "Untitled chat" }, 16, strong = active, lines = 1,
                                 modifier = Modifier.fillMaxWidth().clip(tile)
                                     .background(Ink.current.copy(alpha = if (active) .08f else 0f))
-                                    .clickable(enabled = idle) {
+                                    .combinedClickable(enabled = idle, onLongClickLabel = "Chat actions",
+                                        onLongClick = { selectedChat = row }, onClick = {
                                         scope.launch {
                                             chat.openConversation(row.id)
                                             if (chat.state.value.notice == null) panel = null
                                         }
-                                    }.padding(12.dp))
+                                    }).padding(12.dp))
                         }
                     }
-                    next?.let { page -> item {
-                        Action("Load more", Modifier.fillMaxWidth(), idle) { scope.launch { chat.refreshHistory(page) } }
+                    (if (remote) matches?.nextPage else next)?.let { page -> item {
+                        Action("Load more", Modifier.fillMaxWidth(), idle && !searching) {
+                            if (remote) searchPage = page else scope.launch { chat.refreshHistory(page, archive) }
+                        }
                     } }
                 } else {
                     items(state.models.filter { it.name.contains(query.trim(), true) || it.id.contains(query.trim(), true) },
@@ -251,8 +329,14 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
                 panel = Panel.History
                 scope.launch { chat.refreshHistory() }
             }
-            Action((state.selectedModel?.name ?: "Choose model") + "  ⌄",
-                Modifier.weight(1f), enabled = idle) { panel = Panel.Models }
+            Column(Modifier.weight(1f).clip(tile).clickable(enabled = idle, role = SemanticRole.Button) {
+                panel = Panel.Models
+            }.heightIn(min = 46.dp).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center) {
+                val title = state.conversation?.title?.takeUnless { temporary }
+                Label(title ?: (state.selectedModel?.name ?: "Choose model") + "  ⌄", 16, strong = true, lines = 1)
+                if (title != null) Label((state.selectedModel?.name ?: "Choose model") + "  ⌄", 13,
+                    secondary = true, lines = 1)
+            }
             Control(Symbol.Compose, idle) { chat.newChat() }
         }
         if (temporary) Label("Temporary chat · Not saved", 14, secondary = true,
@@ -306,6 +390,7 @@ private fun Prompt(text: String) {
 private fun Reply(message: ChatMessage, streaming: Boolean, interrupted: Boolean) {
     var expanded by remember(message.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        message.modelId?.let { Label(it, 13, secondary = true, lines = 1) }
         if (interrupted) {
             Label("Partial reply · Not confirmed", 14, secondary = true)
         }

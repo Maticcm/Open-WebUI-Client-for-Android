@@ -109,57 +109,79 @@ internal class DarwinChat(persist: Boolean = true) {
         return checkNotNull(current.value.activeProfile).endpoint.baseUrl + "/api/v1/chats/" + id
     }
 
-    private suspend fun read(id: String): JsonObject {
-        val data = http.get(path(id)) { bearerAuth(checkNotNull(account).token) }.payload()
-        if (data["id"]?.jsonPrimitive?.content != id) throw branchConflictError()
-        return data
-    }
-
-    private fun branchConflictError() = ApiException(409, "Conversation changed. Reopen it before sending.")
+    private val conversations = ConversationRepository(ConversationTransport { parts, body, delete ->
+        val url = path(parts.first()) + parts.drop(1).joinToString("") { "/$it" }
+        http.request(url) {
+            method = when {
+                delete -> HttpMethod.Delete
+                body != null -> HttpMethod.Post
+                else -> HttpMethod.Get
+            }
+            bearerAuth(checkNotNull(account).token)
+            if (body != null) {
+                contentType(ContentType.Application.Json)
+                setBody(body.toString())
+            }
+        }.jsonBody()
+    }, ::safeSource)
 
     suspend fun openConversation(id: String) = request {
-        val conversation = withContext(Dispatchers.Default) { read(id).readConversationGraph(::safeSource) }
+        val conversation = withContext(Dispatchers.Default) { conversations.load(id) }
         switchTo(conversation)
     }
 
-    suspend fun refreshHistory(page: Int = 1) = request { history(page) }
+    suspend fun refreshHistory(page: Int = 1, archived: Boolean = false) = request { history(page, archived) }
 
-    private suspend fun history(page: Int) {
+    private suspend fun history(page: Int, archived: Boolean = false) {
         val base = checkNotNull(current.value.activeProfile).endpoint.baseUrl + "/api/v1/chats/"
         val token = checkNotNull(account).token
-        val rows = http.get(base) {
+        val rows = http.get(if (archived) base + "archived" else base) {
             bearerAuth(token)
             parameter("page", page)
-            parameter("include_folders", true)
-        }.jsonBody().jsonArray.map { it.jsonObject.chatSummary() }
-        val pinned = if (page == 1) http.get(base + "pinned") {
-            bearerAuth(token)
-        }.jsonBody().jsonArray.map { it.jsonObject.chatSummary().copy(pinned = true) }
-        else current.value.history
-        val combined = (pinned + rows).distinctBy { it.id }
-        more.value = (page + 1).takeIf { rows.size >= 60 && (page == 1 || combined.size > pinned.size) }
-        current.update { it.copy(history = combined) }
+            if (!archived) parameter("include_folders", true)
+        }.jsonBody().jsonArray.map { it.jsonObject.chatSummary().copy(archived = archived) }
+        val prior = when {
+            page > 1 -> if (archived) current.value.archivedHistory.orEmpty() else current.value.history
+            archived -> emptyList()
+            else -> http.get(base + "pinned") { bearerAuth(token) }.jsonBody()
+                .jsonArray.map { it.jsonObject.chatSummary().copy(pinned = true) }
+        }
+        val combined = (prior + rows).distinctBy { it.id }
+        more.value = (page + 1).takeIf { rows.size >= 60 && (page == 1 || combined.size > prior.size) }
+        current.update { if (archived) it.copy(archivedHistory = combined) else it.copy(history = combined) }
     }
 
-    private suspend fun append(base: Conversation?, message: ChatMessage, model: String): Conversation =
-        withContext(Dispatchers.Default) {
-            val raw = base?.let { read(it.id) }
-            val latest = raw?.readConversationGraph(::safeSource)
-            if (raw?.get("write_access") == JsonPrimitive(false)) throw ApiException(403, "This chat is read-only.")
-            if (latest?.messages?.map { it.id to it.text } != base?.messages?.map { it.id to it.text })
-                throw branchConflictError()
-            val next = (latest ?: Conversation("", message.text.lineSequence().first().take(72), emptyList()))
-                .copy(messages = latest?.messages.orEmpty() + message, modelId = model)
-            val result = http.post(path(base?.id ?: "new")) {
-                bearerAuth(checkNotNull(account).token)
-                contentType(ContentType.Application.Json)
-                setBody(next.chatPatch(raw, Clock.System.now().toEpochMilliseconds()).toString())
-            }.payload().readConversationGraph(::safeSource)
-            if ((base != null && result.id != base.id) || result.messages.lastOrNull()?.id != message.id)
-                throw branchConflictError()
-            result
-        }
+    suspend fun search(text: String, page: Int): ChatSearchPage {
+        val server = checkNotNull(current.value.activeProfile).endpoint
+        val rows = http.get(server.baseUrl + "/api/v1/chats/search") {
+            bearerAuth(checkNotNull(account).token)
+            parameter("text", text.trim())
+            parameter("page", page)
+        }.jsonBody().jsonArray.map { it.jsonObject.chatSummary() }
+        return ChatSearchPage.fromServer(rows, page)
+    }
 
+    suspend fun manage(row: ConversationSummary, action: ChatOperation, title: String, archived: Boolean) = request {
+        val changed = withContext(Dispatchers.Default) {
+            when (action) {
+                ChatOperation.Pin -> conversations.pin(row.id, !row.pinned)
+                ChatOperation.Archive -> conversations.archive(row.id, !row.archived)
+                ChatOperation.Rename -> row.copy(title = conversations.rename(row.id, title).title)
+            }
+        }
+        current.update { state ->
+            val active = state.conversation
+            if (active?.id == changed.id) state.copy(conversation = active.copy(
+                title = changed.title, pinned = changed.pinned, archived = changed.archived
+            )) else state
+        }
+        history(1, archived)
+    }
+
+    private suspend fun append(base: Conversation?, message: ChatMessage, model: String) =
+        withContext(Dispatchers.Default) {
+            conversations.append(base, message, model, Clock.System.now().toEpochMilliseconds())
+        }
 
     suspend fun disconnect() = request {
         if (!ephemeral.value && !SessionStore.clear()) throw ApiException(null, "Unlock your phone and try signing out again.")
@@ -288,6 +310,7 @@ internal class DarwinChat(persist: Boolean = true) {
             val base = previous ?: Conversation("temporary", "Temporary chat", emptyList())
             base.copy(messages = base.messages + prompt, modelId = model.id)
         } else append(previous, prompt, model.id)
+        if (!temporary && previous == null) drafts.remove("")
         val messages = saved.messages
         val assistant = ChatMessage(NSUUID().UUIDString, Role.ASSISTANT, "", modelId = model.id)
         val answer = StringBuilder()
@@ -377,3 +400,5 @@ private suspend fun HttpResponse.readReplies(emit: (List<ReplyEvent>) -> Unit) {
     }
     decoder.end()
 }
+
+internal enum class ChatOperation { Pin, Archive, Rename }

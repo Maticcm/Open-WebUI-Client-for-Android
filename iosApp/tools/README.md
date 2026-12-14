@@ -30,3 +30,7 @@ Use the disposable local-test bundle with the fixture model. Send two short, uni
 Run `python -B iosApp/tools/verify_history.py "first prompt" "second prompt"` with `OWUI_LAB_EMAIL` set to the disposable account. The tool asks for its password privately or accepts `OWUI_LAB_PASSWORD` from the process environment. It uses a fresh session on loopback port 18080 and checks the active graph, roles, IDs, model and completed text without logging chat contents. It does not modify chats or certify UI behavior. A temporary chat with a different title should be absent.
 
 Run `python -B -m unittest discover -s iosApp/tools -p 'test_*.py'` to test the verifier and vphone controls offline.
+
+For a long press, use `python -B iosApp/tools/vphone.py hold 0.3 0.25` after confirming the row position in a fresh capture. For a cold relaunch, use `python -B iosApp/tools/vphone.py --local-test restart-test`. It checks that the old process belongs to the isolated test bundle and that a different process came to the foreground. Sign in again before checking history.
+
+After renaming, add `--title "current title"` to the history check. Use `--collection pinned` or `--collection archived` to verify membership in the corresponding server collection and confirm both turns survived the operation.
