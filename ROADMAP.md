@@ -4,7 +4,7 @@ Beta 1 focuses on connecting a server and completing a text conversation. The [t
 
 ## Parallel development
 
-Android remains the release baseline. On iPhone the first milestone is a signed-device test of launch, HTTPS sign-in, model selection and a temporary conversation. Next come session recovery, streamed replies and server history, then attachments, appearance and voice. See the [platform checklist](docs/PLATFORMS.md).
+Android remains the release baseline. The virtual iPhone can create and reopen saved conversations. Next verify HTTPS sign-in and Keychain restoration on a signed device, protect interrupted saves and add conversation management. Attachments, appearance and voice remain open. See the [platform checklist](docs/PLATFORMS.md).
 
 ## Core beta priorities
 

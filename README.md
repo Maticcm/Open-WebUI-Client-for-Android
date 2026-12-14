@@ -88,7 +88,7 @@ Open pull requests against `main`. Include tests and screenshots when relevant. 
 
 ## Known limitations
 
-OIDC-only login, realtime voice, advanced collaboration and full administration are outside the verified beta scope. The [experimental iPhone client](https://github.com/Maticcm/OpenWebUI-Mobile/tree/ios/iosApp) is in development. Sign-in and temporary chat have been tested on a virtual iPhone with a local test build. Physical iPhone verification is pending. See the [roadmap](ROADMAP.md) for current gaps.
+OIDC-only login, realtime voice, advanced collaboration and full administration are outside the verified beta scope. The [experimental iPhone client](https://github.com/Maticcm/OpenWebUI-Mobile/tree/ios/iosApp) is in development. A local iPhone test build created and reopened a saved chat on Open WebUI 0.14.0. Android and the web interface displayed both turns. Physical iPhone verification is pending. See the [roadmap](ROADMAP.md) for current gaps.
 
 ## License and attribution
 

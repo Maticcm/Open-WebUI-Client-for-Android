@@ -5,7 +5,19 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Platform | Implementation | Runtime verification | UI and UX | Motion |
 |---|---|---|---|---|
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
-| iOS | Password sign-in, model list, temporary chat and Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
+| iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
+
+## Saved conversations on 14 December 2026
+
+The isolated vphone run 20261214-090300 used iOS 27.0.1, Open WebUI 0.14.0 and the deterministic fixture model. Local-test IPA SHA-256 `654e432453bea6452382f314b19081d7ee244ed5c40a1b5c6e8f7661a03a1a69` used the canonical graph codec from main 1bcacc7 in an external staging directory. [Automatic sync](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49238933708) passed both platforms. A Git diff confirmed identical shared sources, tests and Gradle catalog before the [iPhone implementation](https://github.com/Maticcm/OpenWebUI-Mobile/commit/c135877) landed. The final partial-reply label was revised after the device run.
+
+- Signed in and sent two turns. An independent API session verified four unique linked nodes, roles, model IDs and completed replies. See `first.jpg` and `second.jpg`.
+- Terminated PID 385, launched PID 529 and signed in again. Reopening the title in Chats restored both turns. See `restart.jpg` and `reopened.jpg`. The test variant deliberately has no saved session.
+- A different API session renamed the chat. Opening Chats picked up the title. The draft survived switching to a new chat, a different model and a temporary chat. Reopening the saved chat restored the original model and draft. See `remote.jpg`, `draft.jpg`, `models.jpg`, `temp-reply.jpg`, `search.jpg` and `back.jpg`.
+- The official web search preview displayed both prompts and both replies. The Android Pixel 10 API 37.2 opened the renamed chat from Recent and displayed the full transcript. See `android.png`. Android used dark mode and iOS light. The iPhone still needs matching response actions, chat title and composer controls.
+- No application crash reports were returned. The guest sampled 111,869,952 resident bytes and 0.38% of one guest CPU core over three idle seconds. No physical performance inference is possible.
+
+This checks a remote rename, not concurrent text edits, live socket events or interrupted-generation recovery. The web preview and Android checks were performed after the remote rename. The full ordered acceptance journey remains open.
 
 ## Evidence from 13 December 2026
 
@@ -56,12 +68,12 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 4/632 | 0.63% |
-| Runtime verified | 0/632 | 0.00% |
+| Implementation | 7/632 | 1.11% |
+| Runtime verified | 4/632 | 0.63% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
-| Automated coverage | 0/632 | 0.00% |
-| Verified against implemented Android features | 0/171 | 0.00% |
+| Automated coverage | 1/632 | 0.16% |
+| Verified against implemented Android features | 4/171 | 2.34% |
 | Matched cross-platform comparisons | 0/171 | 0.00% |
 <!-- ios-coverage:end -->
 
