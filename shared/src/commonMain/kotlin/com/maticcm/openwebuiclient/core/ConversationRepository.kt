@@ -1,0 +1,82 @@
+package com.maticcm.openwebuiclient.core
+
+import kotlinx.serialization.json.*
+
+/** Per-account transport. Pass path segments separately so URL prefixes and escaping stay native. */
+fun interface ConversationTransport {
+    suspend fun exchange(path: List<String>, body: JsonObject?, delete: Boolean): JsonElement
+}
+
+class ConversationRepository(
+    private val transport: ConversationTransport,
+    private val normalizeCitation: (String) -> String?,
+) {
+    private suspend fun call(id: String, body: JsonObject? = null, operation: String? = null): JsonObject {
+        require(id.isNotBlank())
+        val result = transport.exchange(listOfNotNull(id, operation), body, false) as? JsonObject
+            ?: invalid()
+        if (result["id"] != JsonPrimitive(id)) invalid()
+        return result
+    }
+
+    private fun invalid(): Nothing = throw ApiException(null, "The server returned an unexpected response.")
+
+    suspend fun load(id: String) = call(id).readConversationGraph(normalizeCitation)
+
+    suspend fun rename(id: String, title: String): Conversation {
+        require(title.isNotBlank())
+        val body = buildJsonObject { putJsonObject("chat") { put("title", title.trim()) } }
+        return call(id, body).readConversationGraph(normalizeCitation)
+    }
+
+    suspend fun pin(id: String, target: Boolean) = flag(id, "pin", target) { it.pinned }
+    suspend fun archive(id: String, target: Boolean) = flag(id, "archive", target) { it.archived }
+
+    private suspend fun flag(
+        id: String, operation: String, target: Boolean, current: (ConversationSummary) -> Boolean,
+    ): ConversationSummary {
+        val chat = call(id).chatSummary()
+        if (current(chat) == target) return chat
+        // Both endpoints toggle. A missing acknowledgement must never replay the mutation.
+        return call(id, buildJsonObject {}, operation).chatSummary()
+    }
+
+    suspend fun delete(id: String) {
+        require(id.isNotBlank())
+        if (transport.exchange(listOf(id), null, true) != JsonPrimitive(true))
+            throw ApiException(null, "Deletion was not confirmed. Refresh your chats before trying again.")
+    }
+
+    suspend fun save(conversation: Conversation, now: Long): Conversation {
+        val raw = conversation.id.takeIf { it.isNotEmpty() }?.let { call(it) }
+        return write(conversation, raw, now)
+    }
+
+    /** Direct streaming clients persist one new node per acknowledgement. */
+    suspend fun append(base: Conversation?, message: ChatMessage, model: String, now: Long): Conversation {
+        val raw = base?.let { call(it.id) }
+        if (raw?.get("write_access") == JsonPrimitive(false))
+            throw ApiException(403, "This chat is read-only.")
+        val latest = raw?.readConversationGraph(normalizeCitation)
+        if (latest != null && base != null && (latest.messages.size != base.messages.size ||
+                latest.messages.indices.any { index ->
+                    val old = base.messages[index]
+                    val fresh = latest.messages[index]
+                    old.id != fresh.id || old.role != fresh.role || old.text != fresh.text ||
+                        old.attachments != fresh.attachments
+                })) conflict()
+        val previous = latest ?: Conversation("", message.text.lineSequence().first().take(72), emptyList())
+        val next = previous.copy(messages = previous.messages + message, modelId = model)
+        return write(next, raw, now).also { if (it.messages.lastOrNull()?.id != message.id) conflict() }
+    }
+
+    private fun conflict(): Nothing = throw ApiException(409, "Conversation changed. Reopen it before sending.")
+
+    private suspend fun write(chat: Conversation, raw: JsonObject?, now: Long): Conversation {
+        val body = chat.chatPatch(raw, now)
+        val result = if (raw == null) {
+            transport.exchange(listOf("new"), body, false) as? JsonObject ?: invalid()
+        } else call(chat.id, body)
+        return result.readConversationGraph(normalizeCitation)
+    }
+}

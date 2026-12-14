@@ -18,6 +18,8 @@ import com.maticcm.openwebuiclient.core.passwordRequest
 import com.maticcm.openwebuiclient.core.ChatPermissions
 import com.maticcm.openwebuiclient.core.ChatSearchPage
 import com.maticcm.openwebuiclient.core.Conversation
+import com.maticcm.openwebuiclient.core.ConversationRepository
+import com.maticcm.openwebuiclient.core.ConversationTransport
 import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.OpenWebUiGateway
 import com.maticcm.openwebuiclient.core.ReplyEvent
@@ -578,34 +580,19 @@ class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChan
         (item as? JsonObject)?.takeIf { !it.string("id").isNullOrBlank() }?.toConversationSummary()
     }
 
+    private fun conversations(server: ServerEndpoint, token: String) = ConversationRepository(
+        ConversationTransport { path, body, delete ->
+            request(server, CHAT_PATH + path, token, body = body, delete = delete)
+        }, ::normalizeCitationUrl,
+    )
+
     override suspend fun setConversationPinned(
-        server: ServerEndpoint,
-        token: String,
-        id: String,
-        pinned: Boolean,
-    ): ConversationSummary = setChatFlag(server, token, id, operation = "pin", target = pinned) { it.pinned }
+        server: ServerEndpoint, token: String, id: String, pinned: Boolean,
+    ) = withChatAccess(server, token) { conversations(server, token).pin(id, pinned) }
 
     override suspend fun setConversationArchived(
-        server: ServerEndpoint,
-        token: String,
-        id: String,
-        archived: Boolean,
-    ): ConversationSummary = setChatFlag(server, token, id, operation = "archive", target = archived) { it.archived }
-
-    private suspend fun setChatFlag(
-        server: ServerEndpoint,
-        token: String,
-        id: String,
-        operation: String,
-        target: Boolean,
-        currentValue: (ConversationSummary) -> Boolean,
-    ): ConversationSummary = withChatAccess(server, token) {
-        val current = readConversation(server, token, id).toConversationSummary()
-        if (currentValue(current) == target) return@withChatAccess current
-        // These endpoints toggle the stored flag. Never replay the POST after an ambiguous failure.
-        request(server, CHAT_PATH + listOf(id, operation), token, body = buildJsonObject {})
-            .objectValue().toConversationSummary().also { if (it.id != id) throw invalidResponse() }
-    }
+        server: ServerEndpoint, token: String, id: String, archived: Boolean,
+    ) = withChatAccess(server, token) { conversations(server, token).archive(id, archived) }
 
     private suspend fun <T> withChatAccess(
         server: ServerEndpoint, token: String, change: suspend () -> T,
@@ -621,7 +608,7 @@ class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChan
     }
 
     override suspend fun loadConversation(server: ServerEndpoint, token: String, id: String): Conversation =
-        withChatAccess(server, token) { readConversation(server, token, id).toConversation() }
+        withChatAccess(server, token) { conversations(server, token).load(id) }
 
     override suspend fun saveEditedTurn(
         server: ServerEndpoint, token: String, source: Conversation, messageId: String, replacement: ChatMessage,
@@ -697,25 +684,13 @@ class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChan
     override suspend fun renameConversation(
         server: ServerEndpoint, token: String, id: String, title: String,
     ): Conversation = withChatAccess(server, token) {
-        require(id.isNotBlank() && title.isNotBlank())
-        // Never reconstruct history from an older snapshot when only the title changed.
-        val payload = buildJsonObject { put("chat", buildJsonObject { put("title", title.trim()) }) }
-        val result = request(server, CHAT_PATH + id, token, body = payload).objectValue()
-        if (result.requiredString("id") != id) throw invalidResponse()
-        result.toConversation()
+        conversations(server, token).rename(id, title)
     }
 
     override suspend fun saveConversation(
-        server: ServerEndpoint,
-        token: String,
-        conversation: Conversation,
+        server: ServerEndpoint, token: String, conversation: Conversation,
     ): Conversation = withChatAccess(server, token) {
-        val existing = conversation.id.takeIf(String::isNotEmpty)?.let { readConversation(server, token, it) }
-        val payload = conversation.toChatPayload(existing)
-        val path = CHAT_PATH + (existing?.requiredString("id") ?: "new")
-        val result = request(server, path, token, body = payload).objectValue()
-        if (existing != null && result.requiredString("id") != conversation.id) throw invalidResponse()
-        result.toConversation()
+        conversations(server, token).save(conversation, System.currentTimeMillis())
     }
 
     override suspend fun deleteMessage(server: ServerEndpoint, token: String, chatId: String, messageId: String): Conversation {
@@ -730,9 +705,7 @@ class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChan
 
     override suspend fun deleteConversation(server: ServerEndpoint, token: String, id: String) =
         withChatAccess(server, token) {
-            if (request(server, CHAT_PATH + id, token, delete = true) != JsonPrimitive(true)) {
-                throw ApiException(null, "Deletion was not confirmed. Refresh your chats before trying again.")
-            }
+            conversations(server, token).delete(id)
         }
 
     override fun streamReply(
