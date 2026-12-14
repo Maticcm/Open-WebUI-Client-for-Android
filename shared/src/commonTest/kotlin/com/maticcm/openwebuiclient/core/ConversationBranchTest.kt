@@ -5,6 +5,20 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class ConversationBranchTest {
+    @Test fun revisionNeedsExplicitApprovalOfUpdatedTextAndCannotMoveToAnotherTurn() {
+        val message = ChatMessage("m", Role.USER, "Original")
+        val chat = Conversation("c", "Topic", listOf(message), supportsBranchEdits = true)
+        val edit = ClientAction.EditTurn("c", "m", "My version", message.text, message.role)
+        assertEquals(true, edit.matches(chat))
+        val updated = chat.copy(messages = listOf(message.copy(text = "Remote")))
+        assertEquals(false, edit.matches(updated))
+        assertEquals(true, edit.copy(baseText = "Remote").matches(updated))
+        assertEquals(false, edit.matches(chat.copy(id = "another")))
+        assertEquals(false, edit.matches(chat.copy(messages = emptyList())))
+        assertEquals(false, edit.matches(chat.copy(messages = listOf(message.copy(role = Role.ASSISTANT)))))
+        assertEquals(false, edit.matches(chat.copy(messages = listOf(message.copy(id = "other")))))
+    }
+
     @Test fun interruptedReplyRequiresTheSameUnansweredPrompt() {
         val user = ChatMessage("u", Role.USER, "Question")
         val chat = Conversation("c", "Topic", listOf(user))

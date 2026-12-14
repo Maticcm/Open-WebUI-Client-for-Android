@@ -129,6 +129,7 @@ data class ClientState(
     val pendingUserSave: Boolean = false,
     val draft: String = "",
     val alternateDrafts: List<EditorDraft> = emptyList(),
+    val savedEditCount: Long = 0,
     val chatEditAllowed: Boolean = false,
     val chatDeleteMessageAllowed: Boolean = false,
     val chatDeleteResponseAllowed: Boolean = false,
@@ -136,6 +137,7 @@ data class ClientState(
     val fileUploadAllowed: Boolean = false,
     val draftAttachments: List<ChatAttachment> = emptyList(),
     val attachmentProgress: AttachmentProgress? = null,
+    val recordingUploadFailed: Boolean = false,
     val attachmentError: String? = null,
     val isSending: Boolean = false,
     val isBusy: Boolean = false,
@@ -180,6 +182,7 @@ sealed interface ClientAction {
     data object SignOut : ClientAction
     data object DismissNotice : ClientAction
     data object CancelUpload : ClientAction
+    data object RetryRecording : ClientAction
     data object DismissAttachmentError : ClientAction
     data class Draft(val text: String) : ClientAction
     data class AttachFiles(
@@ -197,7 +200,13 @@ sealed interface ClientAction {
     data class RefreshConversation(val id: String) : ClientAction
     data class OpenConversation(val id: String) : ClientAction
     data class DeleteMessage(val chatId: String, val messageId: String) : ClientAction
-    data class EditTurn(val id: String, val messageId: String, val text: String) : ClientAction
+    data class EditTurn(
+        val id: String, val messageId: String, val text: String, val baseText: String, val role: Role,
+    ) : ClientAction {
+        fun matches(chat: Conversation): Boolean = id == chat.id && chat.messages.any {
+            it.id == messageId && it.role == role && it.text == baseText && it.attachments.isEmpty()
+        }
+    }
     data class SelectBranch(val id: String, val fromMessageId: String, val toMessageId: String) : ClientAction
     data class CloneConversation(val id: String) : ClientAction
     data class ForkConversation(val id: String, val messageId: String) : ClientAction

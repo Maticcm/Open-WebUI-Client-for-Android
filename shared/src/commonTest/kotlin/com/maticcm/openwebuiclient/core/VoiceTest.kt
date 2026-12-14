@@ -18,6 +18,23 @@ class VoiceTest {
         }).canAttachRecording())
     }
 
+    @Test fun retryIsBoundToOneEditorAndSession() = kotlinx.coroutines.test.runTest {
+        val state = ClientState(destination = Destination.CHAT,
+            activeProfile = ServerProfile("server", "Server", ServerEndpoint("https://example.test")),
+            captureSessionId = "owner", fileUploadAllowed = true, selectedModel = ChatModel("voice", "Voice"))
+        val source = RecordedAudioSource(listOf(byteArrayOf(1, 2)))
+        val upload = ClientAction.AttachFiles("server", listOf(source), "owner", null)
+        val pending = RecordingRetry(upload, state.sessionGeneration)
+        assertTrue(pending.matches(state.copy(draft = "keep this")))
+        assertFalse(pending.matches(state.copy(sessionGeneration = 2)))
+        assertFalse(pending.matches(state.copy(captureSessionId = "another")))
+        assertFalse(pending.matches(state.copy(activeProfile = null)))
+        assertFalse(RecordingRetry(upload.copy(captureChatId = "other"), 0).matches(state))
+        assertContentEquals(source.read().bytes, source.read().bytes)
+        pending.dispose()
+        assertFailsWith<ApiException> { source.read() }
+    }
+
     @Test fun recordingOutlivesCaptureUntilUploadFinishes() = kotlinx.coroutines.test.runTest {
         val frames = mutableListOf(byteArrayOf(1, 2), byteArrayOf(3, 4))
         val source = RecordedAudioSource(frames)

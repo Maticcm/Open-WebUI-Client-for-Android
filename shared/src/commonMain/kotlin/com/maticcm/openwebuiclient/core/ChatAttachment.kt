@@ -30,6 +30,16 @@ fun ClientState.canAttachRecording(): Boolean =
         canAttachFiles && !pendingUserSave && !staleConversation && !isBusy && !isStreaming &&
         !restoringSession && !isSending && attachmentProgress == null && draftAttachments.size < MaxDraftAttachments
 
+/** One failed microphone upload. Never persist PCM or expose it in the UI state. */
+class RecordingRetry(val upload: ClientAction.AttachFiles, private val generation: Long) {
+    fun matches(state: ClientState): Boolean =
+        state.destination == Destination.CHAT && state.sessionGeneration == generation &&
+            upload.profileId == state.activeProfile?.id && upload.captureSessionId != null &&
+            upload.captureSessionId == state.captureSessionId && upload.captureChatId == state.conversation?.id
+
+    fun dispose() = upload.sources.forEach { it.dispose() }
+}
+
 /** Raw PCM stays in memory until the existing attachment pipeline encodes it for upload. */
 class RecordedAudioSource(frames: List<ByteArray>) : AttachmentSource {
     private val samples = frames.toMutableList()
