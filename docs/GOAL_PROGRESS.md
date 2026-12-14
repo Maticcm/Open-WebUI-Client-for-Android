@@ -8,18 +8,20 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 69/632 | 10.92% |
-| UI completion | 68/632 | 10.76% |
+| Verified feature parity | 70/632 | 11.08% |
+| UI completion | 69/632 | 10.92% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 97/632 | 15.35% |
 | Multiplatform portability | 46/632 | 7.28% |
 
-69 VERIFIED · 102 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+70 VERIFIED · 101 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
+
+- CHAT-06.02 passed with the slow queue fixture. The draft test initially timed out closing the sheet after screenshot capture. Entering the draft immediately after reorder and rerunning without capture verified that the server received only the original turn. See [iPhone audit](IOS_AUDIT.md) for separate iOS gates.
 
 - CHAT-06.01 and CHAT-06.04 passed on the disposable Pixel 10 API 37.2 with Open WebUI 0.14.0. Local evidence in `queue-20261214` includes `live.log`, `final-light.log`, and the light and dark sheet and confirmation screenshots. The earlier dark run captured UI but exceeded its deadline. Immediate generation, files and lost acknowledgements still need live checks.
 - To reproduce, enable `chatBetaLab` for ChatBetaLabTest with a signed-in owner. The provider should answer “Show the slow queue demo” with the scroll demo’s 20 sections in 36-character chunks at 800 ms intervals. Use `captureQueue=true` to capture the controls and `queueTheme=light` to override a dark device preference.

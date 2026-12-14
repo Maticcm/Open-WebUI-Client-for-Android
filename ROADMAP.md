@@ -71,13 +71,13 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 69/632 | 10.92% |
-| UI completion | 68/632 | 10.76% |
+| Verified feature parity | 70/632 | 11.08% |
+| UI completion | 69/632 | 10.92% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 97/632 | 15.35% |
 | Multiplatform portability | 46/632 | 7.28% |
 
-69 VERIFIED · 102 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+70 VERIFIED · 101 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -151,7 +151,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Core chat and conversation management (21/102 verified)</summary>
+<details><summary>Core chat and conversation management (22/102 verified)</summary>
 
 - [x] Create saved conversation · CHAT-01.01 · verified
 - [x] Reopen saved conversation · CHAT-01.02 · verified
@@ -179,7 +179,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Rejoin active generation · CHAT-05.02 · missing
 - [ ] Restore unfinished messages · CHAT-05.03 · implemented
 - [x] Queue turn · CHAT-06.01 · verified
-- [ ] Reorder queue · CHAT-06.02 · implemented
+- [x] Reorder queue · CHAT-06.02 · verified
 - [ ] Retry pending turn · CHAT-06.03 · partial
 - [x] Remove queued turn · CHAT-06.04 · verified
 - [x] Edit user text · CHAT-07.01 · verified

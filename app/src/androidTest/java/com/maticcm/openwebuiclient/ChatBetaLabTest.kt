@@ -349,6 +349,79 @@ class ChatBetaLabTest {
     }
 
     /** A second client starts a real Open WebUI 0.14 background run with its own Socket.IO connection. */
+    @Test fun reorderedLocalFollowUpsSendOnce() = localFollowUps(keepDraft = false)
+
+    @Test fun newDraftPausesLocalFollowUps() = localFollowUps(keepDraft = true)
+
+    private fun localFollowUps(keepDraft: Boolean) {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = ClientStore(context)
+        val profile = runBlocking { store.load().let { saved -> saved.profiles.single { it.id == saved.activeId } } }
+        check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080" && profile.endpoint.allowInsecure)
+        val session = runBlocking { checkNotNull(store.loadSession(profile)) }
+        val api = OpenWebUiApi()
+        val first = "Show the slow queue demo"
+        val ordered = listOf("Second note", "First note")
+        var ours: String? = null
+        try {
+            withChat { model ->
+                fun dispatch(action: ClientAction) = compose.runOnUiThread { model.dispatch(action) }
+                val ready = model.state.value
+                check(ready.conversation == null && ready.draftAttachments.isEmpty() && !ready.pendingUserSave)
+                dispatch(ClientAction.SelectModel(fixtureId))
+                check(model.state.value.selectedModel?.id == fixtureId)
+                dispatch(ClientAction.Draft(first))
+                dispatch(ClientAction.Send)
+                compose.waitUntil(30_000) { model.state.value.isStreaming }
+                val chat = checkNotNull(model.state.value.conversation)
+                check(chat.messages.first().text == first && chat.id.isNotBlank())
+                ours = chat.id
+                for (note in ordered.reversed()) {
+                    dispatch(ClientAction.Draft(note))
+                    await(hasText("Queue")).performClick()
+                    check(model.state.value.draft.isEmpty())
+                }
+                await(hasText("2 queued")).performClick()
+                await(hasContentDescription("Move follow-up 2 earlier")).performClick()
+                check(model.state.value.chatQueue.map { it.text } == ordered)
+                if (keepDraft) dispatch(ClientAction.Draft("Keep this new draft"))
+                if (args.getString("captureQueue") == "true") {
+                    compose.waitForIdle()
+                    android.os.SystemClock.sleep(400)
+                    File(context.cacheDir, "queue-local.png").outputStream().use {
+                        InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                            .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }
+                await(hasContentDescription("Close follow-ups")).performClick()
+                compose.waitUntil(90_000) {
+                    val state = model.state.value
+                    !state.isBusy && (keepDraft || state.conversation?.messages?.size == 4 || state.notice != null)
+                }
+                val finished = model.state.value
+                check(finished.notice == null && !finished.pendingUserSave) { "Unexpected save state: ${finished.notice}" }
+                val saved = runBlocking { api.loadConversation(profile.endpoint, session.token, chat.id) }
+                check(saved.messages[1].text.contains("## Section 20"))
+                val expected = if (keepDraft) listOf(first) else listOf(first, ordered.joinToString("\n\n"))
+                check(saved.messages.filter { it.role == Role.USER }.map { it.text } == expected)
+                check(saved.messages.size == expected.size * 2 && saved.messages.last().role == Role.ASSISTANT)
+                if (keepDraft) {
+                    check(finished.draft == "Keep this new draft" && finished.chatQueue.map { it.text } == ordered)
+                    await(hasText("2 paused")).assertIsDisplayed()
+                    dispatch(ClientAction.Draft(""))
+                } else check(finished.draft.isEmpty() && finished.chatQueue.isEmpty())
+                dispatch(ClientAction.NewChat)
+                if (ready.selectedModel != null) dispatch(ClientAction.SelectModel(checkNotNull(ready.selectedModel).id))
+                dispatch(ClientAction.Draft(ready.draft))
+            }
+        } finally {
+            ours?.let { runBlocking { api.deleteConversation(profile.endpoint, session.token, it) } }
+        }
+    }
+
     @Test fun removesServerFollowUpBeforeProcessing() = followServerReply(stop = false, queue = true, remove = true)
 
     @Test fun queuesFollowUpDuringRealBackgroundRun() = followServerReply(stop = false, queue = true)
