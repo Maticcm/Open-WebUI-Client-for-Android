@@ -71,13 +71,13 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 79/632 | 12.50% |
-| UI completion | 78/632 | 12.34% |
+| Verified feature parity | 82/632 | 12.97% |
+| UI completion | 81/632 | 12.82% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 102/632 | 16.14% |
+| Automated test coverage | 104/632 | 16.46% |
 | Multiplatform portability | 52/632 | 8.23% |
 
-79 VERIFIED · 92 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+82 VERIFIED · 89 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -103,14 +103,14 @@ Counts cover applicable acceptance checks. Test coverage counts checks linked to
 Checked items have verified functionality. The UI, motion, test and portability columns are assessed separately in the ledger. Expand a category to see individual checks.
 
 <!-- checks:start -->
-<details><summary>Server connections (4/11 verified)</summary>
+<details><summary>Server connections (7/11 verified)</summary>
 
 - [x] Save server profile · CONNECT-01.01 · verified
-- [ ] Switch server · CONNECT-01.02 · implemented
-- [ ] Remove server · CONNECT-01.03 · implemented
+- [x] Switch server · CONNECT-01.02 · verified
+- [x] Remove server · CONNECT-01.03 · verified
 - [x] Probe version · CONNECT-01.04 · verified
 - [x] Explicit HTTP consent · CONNECT-01.05 · verified
-- [ ] Keep proxy prefix · CONNECT-01.06 · implemented
+- [x] Keep proxy prefix · CONNECT-01.06 · verified
 - [ ] Bind encrypted tokens to server identity · CONNECT-01.07 · implemented
 - [x] Prevent cross-account draft reuse · CONNECT-01.08 · verified
 - [ ] Load authenticated config · CONNECT-02.01 · missing

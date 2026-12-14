@@ -482,10 +482,10 @@ internal class ClientViewModel(
         }
         store.saveProfiles(profiles, profile.id)
         update { it.copy(profiles = profiles) }
-        activate(profile, justChecked = existing == null)
+        activate(profile)
     }
 
-    private suspend fun activate(profile: ServerProfile, justChecked: Boolean = false) {
+    private suspend fun activate(profile: ServerProfile) {
         draftWrite?.join()
         val switchingServers = current.activeProfile?.id?.let { it != profile.id } == true
         cache.clear()
@@ -509,7 +509,9 @@ internal class ClientViewModel(
                 workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
                 draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
                 attachmentError = null,
-                restoringSession = !justChecked, destination = Destination.SIGN_IN,
+                // A version probe says nothing about which sign-in methods are available.
+                // Keep the form hidden until the session and capabilities have been checked.
+                restoringSession = true, destination = Destination.SIGN_IN,
             )
         }
         if (profile.requiresHttpConsent()) {

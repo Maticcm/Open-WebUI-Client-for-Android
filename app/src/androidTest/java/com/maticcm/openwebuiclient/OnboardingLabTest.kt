@@ -125,6 +125,64 @@ class OnboardingLabTest {
         compose.onNodeWithContentDescription("Password").assertDoesNotExist()
     }
 
+    /** Two routes on a loopback-only reverse proxy. Neither route allows unprefixed requests. */
+    @Test fun switchAndRemovePrefixedServers() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("prefixLab") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.packageName == "com.maticcm.openwebuiclient.onboardinglab")
+        val store = ClientStore(context)
+        fun saved() = runBlocking { store.load() }
+        check(saved().profiles.isEmpty())
+        val home = "http://10.0.2.2:18089/home/chat"
+        val work = "http://10.0.2.2:18089/work/chat"
+        fun verifyAddress(url: String) {
+            field("Email")
+            await(hasText(url)).assertIsDisplayed()
+            val state = saved()
+            val active = state.profiles.single { it.id == state.activeId }
+            check(active.endpoint.baseUrl.trimEnd('/') == url && active.endpoint.allowInsecure)
+        }
+        fun add(name: String, url: String) {
+            field("Server address").performTextReplacement("$url/")
+            button("Allow HTTP").assertIsOff().tap()
+            button("Add a name").tap()
+            field("Name (optional)").performTextReplacement(name)
+            button("Connect").tap()
+            verifyAddress(url)
+        }
+        fun backToServers() {
+            await(hasContentDescription("Back") and isEnabled()).tap()
+            button("Add server").assertIsDisplayed()
+        }
+        openActivity {
+            val mode = if (InstrumentationRegistry.getArguments().getString("dark") == "true") "Dark" else "Light"
+            button(mode).tap()
+            button(mode).assertIsSelected()
+            button("Get started").tap()
+            add("Home", home)
+            backToServers()
+            button("Add server").tap()
+            add("Work", work)
+            backToServers()
+            button("Home").tap()
+            verifyAddress(home)
+            backToServers()
+            await(hasContentDescription("Remove Work")).tap()
+            button("Cancel").tap()
+            check(saved().profiles.size == 2)
+            await(hasContentDescription("Remove Work")).tap()
+            button("Remove server").tap()
+            compose.waitUntil(10_000) { saved().profiles.size == 1 }
+            check(saved().profiles.single().name == "Home")
+        }
+        openActivity {
+            verifyAddress(home)
+            backToServers()
+            compose.onNodeWithText("Work").assertDoesNotExist()
+            button("Home").assertIsDisplayed()
+        }
+    }
+
     @Test fun connectRestoreRevokeAndRecover() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("onboardingLab") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext

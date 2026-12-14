@@ -7,11 +7,11 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | ID | Check | Function | UI | Motion | Test | Shared | Evidence or gap |
 |---|---|---|---|---|---|---|---|
 | CONNECT-01.01 | Save server profile | V | V | - | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
-| CONNECT-01.02 | Switch server | I | I | - | - | - | See family |
-| CONNECT-01.03 | Remove server | I | I | - | - | - | See family |
+| CONNECT-01.02 | Switch server | V | V | - | Onboard | - | OnboardingLabTest.switchAndRemovePrefixedServers selected Home after adding Work and checked the active profile and sign-in URL after activity recreation. |
+| CONNECT-01.03 | Remove server | V | V | - | Onboard | - | OnboardingLabTest.switchAndRemovePrefixedServers cancelled removal, confirmed both profiles survived, then removed Work and reopened the server list. |
 | CONNECT-01.04 | Probe version | V | V | - | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
 | CONNECT-01.05 | Explicit HTTP consent | V | V | V | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
-| CONNECT-01.06 | Keep proxy prefix | I | - | - | Security | - | See family |
+| CONNECT-01.06 | Keep proxy prefix | V | V | - | Onboard | - | [Prefix lab](../test-infrastructure/openwebui/PREFIX_LAB.md) on Android API 37.2 with v0.14.0. Caddy accepted version and config calls on both nested paths and rejected the unprefixed control. See also ClientSecurityTest. |
 | CONNECT-01.07 | Bind encrypted tokens to server identity | I | - | - | Security | - | See family |
 | CONNECT-01.08 | Prevent cross-account draft reuse | V | - | - | DraftLab | - | DraftIsolationLabTest passed on Pixel 10 API 37 against 0.13.5 and 0.14.0. Two users with identical display names signed in A → B → A on one profile. Typed and shared text cleared on sign-out. CameraRecoveryUiTest separately checked delayed picker and camera results. |
 | CONNECT-02.01 | Load authenticated config | M | M | - | - | - | No native flow |

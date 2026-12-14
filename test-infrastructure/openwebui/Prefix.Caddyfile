@@ -1,0 +1,13 @@
+# Only for the disposable onboardinglab APK. Bind the host port to loopback.
+:8080 {
+    log
+    handle_path /home/chat/* {
+        reverse_proxy current:8080
+    }
+    handle_path /work/chat/* {
+        reverse_proxy current:8080
+    }
+    handle {
+        respond 404
+    }
+}

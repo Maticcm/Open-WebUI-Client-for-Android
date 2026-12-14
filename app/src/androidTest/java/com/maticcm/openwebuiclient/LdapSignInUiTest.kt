@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -75,15 +74,21 @@ class LdapSignInUiTest {
     }
 
     @Test fun unavailableMethodsCannotSubmit() {
+        val actions = mutableListOf<ClientAction>()
         compose.setContent {
             OpenWebUiTheme(Appearance.DARK) {
                 Surface(Modifier.fillMaxSize()) {
-                    SignInScreen(ClientState(activeProfile = profile, signInCapabilities = SignInCapabilities(false, false))) {}
+                    SignInScreen(ClientState(activeProfile = profile, signInCapabilities = SignInCapabilities(false, false))) {
+                        actions.add(it)
+                    }
                 }
             }
         }
-        compose.onNodeWithContentDescription("Email").performTextInput("user@example.test")
-        compose.onNodeWithContentDescription("Password").performTextInput("password")
-        compose.onNodeWithText("Sign in").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Email").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Username").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Password").assertDoesNotExist()
+        compose.onNodeWithText("Sign in").assertDoesNotExist()
+        compose.onNodeWithText("Continue in browser").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf(ClientAction.BrowserSignIn), actions) }
     }
 }

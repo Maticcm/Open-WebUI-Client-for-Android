@@ -8,18 +8,20 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 79/632 | 12.50% |
-| UI completion | 78/632 | 12.34% |
+| Verified feature parity | 82/632 | 12.97% |
+| UI completion | 81/632 | 12.82% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 102/632 | 16.14% |
+| Automated test coverage | 104/632 | 16.46% |
 | Multiplatform portability | 52/632 | 8.23% |
 
-79 VERIFIED · 92 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+82 VERIFIED · 89 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
+
+- Android CONNECT-01.02, .03 and .06 passed the [server profile test](../test-infrastructure/openwebui/PREFIX_LAB.md) in both themes on the disposable Pixel 10. Local evidence in prefix-20261214 includes dark2.mp4, light2.mp4 and corresponding logs. Reviewing the first run exposed a premature sign-in indicator. The second run checked the corrected flow. These signed-out profiles share one server behind a proxy. No claim for switching authenticated accounts or testing TLS.
 
 - Android bb80ab6 verified CHAT-02.01 and CHAT-02.02 on the Pixel 10 API 37.2 with Open WebUI 0.14.0. Run ChatBetaLabTest.refreshOpensSecondPageAndPreservesDraft and sidebarFlagsPreserveSavedConversation with chatBetaLab=true on the disposable signed-in lab. Use captureHistory=true for a menu capture and historyTheme=light for light mode. Local evidence under history-20261214 includes light.log, dark.log, both recordings, menuLight.png, menuDark.png and ui.log (seven history/search UI tests). Shared JVM tests, Android debug unit tests and debug APKs passed in build3.log. Older rows still load eagerly in pages. Interrupted loads and cross-account revocation remain open.
 
