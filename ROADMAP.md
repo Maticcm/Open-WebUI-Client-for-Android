@@ -11,7 +11,7 @@ Android remains the release baseline. The virtual iPhone can create, reopen, sea
 The next milestone focuses on reliable sign-in, chat, attachments, voice and appearance. Advanced workspace, administration, collaboration and full upstream parity remain longer-term work. Counts distinguish implemented behavior from verified journeys.
 
 <!-- core-metrics:start -->
-**Core beta: 37/37 implemented; 25/37 verified.** This priority subset is distinct from the full parity inventory below.
+**Core beta: 37/37 implemented; 26/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
 
 <!-- core-checks:start -->
@@ -47,7 +47,7 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 - [x] Paragraphs · RENDER-01.01 · verified
 - [x] Headings · RENDER-01.02 · verified
 - [x] Render fenced code · RENDER-02.01 · verified
-- [ ] Copy code · RENDER-02.02 · implemented
+- [x] Copy code · RENDER-02.02 · verified
 - [x] Pick document · MEDIA-01.01 · verified
 - [x] Upload document · MEDIA-01.03 · verified
 
@@ -71,13 +71,13 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 83/632 | 13.13% |
-| UI completion | 82/632 | 12.97% |
+| Verified feature parity | 85/632 | 13.45% |
+| UI completion | 84/632 | 13.29% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 104/632 | 16.46% |
+| Automated test coverage | 105/632 | 16.61% |
 | Multiplatform portability | 52/632 | 8.23% |
 
-83 VERIFIED · 88 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+85 VERIFIED · 86 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -366,7 +366,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Message rendering and citations (10/49 verified)</summary>
+<details><summary>Message rendering and citations (12/49 verified)</summary>
 
 - [x] Paragraphs · RENDER-01.01 · verified
 - [x] Headings · RENDER-01.02 · verified
@@ -383,11 +383,11 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Hard line breaks · RENDER-01.13 · implemented
 - [ ] Long reply performance · RENDER-01.14 · missing
 - [x] Render fenced code · RENDER-02.01 · verified
-- [ ] Copy code · RENDER-02.02 · implemented
+- [x] Copy code · RENDER-02.02 · verified
 - [x] Show language · RENDER-02.03 · verified
 - [ ] Syntax highlighting · RENDER-02.04 · partial
 - [x] Save code file · RENDER-02.05 · verified
-- [ ] Variable length fences · RENDER-02.06 · implemented
+- [x] Variable length fences · RENDER-02.06 · verified
 - [ ] LaTeX · RENDER-03.01 · missing
 - [ ] Mermaid diagrams · RENDER-03.02 · missing
 - [ ] Diff view · RENDER-03.03 · missing

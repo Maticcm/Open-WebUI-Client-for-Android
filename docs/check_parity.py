@@ -20,7 +20,7 @@ tests = {
     "Matches": "ConversationMatchesTest", "SearchPage": "ChatSearchPageTest",
     "Read": "ChatReadSocketTest", "Unread": "ChatReadApiTest",
     "Prompts": "ServerPromptLibraryTest", "PromptUi": "PromptUiTest", "PromptDraft": "PromptLibraryTest",
-    "Chat": "NativeChatUiTest", "Markdown": "MarkdownBlocksTest",
+    "Chat": "NativeChatUiTest", "Markdown": "MarkdownBlocksTest", "CodeUi": "MarkdownUiTest",
     "Themes": "ThemePaletteUiTest",
 }
 rows = {}

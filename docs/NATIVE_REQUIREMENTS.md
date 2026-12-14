@@ -284,11 +284,11 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | RENDER-01.13 | Hard line breaks | I | I | - | Markdown | K | NativeMarkdown and MarkdownBlocks, device review open |
 | RENDER-01.14 | Long reply performance | M | M | - | - | - | No native flow |
 | RENDER-02.01 | Render fenced code | V | V | - | - | - | native-notes-light and native-notes-dark, Python fence |
-| RENDER-02.02 | Copy code | I | I | - | - | - | See family |
+| RENDER-02.02 | Copy code | V | V | - | CodeUi | - | MarkdownUiTest verifies exact Android clipboard readback including non-ASCII text, original indentation, CRLF and final newline. Both themes showed a checkmark and restored the copy action. |
 | RENDER-02.03 | Show language | V | V | - | - | - | native-notes-light and native-notes-dark, Python label |
 | RENDER-02.04 | Syntax highlighting | P | P | - | - | - | See family |
 | RENDER-02.05 | Save code file | V | V | - | - | - | native-code-picker and exact UTF-8 readback from Download/code.txt |
-| RENDER-02.06 | Variable length fences | I | I | - | Markdown | K | NativeMarkdown and MarkdownBlocks, device review open |
+| RENDER-02.06 | Variable length fences | V | V | - | CodeUi | K | MarkdownUiTest on Pixel 10 API 37.2 rendered shorter delimiters inside five-backtick and four-tilde blocks and displayed the next paragraph separately. MarkdownBlocksTest covers parsing. |
 | RENDER-03.01 | LaTeX | M | M | - | - | - | No native flow |
 | RENDER-03.02 | Mermaid diagrams | M | M | - | - | - | No native flow |
 | RENDER-03.03 | Diff view | M | M | - | - | - | No native flow |

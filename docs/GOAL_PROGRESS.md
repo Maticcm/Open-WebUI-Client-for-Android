@@ -8,18 +8,21 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 83/632 | 13.13% |
-| UI completion | 82/632 | 12.97% |
+| Verified feature parity | 85/632 | 13.45% |
+| UI completion | 84/632 | 13.29% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 104/632 | 16.46% |
+| Automated test coverage | 105/632 | 16.61% |
 | Multiplatform portability | 52/632 | 8.23% |
 
-83 VERIFIED · 88 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+85 VERIFIED · 86 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
+
+- Android cc098a0 verified draft recovery on Open WebUI 0.14.0 across three processes. Run ChatProcessKillLabTest.stage1CommitThenKillBeforeAcknowledgement, checkpointAnotherDraftWhileSaveIsUncertain, force-stop the disposable target, then run stage2RestoreWithoutReplayAndCleanUp with chatBetaLab=true. The first process terminates deliberately after server commit. The final process recovered the unrelated draft and confirmed the original message once without replay. PendingUserSaveRaceTest and four live tests passed in receipt-20261214/receipt.log. Unflushed changes and interrupted attachment transfers remain open.
+- Android 38173f5 verified RENDER-02.02 and RENDER-02.06. Five instrumentation tests passed in receipt-20261214/feedback.log. Reviewed LIGHT.png, DARK.png and feedback.mp4. Use MarkdownUiTest with captureFence=true for the synthetic screenshots. Shared JVM and Android unit tests and both debug APK builds passed.
 
 - Android CHAT-02.06 passed on the disposable Pixel 10 API 37.2 with Open WebUI 0.14.0. Run [concurrent_edit_lab.py](../test-infrastructure/openwebui/concurrent_edit_lab.py) for an independent Windows login or run ChatBetaLabTest.concurrentReplyRequiresDraftReviewBeforeSending and concurrentEditWithSameIdsRequiresDraftReview with chatBetaLab=true and captureConflict=true. Local evidence under conflict-20261214 includes both.log, DARK.png, LIGHT.png, final.log and final.mp4. The client preserves drafts when the preflight read detects a changed branch. A change between that read and the write is still possible. A mismatched acknowledgement keeps the recovery record.
 
