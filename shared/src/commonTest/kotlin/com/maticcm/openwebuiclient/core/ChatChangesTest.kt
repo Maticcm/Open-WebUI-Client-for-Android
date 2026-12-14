@@ -1,8 +1,34 @@
 package com.maticcm.openwebuiclient.core
 
 import kotlin.test.*
+import kotlin.time.Duration.Companion.seconds
 
 class ChatChangesTest {
+    @Test fun onlyPairMatchingRoomDeliveriesInTheSameConnection() {
+        val clock = kotlin.time.TestTimeSource()
+        val feed = ChatChangeFeed(clock)
+        val event = """42["events",{"chat_id":"a","message_id":"m","data":{"type":"response:completion","data":{"sequence":7,"delta":"yes"}}}]"""
+        fun shared(packet: String) = packet.replaceFirst("{", """{"shared":true,""")
+        assertNotNull(feed.receive(event))
+        assertNull(feed.receive(shared(event)))
+        assertNotNull(feed.receive(shared(event)))
+        assertNull(feed.receive(event))
+        assertNotNull(feed.receive(event))
+        for (different in listOf(event.replace("\"m\"", "\"b\""), event.replace("\"a\"", "\"c\""),
+            event.replace("yes", "no"), event.replace("7", "8"))) {
+            assertNotNull(feed.receive(shared(different)))
+        }
+        assertNotNull(ChatChangeFeed(clock).receive(shared(event)))
+        clock += 5.seconds
+        assertNotNull(feed.receive(shared(event)))
+        assertNotNull(feed.receive(shared(event)))
+        for (unsequenced in listOf(event.replace("7", "null"), event.replace("7", "\"7\""),
+            event.replace("yes", "x".repeat(9000)), event.replace("message_id", "missing"))) {
+            assertNotNull(feed.receive(unsequenced))
+            assertNotNull(feed.receive(shared(unsequenced)))
+        }
+    }
+
     @Test fun oneTerminalSignalSurvivesTimeoutAndTemporaryServerFailure() = kotlinx.coroutines.test.runTest {
         var attempts = 0
         val snapshot = readChatSnapshot {

@@ -2,7 +2,7 @@ package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.ServerEndpoint
 import com.maticcm.openwebuiclient.core.ChatChange
-import com.maticcm.openwebuiclient.core.chatChange
+import com.maticcm.openwebuiclient.core.ChatChangeFeed
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -35,6 +35,7 @@ internal fun OkHttpClient.observeChat(
         var owned: ChatConnection? = null
         var disposed = false
         val listener = object : WebSocketListener() {
+            private val events = ChatChangeFeed()
             private var sent = false
             private var joined = false
 
@@ -63,7 +64,7 @@ internal fun OkHttpClient.observeChat(
                     }
                     text.startsWith("44") -> close()
                     text == "1" || text == "41" -> close(IOException("Chat events disconnected"))
-                    joined -> chatChange(text)?.let { change ->
+                    joined -> events.receive(text)?.let { change ->
                         // A dropped terminal event could leave an idle chat stale forever.
                         // Drain the bounded queue, then rejoin and reconcile both snapshots.
                         val sentChange = trySend(change)

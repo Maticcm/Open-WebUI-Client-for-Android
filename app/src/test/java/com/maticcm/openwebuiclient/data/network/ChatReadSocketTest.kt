@@ -57,6 +57,14 @@ class ChatReadSocketTest {
                 room.value = "b"
                 assertEquals(packet("a", "leave"), membership.receive())
                 assertEquals(packet("b", "join"), membership.receive())
+                val delta = """42["events",{"chat_id":"b","message_id":"msg","data":{"type":"response:completion","data":{"sequence":1,"delta":"ok"}}}]"""
+                sockets.first().send(delta)
+                sockets.first().send(delta.replaceFirst("{", """{"shared":true,"""))
+                sockets.first().send("""42["events",{"chat_id":"b","data":{"type":"chat:completion","data":{"done":true}}}]""")
+                val update = events.receive()
+                assertTrue(update.affects("b") && !update.history)
+                val terminal = events.receive()
+                assertTrue(terminal.affects("b") && terminal.history)
                 sockets.first().close(1001, "Restart")
                 events.receive()
                 assertEquals(2, sockets.size)

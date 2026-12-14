@@ -2,6 +2,7 @@ package com.maticcm.openwebuiclient.core
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.*
+import kotlin.time.TimeSource
 
 /** A signal asks the consumer to reconcile with server history. Never append a socket payload. */
 interface ChatChanges {
@@ -31,7 +32,35 @@ suspend fun <T : Any> readChatSnapshot(
     return read()
 }
 
-fun chatChange(packet: String): ChatChange? {
+fun chatChange(packet: String): ChatChange? = decodeChange(packet, null)
+
+/** One serial socket listener. OWUI can deliver a sequenced delta in both the
+ * user's room and the shared chat room. Only suppress the matching second copy.
+ * A sequence alone isn't an identity across runs, connections or messages. */
+class ChatChangeFeed(private val clock: TimeSource = TimeSource.Monotonic) {
+    private data class Delta(val chat: String, val message: String, val body: JsonObject)
+    private data class Delivery(val shared: Boolean, val at: kotlin.time.TimeMark)
+    private val unmatched = linkedMapOf<Delta, Delivery>()
+
+    fun receive(packet: String): ChatChange? = decodeChange(packet, this)
+
+    internal fun paired(chat: String, item: JsonObject, body: JsonObject): Boolean {
+        val message = (item["message_id"] as? JsonPrimitive)
+            ?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: return false
+        val sequence = body["sequence"] as? JsonPrimitive ?: return false
+        if (sequence.isString || (sequence.longOrNull ?: 0) <= 0) return false
+        val shared = item["shared"] == JsonPrimitive(true)
+        val key = Delta(chat, message, body)
+        val previous = unmatched.remove(key)
+        if (previous != null && previous.shared != shared && previous.at.elapsedNow().inWholeSeconds < 5)
+            return true
+        if (unmatched.size >= 16) unmatched.remove(unmatched.keys.first())
+        unmatched[key] = Delivery(shared, clock.markNow())
+        return false
+    }
+}
+
+private fun decodeChange(packet: String, feed: ChatChangeFeed?): ChatChange? {
     if (!packet.startsWith("42[") || packet.length > MAX_EVENT_CHARS) return null
     val event = try {
         Json.parseToJsonElement(packet.substring(2)) as? JsonArray
@@ -48,8 +77,12 @@ fun chatChange(packet: String): ChatChange? {
     return when ((data["type"] as? JsonPrimitive)?.content) {
         "chat:list" -> ChatChange(id, history = true, conversation = false)
         "chat:access", "chat:title", "chat:active", "chat:messages" -> ChatChange(id, history = true, conversation = true)
-        "chat:message", "chat:reload", "chat:runs:cancel", "chat:message:error",
-        "response:completion" -> ChatChange(id, history = false, conversation = true)
+        "chat:message", "chat:reload", "chat:runs:cancel", "chat:message:error" ->
+            ChatChange(id, history = false, conversation = true)
+        "response:completion" -> {
+            if (packet.length <= 8192 && body != null && feed?.paired(id, item, body) == true) return null
+            ChatChange(id, history = false, conversation = true)
+        }
         "chat:completion" -> if (body?.get("done") == JsonPrimitive(true) ||
             body?.get("error")?.let { it != JsonNull } == true) ChatChange(id, true, true) else null
         else -> null
