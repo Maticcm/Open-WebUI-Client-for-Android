@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,17 +11,18 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role as SemanticRole
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.*
@@ -27,27 +30,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.ComposeUIViewController
-import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.uikit.LocalUIViewController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import com.maticcm.openwebuiclient.core.*
 import kotlinx.coroutines.launch
-import platform.UIKit.UIViewController
+import platform.UIKit.*
 
 fun MainViewController(): UIViewController = ComposeUIViewController {
     val chat = remember { DarwinChat() }
     DisposableEffect(chat) { onDispose { chat.close() } }
     LaunchedEffect(chat) { chat.restore() }
     val state by chat.state.collectAsState()
+    PhoneSurface(state) {
+        if (state.destination == Destination.CHAT) Transcript(state, chat)
+        else Connect(state, chat)
+    }
+}
+
+@Composable
+private fun PhoneSurface(state: ClientState, content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val palette = paletteFor(state.reading.theme.theme)
     val colors = if (dark) palette?.dark else palette?.light
     val paper = colors?.let { Color(it.background) } ?: if (dark) Color(0xff171717) else Color.White
     val ink = colors?.let { Color(it.text) } ?: if (dark) Color(0xfffafafa) else Color(0xff171717)
     CompositionLocalProvider(Ink provides ink, Paper provides paper) {
-        Box(Modifier.fillMaxSize().background(paper).safeDrawingPadding().imePadding()) {
-            if (state.destination == Destination.CHAT) Transcript(state, chat)
-            else Connect(state, chat)
+        Box(Modifier.fillMaxSize().background(paper).safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
+            content()
         }
     }
 }
@@ -70,7 +80,7 @@ private fun Label(value: String, size: Int = 17, strong: Boolean = false, second
 private fun Action(text: String, modifier: Modifier = Modifier, enabled: Boolean = true,
                    filled: Boolean = false, onClick: () -> Unit) {
     val ink = Ink.current
-    Box(modifier.defaultMinSize(minHeight = 46.dp).clip(tile)
+    Box(modifier.defaultMinSize(minHeight = if (filled) 50.dp else 44.dp).clip(RoundedCornerShape(26.dp))
         .background(if (filled) ink.copy(alpha = if (enabled) 1f else .38f) else Color.Transparent)
         .clickable(enabled = enabled, role = SemanticRole.Button, onClick = onClick)
         .padding(horizontal = 12.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
@@ -85,13 +95,24 @@ private fun Entry(value: String, hint: String, type: KeyboardType, enabled: Bool
                   modifier: Modifier = Modifier, change: (String) -> Unit) {
     val secret = type == KeyboardType.Password
     val single = type != KeyboardType.Text
+    val icon = when (type) {
+        KeyboardType.Uri -> "network"
+        KeyboardType.Email -> "envelope"
+        else -> "lock"
+    }
     BasicTextField(value, change, modifier.semantics { contentDescription = hint }
-        .background(Ink.current.copy(alpha = .065f), tile).padding(16.dp),
+        .padding(horizontal = 16.dp, vertical = 15.dp),
         enabled = enabled, textStyle = TextStyle(color = Ink.current, fontSize = 17.sp, lineHeight = 23.sp),
         cursorBrush = SolidColor(Ink.current), singleLine = single, maxLines = if (single) 1 else 6,
         keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = !single),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        decorationBox = { field -> Box { if (value.isEmpty()) Label(hint, secondary = true); field() } })
+        decorationBox = { field ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SystemGlyph(icon, Ink.current.copy(alpha = .62f), 19)
+                Spacer(Modifier.width(13.dp))
+                Box(Modifier.weight(1f)) { if (value.isEmpty()) Label(hint, secondary = true); field() }
+            }
+        })
 }
 
 @Composable
@@ -103,9 +124,13 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
     val scope = rememberCoroutineScope()
     val idle = !state.isBusy
     val full = Modifier.fillMaxWidth()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(26.dp),
+    Column(Modifier.widthIn(max = 500.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-        Label("Open WebUI Mobile", 15, strong = true, secondary = true)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SystemGlyph("bubble.left.and.bubble.right.fill", Ink.current, 25)
+            Spacer(Modifier.width(9.dp))
+            Label("OpenWebUI Mobile", 16, strong = true)
+        }
         if (state.restoringSession) {
             Label(if (state.notice == null) "Reconnecting…" else "Connection paused", 30, strong = true)
             state.notice?.let {
@@ -121,9 +146,13 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
         Label(if (temporary) "Sign in for this session only. Keychain is unavailable, so reopening the app will require sign-in."
             else "Use your Open WebUI email and password. Your session is stored in this iPhone’s Keychain.",
             16, secondary = true, modifier = Modifier.padding(bottom = 16.dp))
-        Entry(address, "https://your.server", KeyboardType.Uri, idle, full) { address = it }
-        Entry(email, "Email", KeyboardType.Email, idle, full) { email = it }
-        Entry(password, "Password", KeyboardType.Password, idle, full) { password = it }
+        Column(full.background(Ink.current.copy(alpha = .06f), tile)) {
+            Entry(address, "https://your.server", KeyboardType.Uri, idle, full) { address = it }
+            Box(Modifier.padding(start = 48.dp)) { Hairline() }
+            Entry(email, "Email", KeyboardType.Email, idle, full) { email = it }
+            Box(Modifier.padding(start = 48.dp)) { Hairline() }
+            Entry(password, "Password", KeyboardType.Password, idle, full) { password = it }
+        }
         state.notice?.let { Label(it, 15, strong = true) }
         Action(if (idle) "Sign in" else "Connecting…", full.padding(top = 8.dp),
             idle && address.isNotBlank() && email.isNotBlank() && password.isNotEmpty(), filled = true) {
@@ -134,70 +163,209 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
     }
 }
 
-private enum class Symbol(val label: String) {
-    History("Chat history"), Compose("New chat"), Send("Send"), Stop("Stop response"), Close("Close")
+private enum class Symbol(val label: String, val systemName: String) {
+    History("Chat history", "sidebar.left"),
+    Compose("New chat", "square.and.pencil"),
+    Send("Send", "arrow.up"),
+    Stop("Stop response", "stop.fill"),
+    Close("Close", "xmark"),
+    Clear("Clear search", "xmark.circle.fill"),
+    Refresh("Refresh models", "arrow.clockwise"),
+    Copy("Copy response", "doc.on.doc")
 }
 
 @Composable
 private fun Control(symbol: Symbol, enabled: Boolean = true, onClick: () -> Unit) {
     val filled = symbol == Symbol.Send || symbol == Symbol.Stop
-    val color = if (filled) Paper.current else Ink.current
     val ink = Ink.current
-    Box(Modifier.size(46.dp).clip(RoundedCornerShape(24.dp))
+    val compact = symbol == Symbol.Close || filled
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp))
         .semantics { contentDescription = symbol.label }
         .clickable(enabled = enabled, role = SemanticRole.Button, onClick = onClick),
         contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(36.dp)) {
-            val u = size.width / 36f
-            if (filled) drawCircle(if (enabled) ink else ink.copy(alpha = .32f))
-            fun line(x: Int, y: Int, a: Int, b: Int) = drawLine(color, Offset(x*u,y*u),
-                Offset(a*u,b*u), 1.8f*u, StrokeCap.Round)
-            when (symbol) {
-                Symbol.History -> {
-                    drawRoundRect(color, Offset(8*u,9*u), Size(20*u,18*u), CornerRadius(4*u), style = Stroke(1.7f*u))
-                    line(15,10,15,26)
-                }
-                Symbol.Compose -> { line(18,9,18,27); line(9,18,27,18) }
-                Symbol.Send -> { line(18,26,18,10); line(11,17,18,10); line(18,10,25,17) }
-                Symbol.Stop -> drawRoundRect(color, Offset(12*u,12*u), Size(12*u,12*u), CornerRadius(2*u))
-                Symbol.Close -> { line(11,11,25,25); line(11,25,25,11) }
-            }
+        val surface = when {
+            filled -> ink.copy(alpha = if (enabled) 1f else .26f)
+            symbol == Symbol.Close -> ink.copy(alpha = .08f)
+            else -> Color.Transparent
         }
+        Box(Modifier.size(32.dp).background(surface, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+            SystemGlyph(symbol.systemName, when {
+                filled -> Paper.current
+                symbol == Symbol.Clear -> ink.copy(alpha = .38f)
+                !enabled -> ink.copy(alpha = .4f)
+                else -> ink
+            }, when {
+                symbol == Symbol.Stop -> 12
+                symbol == Symbol.Close -> 16
+                compact || symbol == Symbol.Clear || symbol == Symbol.Copy -> 20
+                else -> 25
+            })
+        }
+    }
+}
+
+@Composable
+private fun SearchField(value: String, hint: String, change: (String) -> Unit) {
+    val ink = Ink.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)
+        .background(ink.copy(alpha = .065f), RoundedCornerShape(13.dp)).padding(start = 11.dp)
+        .heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        SystemGlyph("magnifyingglass", ink.copy(alpha = .58f), 17)
+        BasicTextField(value, change, Modifier.weight(1f).semantics { contentDescription = hint }
+            .padding(horizontal = 8.dp, vertical = 10.dp), singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+            textStyle = TextStyle(color = ink, fontSize = 17.sp, lineHeight = 22.sp),
+            cursorBrush = SolidColor(ink),
+            decorationBox = { field -> Box { if (value.isEmpty()) Label(hint, secondary = true, lines = 1); field() } })
+        if (value.isNotEmpty()) Control(Symbol.Clear) { change("") }
     }
 }
 
 private enum class Panel { History, Archive, Models }
 
+private fun UIViewController.presentPanel(chat: DarwinChat, initial: Panel) {
+    if (presentedViewController != null) return
+    view.endEditing(true)
+    val sheet = ComposeUIViewController {
+        val state by chat.state.collectAsState()
+        PhoneSurface(state) { SelectionPanel(state, chat, initial) }
+    }
+    sheet.modalPresentationStyle = UIModalPresentationPageSheet
+    sheet.sheetPresentationController?.prefersGrabberVisible = true
+    presentViewController(sheet, !UIAccessibilityIsReduceMotionEnabled(), null)
+}
+
 @Composable
-private fun ChatActions(row: ConversationSummary, busy: Boolean, dismiss: () -> Unit,
-                        apply: (ChatOperation, String) -> Unit) {
-    var editing by remember(row.id) { mutableStateOf(false) }
-    var title by remember(row.id) { mutableStateOf(row.title) }
-    Dialog(onDismissRequest = dismiss) {
-        Column(Modifier.widthIn(max = 360.dp).fillMaxWidth().background(Paper.current, tile)
-            .imePadding().verticalScroll(rememberScrollState()).padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Label(if (editing) "Rename chat" else row.title, 17, strong = true, lines = 2,
-                    modifier = Modifier.weight(1f).padding(start = 10.dp))
-                Control(Symbol.Close, !busy, dismiss)
+private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel) {
+    val host = LocalUIViewController.current
+    val scope = rememberCoroutineScope()
+    val idle = !state.isBusy
+    var panel by remember { mutableStateOf(initial) }
+    val next by chat.nextPage.collectAsState()
+    fun close() = host.dismissViewControllerAnimated(!UIAccessibilityIsReduceMotionEnabled(), null)
+    SideEffect { host.modalInPresentation = !idle }
+    LaunchedEffect(initial) { if (initial == Panel.History) chat.refreshHistory() }
+    LaunchedEffect(state.destination, idle) { if (idle && state.destination != Destination.CHAT) close() }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 12.dp)) {
+        val history = panel != Panel.Models
+        val archive = panel == Panel.Archive
+        var query by remember(panel) { mutableStateOf("") }
+        var revision by remember { mutableStateOf(0) }
+        var matches by remember(query) { mutableStateOf<ChatSearchPage?>(null) }
+        var searchPage by remember(query) { mutableStateOf(1) }
+        var searchError by remember(query) { mutableStateOf(false) }
+        var searching by remember(query) { mutableStateOf(false) }
+        val remote = history && !archive && query.isNotBlank()
+        LaunchedEffect(remote, query, searchPage, revision) {
+            if (!remote) return@LaunchedEffect
+            searchError = false
+            searching = true
+            try {
+                if (searchPage == 1) delay(280)
+                val page = chat.search(query, searchPage)
+                matches = if (searchPage == 1) page else matches?.append(page) ?: page
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                searchError = true
+            } finally {
+                searching = false
             }
-            if (editing) {
-                Entry(title, "Chat title", KeyboardType.Ascii, !busy, Modifier.fillMaxWidth()) { title = it }
-                Spacer(Modifier.height(12.dp))
-                Action("Save", Modifier.fillMaxWidth(), !busy && title.isNotBlank() && title.trim() != row.title, true) {
-                    apply(ChatOperation.Rename, title.trim())
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Label(if (archive) "Archived" else if (history) "Chats" else "Models", 25, strong = true,
+                modifier = Modifier.weight(1f).padding(start = 10.dp))
+            if (history) Action(if (archive) "Chats" else "Archived", enabled = idle) {
+                panel = if (archive) Panel.History else Panel.Archive
+                scope.launch { chat.refreshHistory(archived = !archive) }
+            }
+            if (!history) Control(Symbol.Refresh, idle) { scope.launch { chat.refreshModels() } }
+            Control(Symbol.Close, idle) { close() }
+        }
+        SearchField(query, if (archive) "Filter loaded titles" else if (history) "Search chats" else "Search models") { query = it }
+        state.notice?.let { Label(it, 14, modifier = Modifier.padding(10.dp)) }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 10.dp)) {
+            if (history) {
+                val loaded = if (archive) state.archivedHistory.orEmpty() else state.history
+                val results = matches?.chats ?: loaded.filter { it.title.contains(query.trim(), true) }
+                if (searchError) item { Label("Server search failed. Showing available matches.", 14, secondary = true) }
+                if (results.isEmpty()) item {
+                    Label(if (!idle || searching) "Loading chats…" else "No chats here", secondary = true,
+                        modifier = Modifier.padding(14.dp))
                 }
+                for (pinned in listOf(true, false)) {
+                    val group = results.filter { it.pinned == pinned }
+                    if (group.isNotEmpty()) item {
+                        Label(if (pinned) "Pinned" else if (remote) "Matches" else if (archive) "Archived chats" else "Recent", 14, strong = true, secondary = true,
+                            modifier = Modifier.padding(12.dp))
+                    }
+                    items(group, key = { it.id }) { row ->
+                        val density = LocalDensity.current.density
+                        val anchor = remember { mutableStateOf(0.0) }
+                        val active = row.id == state.conversation?.id
+                        Label(row.title.ifBlank { "Untitled chat" }, 16, strong = active, lines = 1,
+                            modifier = Modifier.fillMaxWidth().onGloballyPositioned {
+                                anchor.value = (it.boundsInRoot().center.y / density).toDouble()
+                            }.clip(tile)
+                                .background(Ink.current.copy(alpha = if (active) .08f else 0f))
+                                .combinedClickable(enabled = idle, onLongClickLabel = "Chat actions",
+                                    onLongClick = {
+                                        host.showChatActions(row, anchor.value) { action, title ->
+                                            scope.launch {
+                                                chat.manage(row, action, title, archive)
+                                                if (remote) {
+                                                    searchPage = 1
+                                                    revision++
+                                                }
+                                            }
+                                        }
+                                    }, onClick = {
+                                    scope.launch {
+                                        chat.openConversation(row.id)
+                                        if (chat.state.value.notice == null) close()
+                                    }
+                                }).padding(12.dp))
+                    }
+                }
+                (if (remote) matches?.nextPage else next)?.let { page -> item {
+                    Action("Load more", Modifier.fillMaxWidth(), idle && !searching) {
+                        if (remote) searchPage = page else scope.launch { chat.refreshHistory(page, archive) }
+                    }
+                } }
             } else {
-                Hairline()
-                fun change(operation: ChatOperation) = apply(operation, row.title)
-                @Composable fun Choice(label: String, click: () -> Unit) {
-                    Label(label, 16, modifier = Modifier.fillMaxWidth().clip(tile)
-                        .clickable(enabled = !busy, role = SemanticRole.Button, onClick = click)
-                        .padding(12.dp))
+                val choices = state.models.filter { it.name.contains(query.trim(), true) || it.id.contains(query.trim(), true) }
+                if (choices.isEmpty()) item {
+                    Label(when {
+                        !idle -> "Refreshing models…"
+                        state.models.isEmpty() -> "No models available. Refresh to check again."
+                        else -> "No matching models"
+                    }, secondary = true, modifier = Modifier.padding(12.dp))
                 }
-                Choice("Rename") { editing = true }
-                if (!row.archived) Choice(if (row.pinned) "Unpin" else "Pin") { change(ChatOperation.Pin) }
-                Choice(if (row.archived) "Restore" else "Archive") { change(ChatOperation.Archive) }
+                items(choices, key = { it.id }) { model ->
+                    val chosen = model.id == state.selectedModel?.id
+                    Row(Modifier.fillMaxWidth().semantics { selected = chosen }.clip(tile).clickable(enabled = idle) {
+                        chat.select(model)
+                        close()
+                    }.padding(horizontal = 12.dp).heightIn(min = 50.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                            Label(model.name, strong = chosen)
+                            model.description?.takeIf { it.isNotBlank() }?.let {
+                                Label(it, 14, secondary = true, lines = 2)
+                            }
+                        }
+                        if (chosen) SystemGlyph("checkmark", Ink.current, 18)
+                    }
+                }
+            }
+        }
+        if (history) {
+            Hairline()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Action("Temporary chat", enabled = idle) { chat.newChat(true); close() }
+                Spacer(Modifier.weight(1f))
+                Action("Sign out", enabled = idle) { scope.launch { chat.disconnect() } }
+                Control(Symbol.Compose, idle) { chat.newChat(); close() }
             }
         }
     }
@@ -205,137 +373,28 @@ private fun ChatActions(row: ConversationSummary, busy: Boolean, dismiss: () -> 
 
 @Composable
 private fun Transcript(state: ClientState, chat: DarwinChat) {
-    var panel by remember { mutableStateOf<Panel?>(null) }
+    val host = LocalUIViewController.current
     val scope = rememberCoroutineScope()
     val idle = !state.isBusy
     val messages = state.conversation?.messages.orEmpty()
     val temporary by chat.temporary.collectAsState()
-    val next by chat.nextPage.collectAsState()
     val list = key(state.conversation?.id) { rememberLazyListState() }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        if (panel != null) {
-            val history = panel != Panel.Models
-            val archive = panel == Panel.Archive
-            var query by remember(panel) { mutableStateOf("") }
-            var selectedChat by remember(panel) { mutableStateOf<ConversationSummary?>(null) }
-            var matches by remember(query) { mutableStateOf<ChatSearchPage?>(null) }
-            var searchPage by remember(query) { mutableStateOf(1) }
-            var searchError by remember(query) { mutableStateOf(false) }
-            var searching by remember(query) { mutableStateOf(false) }
-            val remote = history && !archive && query.isNotBlank()
-            LaunchedEffect(remote, query, searchPage) {
-                if (!remote) return@LaunchedEffect
-                searching = true
-                try {
-                    if (searchPage == 1) delay(280)
-                    val page = chat.search(query, searchPage)
-                    matches = matches?.append(page) ?: page
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    searchError = true
-                } finally {
-                    searching = false
-                }
-            }
-            selectedChat?.let { row ->
-                ChatActions(row, !idle, { selectedChat = null }) { action, title ->
-                    scope.launch {
-                        chat.manage(row, action, title, archive)
-                        selectedChat = null
-                        if (chat.state.value.notice == null) query = ""
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Label(if (archive) "Archived" else if (history) "Chats" else "Models", 21, strong = true,
-                    modifier = Modifier.weight(1f).padding(start = 10.dp))
-                if (history) Action(if (archive) "Chats" else "Archived", enabled = idle) {
-                    panel = if (archive) Panel.History else Panel.Archive
-                    scope.launch { chat.refreshHistory(archived = !archive) }
-                }
-                Control(Symbol.Close, idle) { panel = null }
-            }
-            Entry(query, if (archive) "Filter loaded titles" else if (history) "Search chats" else "Search models",
-                KeyboardType.Ascii, true, Modifier.fillMaxWidth()) { query = it }
-            state.notice?.let { Label(it, 14, modifier = Modifier.padding(10.dp)) }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 10.dp)) {
-                if (history) {
-                    val loaded = if (archive) state.archivedHistory.orEmpty() else state.history
-                    val results = matches?.chats ?: loaded.filter { it.title.contains(query.trim(), true) }
-                    if (searchError) item { Label("Server search failed. Showing available matches.", 14, secondary = true) }
-                    if (results.isEmpty()) item {
-                        Label(if (!idle || searching) "Loading chats…" else "No chats here", secondary = true,
-                            modifier = Modifier.padding(14.dp))
-                    }
-                    for (pinned in listOf(true, false)) {
-                        val group = results.filter { it.pinned == pinned }
-                        if (group.isNotEmpty()) item {
-                            Label(if (pinned) "Pinned" else if (remote) "Matches" else if (archive) "Archived chats" else "Recent", 14, strong = true, secondary = true,
-                                modifier = Modifier.padding(12.dp))
-                        }
-                        items(group, key = { it.id }) { row ->
-                            val active = row.id == state.conversation?.id
-                            Label(row.title.ifBlank { "Untitled chat" }, 16, strong = active, lines = 1,
-                                modifier = Modifier.fillMaxWidth().clip(tile)
-                                    .background(Ink.current.copy(alpha = if (active) .08f else 0f))
-                                    .combinedClickable(enabled = idle, onLongClickLabel = "Chat actions",
-                                        onLongClick = { selectedChat = row }, onClick = {
-                                        scope.launch {
-                                            chat.openConversation(row.id)
-                                            if (chat.state.value.notice == null) panel = null
-                                        }
-                                    }).padding(12.dp))
-                        }
-                    }
-                    (if (remote) matches?.nextPage else next)?.let { page -> item {
-                        Action("Load more", Modifier.fillMaxWidth(), idle && !searching) {
-                            if (remote) searchPage = page else scope.launch { chat.refreshHistory(page, archive) }
-                        }
-                    } }
-                } else {
-                    items(state.models.filter { it.name.contains(query.trim(), true) || it.id.contains(query.trim(), true) },
-                        key = { it.id }) { model ->
-                        val selected = model.id == state.selectedModel?.id
-                        Row(Modifier.fillMaxWidth().clip(tile).clickable(enabled = idle) {
-                            chat.select(model)
-                            panel = null
-                        }.padding(horizontal = 12.dp).heightIn(min = 50.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                                Label(model.name, strong = selected)
-                                model.description?.takeIf { it.isNotBlank() }?.let {
-                                    Label(it, 14, secondary = true, lines = 2)
-                                }
-                            }
-                            if (selected) Label("Selected", 13, secondary = true)
-                        }
-                    }
-                }
-            }
-            Hairline()
-            if (history) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Action("Temporary chat", enabled = idle) { chat.newChat(true); panel = null }
-                    Spacer(Modifier.weight(1f))
-                    Action("Sign out", enabled = idle) { scope.launch { chat.disconnect() } }
-                    Control(Symbol.Compose, idle) { chat.newChat(); panel = null }
-                }
-            } else Action("Refresh models", Modifier.fillMaxWidth(), idle) { scope.launch { chat.refreshModels() } }
-            return@Column
-        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Control(Symbol.History, idle) {
-                panel = Panel.History
-                scope.launch { chat.refreshHistory() }
-            }
+            Control(Symbol.History, idle) { host.presentPanel(chat, Panel.History) }
             Column(Modifier.weight(1f).clip(tile).clickable(enabled = idle, role = SemanticRole.Button) {
-                panel = Panel.Models
-            }.heightIn(min = 46.dp).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center) {
+                host.presentPanel(chat, Panel.Models)
+            }.heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally) {
                 val title = state.conversation?.title?.takeUnless { temporary }
-                Label(title ?: (state.selectedModel?.name ?: "Choose model") + "  ⌄", 16, strong = true, lines = 1)
-                if (title != null) Label((state.selectedModel?.name ?: "Choose model") + "  ⌄", 13,
-                    secondary = true, lines = 1)
+                if (title != null) Label(title, 16, strong = true, lines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Label(state.selectedModel?.name ?: "Choose model", if (title == null) 17 else 13,
+                        strong = title == null, secondary = title != null, lines = 1,
+                        modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(5.dp))
+                    SystemGlyph("chevron.down", Ink.current.copy(alpha = .6f), 10)
+                }
             }
             Control(Symbol.Compose, idle) { chat.newChat() }
         }
@@ -352,7 +411,7 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
             // Anchor the newest response at the bottom without scrolling readers
             // back down when they move up to review an earlier turn.
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, reverseLayout = true,
-                verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.Top),
+                verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Top),
                 contentPadding = PaddingValues(8.dp)) {
                 items(messages.asReversed(), key = { it.id }) { message ->
                     if (message.role == Role.USER) {
@@ -366,10 +425,18 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
             }
         }
         state.notice?.let { Label(it, 15, strong = true, modifier = Modifier.padding(8.dp)) }
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-            Entry(state.draft, "Send a message", KeyboardType.Text, true,
-                Modifier.weight(1f), chat::draft)
+        val ink = Ink.current
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)
+            .background(ink.copy(alpha = .065f), RoundedCornerShape(24.dp))
+            .padding(start = 17.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.Bottom) {
+            BasicTextField(state.draft, chat::draft, Modifier.weight(1f).semantics {
+                contentDescription = "Message"
+            }.padding(vertical = 11.dp), maxLines = 6,
+                textStyle = TextStyle(color = ink, fontSize = 17.sp, lineHeight = 22.sp),
+                cursorBrush = SolidColor(ink), decorationBox = { field ->
+                    Box { if (state.draft.isEmpty()) Label("Message", secondary = true); field() }
+                })
             if (state.isStreaming) Control(Symbol.Stop, onClick = chat::stop)
             else Control(Symbol.Send, idle && state.draft.isNotBlank() && state.selectedModel != null) {
                 scope.launch { chat.send() }
@@ -408,6 +475,12 @@ private fun Reply(message: ChatMessage, streaming: Boolean, interrupted: Boolean
             Label("Thinking…", 15, secondary = true)
         }
         if (message.text.isNotBlank()) Answer(message.text, streaming)
+        if (!streaming && message.text.isNotBlank()) {
+            Control(Symbol.Copy) {
+                UIPasteboard.generalPasteboard.string = message.text
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
+        }
         if (!streaming && message.citations.isNotEmpty()) {
             Label("Sources", 14, strong = true)
             message.citations.forEach { Label(it.title, 14, secondary = true) }

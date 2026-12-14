@@ -30,6 +30,10 @@ Windows cross-compilation does not exercise Xcode or the simulator. Keep physica
 
 ## Conversation persistence
 
-Normal conversations use server history. Open Chats to refresh the list, load more rows, filter loaded titles or explicitly start a temporary chat. The model picker can refresh the catalog. In-memory drafts survive navigation between saved chats until logout or process termination. A missing Keychain entitlement means signing in again after relaunch.
+Normal conversations use server history. Tap the sidebar symbol to browse Chats or search the server. Touch and hold a title to rename, pin or archive it. Archived chats support title filtering and restore. Choose Temporary chat for an unsaved conversation.
+
+Tap the model name above the conversation to search or refresh models. Both sheets support swipe-down dismissal and a close button. Tap the copy symbol under an answer to copy its source.
+
+In-memory drafts survive navigation between saved chats until logout or process termination. A missing Keychain entitlement means signing in again after relaunch.
 
 The server receives the prompt before generation and the final reply after streaming. The client checks the selected branch before each write. This check is not an atomic lock. If a request is interrupted, check the server before resubmitting. Automatic recovery, remote cancellation and simultaneous edits still need testing. See the [two-turn test](tools/README.md#two-turn-persistence-check).
