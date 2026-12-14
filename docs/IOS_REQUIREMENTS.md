@@ -15,7 +15,7 @@ Use the IDs in [Native requirements](NATIVE_REQUIREMENTS.md). Missing rows are u
 | CHAT-01.02 | V | P | - | - | - | Run 20261214-090300 restart.jpg and reopened.jpg after process termination and fresh sign-in. |
 | CHAT-01.03 | V | P | - | - | - | Run 20261214-090300 draft.jpg, temporary.jpg and back.jpg. In-memory switching only. |
 | CHAT-02.02 | I | P | - | - | - | DarwinChat.history and Load more use incremental pages. Large histories still need a device run. |
-| CHAT-02.06 | P | P | - | V | - | ConversationRepositoryTest and 20261214-143352 conflict.jpg, reconciled.jpg. A stale send was blocked. Manual reopen retained the draft. Automatic reconciliation remains open. |
+| CHAT-02.06 | V | P | - | V | - | [iPhone conflict review](PLATFORMS.md#iphone-conflict-review) on vphone with independent Windows edits. First Send preserved the draft and showed the updated same-ID reply. Reviewed Send produced exactly four linked nodes. |
 | CHAT-12.01 | I | P | - | - | - | Transcript filters the loaded catalog while waiting for the server. |
 | CHAT-12.03 | V | P | - | - | - | 20261214-143352 fulltext.jpg and menu.jpg. A body-only query returned the matching conversation. |
 | CHAT-14.01 | V | P | - | V | - | 20261214-143352 rename.jpg and renamed.jpg. verify_history.py confirmed the new server title and four linked messages. |

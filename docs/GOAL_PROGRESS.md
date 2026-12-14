@@ -21,6 +21,8 @@ Run `python docs/check_parity.py --write` after reviewing evidence. The denomina
 
 ## Active work
 
+- [iOS CHAT-02.06](PLATFORMS.md#iphone-conflict-review) passed on vphone in both appearances against an independent Windows edit. Next test an interrupted save and recovery across relaunch.
+
 - Android cc098a0 verified draft recovery on Open WebUI 0.14.0 across three processes. Run ChatProcessKillLabTest.stage1CommitThenKillBeforeAcknowledgement, checkpointAnotherDraftWhileSaveIsUncertain, force-stop the disposable target, then run stage2RestoreWithoutReplayAndCleanUp with chatBetaLab=true. The first process terminates deliberately after server commit. The final process recovered the unrelated draft and confirmed the original message once without replay. PendingUserSaveRaceTest and four live tests passed in receipt-20261214/receipt.log. Unflushed changes and interrupted attachment transfers remain open.
 - Android 38173f5 verified RENDER-02.02 and RENDER-02.06. Five instrumentation tests passed in receipt-20261214/feedback.log. Reviewed LIGHT.png, DARK.png and feedback.mp4. Use MarkdownUiTest with captureFence=true for the synthetic screenshots. Shared JVM and Android unit tests and both debug APK builds passed.
 

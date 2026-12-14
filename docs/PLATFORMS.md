@@ -7,6 +7,14 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## iPhone conflict review
+
+On iOS [2820b93](https://github.com/Maticcm/OpenWebUI-Mobile/commit/2820b93), the [synchronized core](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49327273713) matched the test build at main c083c42. In both appearances a second session on Windows renamed the chat and changed the assistant reply without changing its ID. Send refreshed the title and reply, preserved the draft and left the server graph at two messages. Sending again after review produced exactly four linked messages.
+
+<img src="images/iphone-draft-light.jpg" width="240" alt="Light appearance with the changed reply and Friday draft preserved"> <img src="images/iphone-draft-dark.jpg" width="240" alt="Dark appearance with the updated reply and draft ready to review">
+
+Reproduce with [review_draft.py](https://github.com/Maticcm/OpenWebUI-Mobile/blob/2820b93/iosApp/tools/review_draft.py) against Open WebUI 0.14.0. Local evidence for vphone iOS 27.0.1 run 20261214-165817 is in draft-review-1214, including review.mp4 and before, review and sent captures. The 27 offline Python tests passed. The test-only ARM64 IPA SHA-256 was cc4afc7e68f176b229c26fd6d33e5ee2fdca8028dc1688ea8a1c1b3f96d50dce. The dark fixture used the same executable. This check covers changes visible at the final read. Later races, termination and physical devices still need testing.
+
 ## iPhone code blocks
 
 The [iPhone renderer](https://github.com/Maticcm/OpenWebUI-Mobile/commit/bad3f84) uses the shared tokenizer. Run 20261214-163355 reopened **Show the reading demo** from Open WebUI 0.14.0 on vphone. In both appearances, tapping the code header's copy button and pasting into an empty composer yielded only `val verified = true` and the final newline. Both drafts were cleared without sending. The dark recording showed the checkmark returning to the copy icon. The guest reported no crashes.
@@ -109,12 +117,12 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 22/632 | 3.48% |
-| Runtime verified | 16/632 | 2.53% |
+| Implementation | 23/632 | 3.64% |
+| Runtime verified | 17/632 | 2.69% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
 | Automated coverage | 6/632 | 0.95% |
-| Verified against implemented Android features | 16/171 | 9.36% |
+| Verified against implemented Android features | 17/171 | 9.94% |
 | Matched cross-platform comparisons | 0/171 | 0.00% |
 <!-- ios-coverage:end -->
 
