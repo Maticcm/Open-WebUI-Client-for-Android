@@ -83,6 +83,34 @@ class ChatProcessKillLabTest {
                         mapOf(null to text, chat.id to chatText)) kotlinx.coroutines.delay(50)
                 }
                 check(store.loadUnsent(active, session).none { it.text == text })
+                val other = api.saveConversation(active.endpoint, session.token,
+                    Conversation("", "Model override fixture", listOf(message.copy(id = UUID.randomUUID().toString())),
+                        modelId = "fixture-model"))
+                file.writeText(JSONObject(file.readText()).put("other", other.id).toString())
+                model.dispatch(ClientAction.OpenConversation(other.id))
+                val clean = withTimeout(10_000) { model.state.first { !it.isBusy && it.conversation?.id == other.id } }
+                check(clean.selectedModel?.id == "fixture-model" && clean.models.any { it.id == "fixture-notes" })
+                model.dispatch(ClientAction.SelectModel("fixture-notes"))
+                withTimeout(5_000) {
+                    while (store.loadUnsent(temporary, owner).none { it.chatId == other.id && it.text.isEmpty() &&
+                            it.files.isEmpty() && it.modelId == "fixture-notes" }) kotlinx.coroutines.delay(50)
+                }
+                val retired = api.saveConversation(active.endpoint, session.token,
+                    Conversation("", "Missing model fixture", listOf(message.copy(id = UUID.randomUUID().toString())),
+                        modelId = "retired-fixture"))
+                file.writeText(JSONObject(file.readText()).put("retired", retired.id).toString())
+                model.dispatch(ClientAction.OpenConversation(retired.id))
+                val fallback = withTimeout(10_000) { model.state.first { !it.isBusy && it.conversation?.id == retired.id } }
+                check(fallback.models.none { it.id == "retired-fixture" })
+                check(store.loadUnsent(temporary, owner).none { it.chatId == retired.id })
+                model.dispatch(ClientAction.SelectModel("fixture-notes"))
+                withTimeout(5_000) {
+                    while (store.loadUnsent(temporary, owner).none { it.chatId == retired.id &&
+                        it.modelId == "fixture-notes" }) kotlinx.coroutines.delay(50)
+                }
+                model.dispatch(ClientAction.NewChat)
+                model.flushDrafts()
+                check(store.loadUnsent(active, session).none { it.chatId == other.id })
             } else {
                 val record = JSONObject(file.readText())
                 check(active.id == record.getString("temporary") && Process.myPid() != record.getInt("pid"))
@@ -90,8 +118,21 @@ class ChatProcessKillLabTest {
                     val model = ClientViewModel(OpenWebUiApi(), store)
                     val restored = withTimeout(20_000) { model.state.first { !it.isBusy && it.accountName != null } }
                     check(restored.draft == text && restored.conversation == null && !restored.pendingUserSave)
+                    val retired = record.getString("retired")
+                    model.dispatch(ClientAction.OpenConversation(retired))
+                    val replacement = withTimeout(10_000) { model.state.first { !it.isBusy && it.conversation?.id == retired } }
+                    check(replacement.conversation?.modelId == "retired-fixture" && replacement.selectedModel?.id == "fixture-notes")
+                    val other = record.getString("other")
+                    model.dispatch(ClientAction.OpenConversation(other))
+                    val override = withTimeout(10_000) { model.state.first { !it.isBusy && it.conversation?.id == other } }
+                    check(override.draft.isEmpty() && override.draftAttachments.isEmpty())
+                    check(override.conversation?.modelId == "fixture-model" && override.selectedModel?.id == "fixture-notes")
+                    model.dispatch(ClientAction.SelectModel("fixture-model"))
+                    withTimeout(5_000) {
+                        while (store.loadUnsent(active, session).any { it.chatId == other }) kotlinx.coroutines.delay(50)
+                    }
                     model.dispatch(ClientAction.OpenConversation(record.getString("chat")))
-                    val opened = withTimeout(10_000) { model.state.first { !it.isBusy && it.conversation != null } }
+                    val opened = withTimeout(10_000) { model.state.first { !it.isBusy && it.conversation?.id == record.getString("chat") } }
                     check(restored.draftAttachments.isEmpty())
                     check(opened.draft == chatText && opened.selectedModel?.id == "fixture-model")
                     val attachment = opened.draftAttachments.single()
@@ -103,13 +144,15 @@ class ChatProcessKillLabTest {
                     check(model.state.value.draft == text)
                     model.dispatch(ClientAction.Draft(""))
                     withTimeout(5_000) {
-                        while (store.loadUnsent(active, session).isNotEmpty()) kotlinx.coroutines.delay(50)
+                        while (store.loadUnsent(active, session).singleOrNull()?.chatId != retired) kotlinx.coroutines.delay(50)
                     }
                 } finally {
                     store.saveProfiles(profiles.profiles.filterNot { it.id == active.id }, record.getString("original"))
                     check(file.delete())
                     if (record.has("attachment")) api.request(active.endpoint,
                         listOf("api", "v1", "files", record.getString("attachment")), session.token, delete = true)
+                    if (record.has("other")) api.deleteConversation(active.endpoint, session.token, record.getString("other"))
+                    if (record.has("retired")) api.deleteConversation(active.endpoint, session.token, record.getString("retired"))
                     api.deleteConversation(active.endpoint, session.token, record.getString("chat"))
                 }
             }

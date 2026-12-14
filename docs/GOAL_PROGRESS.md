@@ -8,16 +8,22 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 85/632 | 13.45% |
+| Verified feature parity | 87/632 | 13.77% |
 | UI completion | 84/632 | 13.29% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 105/632 | 16.61% |
+| Automated test coverage | 108/632 | 17.09% |
 | Multiplatform portability | 52/632 | 8.23% |
 
-85 VERIFIED · 86 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+87 VERIFIED · 84 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
+
+## Android draft recovery
+
+On 2026-12-14, ChatProcessKillLabTest.unsentTextAcrossProcesses passed on OpenWebUI_Pixel10_API37_2 with Open WebUI 0.14.0. Run the same instrumented method twice with chatBetaLab=true, first with unsentStage=write and then unsentStage=restore. Force-stop the disposable app between runs. The second stage checks a new PID, restores the original profile and deletes the temporary chats and upload.
+
+The new-chat draft retained Unicode text. The first saved chat retained separate text and the uploaded PNG, including its server file ID. Two other chats reopened with deliberately selected replacements, one for an available model and one for a retired model. Returning to the original model cleared the local override. Local logs are receipt-20261214/model-write.log and model-restore.log. These checks cover state after a completed encrypted checkpoint. They do not measure screen layout, scrolling or motion.
 
 ## Active work
 

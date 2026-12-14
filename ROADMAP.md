@@ -71,13 +71,13 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 85/632 | 13.45% |
+| Verified feature parity | 87/632 | 13.77% |
 | UI completion | 84/632 | 13.29% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 105/632 | 16.61% |
+| Automated test coverage | 108/632 | 17.09% |
 | Multiplatform portability | 52/632 | 8.23% |
 
-85 VERIFIED · 86 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+87 VERIFIED · 84 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -151,13 +151,13 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Core chat and conversation management (32/102 verified)</summary>
+<details><summary>Core chat and conversation management (34/102 verified)</summary>
 
 - [x] Create saved conversation · CHAT-01.01 · verified
 - [x] Reopen saved conversation · CHAT-01.02 · verified
 - [x] Retain unsent text by chat · CHAT-01.03 · verified
-- [ ] Retain attachments by chat · CHAT-01.04 · implemented
-- [ ] Retain model selection by chat · CHAT-01.05 · implemented
+- [x] Retain attachments by chat · CHAT-01.04 · verified
+- [x] Retain model selection by chat · CHAT-01.05 · verified
 - [ ] Restore scroll position · CHAT-01.06 · partial
 - [x] Manually refresh catalog · CHAT-02.01 · verified
 - [x] Page through long histories · CHAT-02.02 · verified

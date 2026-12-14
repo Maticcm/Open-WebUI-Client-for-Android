@@ -119,6 +119,7 @@ internal class ClientViewModel(
     private var draftsReady = false
     private var draftRevision = 0L
     private val drafts = linkedMapOf<String?, EditorDraft>()
+    private var explicitModel: Pair<String, String>? = null
 
     private val voiceTurns = VoiceTurnQueue(::identifier)
     private var waitingForSave: Job? = null
@@ -380,7 +381,11 @@ internal class ClientViewModel(
             }
             is ClientAction.SelectModel -> if (!current.isBusy) {
                 current.models.find { it.id == action.id }?.let { model ->
+                    val unchanged = current.selectedModel?.id == model.id
+                    explicitModel = current.conversation?.takeIf { it.modelId != model.id }?.let { it.id to model.id }
                     update { it.copy(selectedModel = model) }
+                    // The picker can confirm the already displayed fallback.
+                    if (unchanged && current.conversation != null) queueDraftWrite(immediate = true)
                 }
             }
             is ClientAction.SetDefaultModel -> setDefaultModel(action.id)
@@ -494,6 +499,7 @@ internal class ClientViewModel(
         reloadChatId = null
         draftsReady = false
         drafts.clear()
+        explicitModel = null
         browserSessions?.release(account)
         account = null
         pendingUserSave = null
@@ -941,6 +947,7 @@ internal class ClientViewModel(
                 }?.restore(conversation)
             }
             val editor = editorFor(id)
+            explicitModel = editor.modelId?.takeIf { it != conversation.modelId }?.let { id to it }
             update {
                 it.copy(
                     conversation = recovered ?: conversation,
@@ -949,7 +956,8 @@ internal class ClientViewModel(
                     serverRuns = (runs ?: it.serverRuns?.takeIf { previous ->
                         previous.ids.isNotEmpty() && it.conversation?.id == id && previous.chatId == id
                     })?.forReply(conversation),
-                    selectedModel = it.models.find { model -> model.id == (editor.modelId ?: conversation.modelId) }
+                    selectedModel = it.models.find { model -> model.id == editor.modelId }
+                        ?: it.models.find { model -> model.id == conversation.modelId }
                         ?: it.selectedModel,
                     destination = Destination.CHAT,
                     draft = editor.text,
@@ -1220,13 +1228,25 @@ internal class ClientViewModel(
         }
     }
 
+    private fun activeEditor(): EditorDraft {
+        val selected = current.selectedModel?.id
+        val chat = current.conversation
+        // Never persist an automatic fallback as a deliberate choice.
+        val model = if (chat == null || current.draft.isNotBlank() || current.draftAttachments.isNotEmpty()) selected
+            else explicitModel?.takeIf { it.first == chat.id && it.second != chat.modelId }?.second
+        return EditorDraft(current.draft, current.draftAttachments, model)
+    }
+
     private fun editorFor(id: String?): EditorDraft {
         val currentId = current.conversation?.id
-        val editor = EditorDraft(current.draft, current.draftAttachments, current.selectedModel?.id)
+        val editor = activeEditor()
         if (currentId == id) return editor
         if (editor.text.isNotBlank() || editor.files.isNotEmpty() || editor.modelId != null) {
             drafts[currentId] = editor
-            if (drafts.size > 24) drafts.remove(drafts.keys.first())
+            if (drafts.size > 24) {
+                val victim = drafts.entries.firstOrNull { !it.value.hasContent } ?: drafts.entries.first()
+                drafts.remove(victim.key)
+            }
         }
         return drafts.remove(id) ?: EditorDraft()
     }
@@ -1655,6 +1675,7 @@ internal class ClientViewModel(
         reloadChatId = null
         draftsReady = false
         drafts.clear()
+        explicitModel = null
         val profileId = current.activeProfile?.id
         if (profileId != null) {
             val settings = current.reading.copy(voiceByProfile = current.reading.voiceByProfile - profileId)
@@ -1729,12 +1750,12 @@ internal class ClientViewModel(
     private fun unsentSnapshot(): List<UnsentText> = buildList {
         val active = current.conversation?.id
         fun retain(id: String?, editor: EditorDraft) {
-            if (editor.text.isBlank() && editor.files.isEmpty()) return
+            if (editor.text.isBlank() && editor.files.isEmpty() && (id == null || editor.modelId == null)) return
             add(UnsentText(id, editor.text, editor.files.map { PendingAttachment(it.id, it.name, it.contentType) },
                 editor.modelId))
         }
         for ((id, editor) in drafts) if (id != active) retain(id, editor)
-        retain(active, EditorDraft(current.draft, current.draftAttachments, current.selectedModel?.id))
+        retain(active, activeEditor())
         current.alternateDrafts.forEach { retain(null, it) }
     }
 
@@ -1778,9 +1799,13 @@ internal class ClientViewModel(
             recordingRetry?.dispose()
             recordingRetry = null
         }
+        if (explicitModel?.let { it.first == current.conversation?.id && it.second == current.conversation?.modelId } == true)
+            explicitModel = null
         if (before.draft != current.draft || before.draftAttachments != current.draftAttachments ||
             before.conversation?.id != current.conversation?.id || before.alternateDrafts != current.alternateDrafts ||
-            (before.selectedModel?.id != current.selectedModel?.id && (current.draft.isNotEmpty() || current.draftAttachments.isNotEmpty())) ||
+            (before.selectedModel?.id != current.selectedModel?.id && (current.conversation != null ||
+                current.draft.isNotEmpty() || current.draftAttachments.isNotEmpty())) ||
+            before.conversation?.modelId != current.conversation?.modelId ||
             before.pendingUserSave != current.pendingUserSave) {
             queueDraftWrite(immediate = before.draftAttachments != current.draftAttachments ||
                 (before.draft.isNotEmpty() && current.draft.isEmpty()))

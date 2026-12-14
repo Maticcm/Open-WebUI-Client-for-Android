@@ -12,6 +12,7 @@ families = set(re.findall(r"^\| ([A-Z]+-\d+) \|", source, re.M))
 labels = {}
 tests = {
     "DraftLab": "DraftIsolationLabTest",
+    "RestartLab": "ChatProcessKillLabTest",
     "Onboard": "OnboardingLabTest", "ChatBeta": "ChatBetaLabTest", "Camera": "CameraSourceTest",
     "API": "OpenWebUiApiTest", "Voice": "VoiceTest", "Security": "ClientSecurityTest",
     "History": "HistoryUiTest", "Type": "TypographyUiTest", "Sidebar": "SidebarUiTest",

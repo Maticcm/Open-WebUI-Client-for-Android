@@ -56,9 +56,9 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 |---|---|---|---|---|---|---|---|
 | CHAT-01.01 | Create saved conversation | V | V | - | - | - | Lab text turn and reload, CHAT-01/03 |
 | CHAT-01.02 | Reopen saved conversation | V | V | - | - | - | Lab text turn and reload, CHAT-01/03 |
-| CHAT-01.03 | Retain unsent text by chat | V | V | - | - | - | native-notes-draft after a fork. In-memory switching only |
-| CHAT-01.04 | Retain attachments by chat | I | I | - | - | - | ClientViewModel and ChatScreen, process death open |
-| CHAT-01.05 | Retain model selection by chat | I | I | - | - | - | ClientViewModel and ChatScreen, process death open |
+| CHAT-01.03 | Retain unsent text by chat | V | V | - | RestartLab | - | native-notes-draft after a fork. [Restart lab](GOAL_PROGRESS.md#android-draft-recovery) restored separate new-chat and saved-chat text after force-stop. |
+| CHAT-01.04 | Retain attachments by chat | V | I | - | RestartLab | - | [Restart lab](GOAL_PROGRESS.md#android-draft-recovery) reopened the same uploaded PNG by ID in the correct chat and verified file access. |
+| CHAT-01.05 | Retain model selection by chat | V | I | - | RestartLab | - | [Restart lab](GOAL_PROGRESS.md#android-draft-recovery) restored model-only choices for available and retired server models. Returning to the original model removed the local override. |
 | CHAT-01.06 | Restore scroll position | P | P | - | - | - | ClientViewModel and ChatScreen, process death open |
 | CHAT-02.01 | Manually refresh catalog | V | V | - | ChatBeta | - | ChatBetaLabTest.refreshOpensSecondPageAndPreservesDraft and sidebarFlagsPreserveSavedConversation on Open WebUI 0.14.0. Active and archived titles updated after remote renames. Draft, model and archive query survived. See history-20261214/light.log and dark.log. |
 | CHAT-02.02 | Page through long histories | V | V | - | ChatBeta | - | ChatBetaLabTest.refreshOpensSecondPageAndPreservesDraft on Open WebUI 0.14.0. Created 61 chats, checked distinct IDs after refresh, scrolled beyond 60 unpinned rows and verified the opened message IDs and content. See history-20261214/light.mp4 and dark.mp4. |
