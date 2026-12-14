@@ -11,6 +11,7 @@ import com.maticcm.openwebuiclient.core.BrowserSessionTokens
 import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.ChatModel
 import com.maticcm.openwebuiclient.core.parseChatModels
 import com.maticcm.openwebuiclient.core.passwordRequest
@@ -70,9 +71,53 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
-class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChanges {
+class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChanges,
+    com.maticcm.openwebuiclient.core.ServerTurnQueue {
+    private val chatConnection = java.util.concurrent.atomic.AtomicReference<ChatConnection?>()
     override fun changes(server: ServerEndpoint, token: String, openChat: Flow<String?>) =
-        http.observeChat(server, token, openChat)
+        http.observeChat(server, token, openChat, chatConnection)
+
+    override suspend fun prepareQueuedTurn(
+        server: ServerEndpoint, token: String, chatId: String, parentId: String,
+        model: String, user: ChatMessage, answerId: String,
+    ): suspend () -> Unit {
+        val active = chatConnection.get()?.takeIf { it.server == server && it.token == token }
+            ?: throw ApiException(null, "Reconnect to chat before queuing a follow-up.")
+        val owner = request(server, listOf("api", "v1", "auths", ""), token).objectValue().requiredString("id")
+        val raw = readConversation(server, token, chatId)
+        val chat = raw.toConversation()
+        val tail = chat.messages.lastOrNull()
+        if (raw.string("user_id") != owner || !chat.supportsBranchEdits || tail?.id != parentId ||
+            tail.role != Role.ASSISTANT || tail.serverDone != false) throw branchConflict()
+        val body = buildJsonObject {
+            put("session_id", active.sid)
+            put("chat_id", chatId)
+            put("parent_id", parentId)
+            put("id", answerId)
+            put("model", model)
+            put("queue", true)
+            put("stream", true)
+            put("user_message", buildJsonObject {
+                put("id", user.id)
+                put("parentId", parentId)
+                put("role", "user")
+                put("content", user.text)
+                put("timestamp", System.currentTimeMillis() / 1000)
+                if (user.attachments.isNotEmpty()) put("files", JsonArray(user.attachments.map(ChatAttachment::toWireFile)))
+            })
+            put("messages", JsonArray((chat.messages + user).map(ChatMessage::toCompletionMessage)))
+            val documents = user.attachments.filterNot(ChatAttachment::isImage)
+            if (documents.isNotEmpty()) put("files", JsonArray(documents.map(ChatAttachment::toWireFile)))
+        }
+        val submitted = java.util.concurrent.atomic.AtomicBoolean()
+        return {
+            if (chatConnection.get() !== active || !submitted.compareAndSet(false, true)) throw branchConflict()
+            val receipt = request(server, listOf("api", "chat", "completions"), token, body = body).objectValue()
+            val started = (receipt["run_ids"] as? JsonArray)?.isNotEmpty() == true
+            if (receipt.string("chat_id") != chatId || receipt.boolean("status") != true ||
+                (receipt.boolean("queued") != true && !started)) throw invalidResponse()
+        }
+    }
 
     internal val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)

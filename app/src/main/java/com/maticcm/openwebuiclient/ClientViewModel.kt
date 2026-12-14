@@ -10,6 +10,8 @@ import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.canStopRuns
 import com.maticcm.openwebuiclient.core.forReply
 import com.maticcm.openwebuiclient.core.queueDraft
+import com.maticcm.openwebuiclient.core.canQueueOnServer
+import com.maticcm.openwebuiclient.core.ServerTurnQueue
 import com.maticcm.openwebuiclient.core.removeQueued
 import com.maticcm.openwebuiclient.core.removePendingTurn
 import com.maticcm.openwebuiclient.core.moveQueuedEarlier
@@ -302,6 +304,9 @@ internal class ClientViewModel(
                     }
                 }
             }
+            is ClientAction.QueueOnServer -> if (current.canQueueOnServer() &&
+                current.sessionGeneration == action.generation && current.conversation?.id == action.chatId &&
+                current.conversation?.messages?.lastOrNull()?.id == action.parentId) send(action)
             ClientAction.QueueDraft -> {
                 val id = identifier()
                 update { state ->
@@ -1215,8 +1220,8 @@ internal class ClientViewModel(
         return drafts.remove(id) ?: EditorDraft()
     }
 
-    private fun send() {
-        if (current.staleConversation || current.pendingUserSave || (current.activeServerRuns ?: 0) > 0) return
+    private fun send(queue: ClientAction.QueueOnServer? = null) {
+        if (current.staleConversation || current.pendingUserSave || (queue == null && (current.activeServerRuns ?: 0) > 0)) return
         val prompt = current.draft.trim()
         val files = current.draftAttachments
         val model = current.selectedModel ?: return
@@ -1234,6 +1239,11 @@ internal class ClientViewModel(
                 updatedAt = previous?.updatedAt,
             )
             val pending = PendingUserSave(profile.id, session, previous?.id, user, model.id, current.draft, files)
+            val submit = if (queue == null) null else {
+                val service = gateway as? ServerTurnQueue ?: throw ApiException(null, "Server queue unavailable.")
+                service.prepareQueuedTurn(profile.endpoint, session.token, queue.chatId, queue.parentId,
+                    model.id, user, identifier())
+            }
             // Commit the recovery record before the server request. A process kill at any
             // later point must not turn an ambiguous server write into a blind replay.
             draftWrite?.cancel()
@@ -1243,7 +1253,19 @@ internal class ClientViewModel(
             pendingUserSaveEnvelope = envelope
             update { it.copy(isSending = true, pendingUserSave = true) }
             val saved = try {
-                gateway.saveConversation(profile.endpoint, session.token, requested).copy(modelId = model.id)
+                if (submit == null) {
+                    gateway.saveConversation(profile.endpoint, session.token, requested).copy(modelId = model.id)
+                } else {
+                    submit()
+                    // After a receipt, a failed read must never authorize a second submission.
+                    try {
+                        gateway.loadConversation(profile.endpoint, session.token, requested.id)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        throw ApiException(null, "The server accepted the follow-up. Check history before retrying.")
+                    }
+                }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 // A server error or lost response can occur after the write committed.
@@ -1286,7 +1308,7 @@ internal class ClientViewModel(
                 it.copy(pendingUserSave = false, draft = it.draft.takeUnless { draft -> draft.trim() == prompt }.orEmpty(),
                     draftAttachments = it.draftAttachments.filterNot(files::contains), attachmentError = null)
             }
-            generate(profile, session, saved, saved)
+            if (submit == null) generate(profile, session, saved, saved)
         }
     }
 
@@ -1313,7 +1335,8 @@ internal class ClientViewModel(
                             if (error.status == 404 || error.status == 403) continue
                             throw error
                         }
-                        if (candidate.messages.any { it.id == pending.user.id && it.role == Role.USER }) {
+                        if (candidate.messages.any { it.id == pending.user.id && it.role == Role.USER } ||
+                            candidate.pendingTurns.any { it.id == pending.user.id }) {
                             match = candidate
                             break
                         }

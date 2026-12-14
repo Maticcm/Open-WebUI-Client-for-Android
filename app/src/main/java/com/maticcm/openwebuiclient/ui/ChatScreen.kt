@@ -102,6 +102,7 @@ import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.RunProtocol
 import com.maticcm.openwebuiclient.core.ServerRuns
 import com.maticcm.openwebuiclient.core.chatQueue
+import com.maticcm.openwebuiclient.core.canQueueOnServer
 import com.maticcm.openwebuiclient.core.PendingTurn
 import androidx.compose.ui.draw.rotate
 import kotlinx.coroutines.launch
@@ -299,7 +300,7 @@ internal fun ChatScreen(
                     enabled = !state.isBusy && voice?.recording != true && voice?.transcribing != true)
             }
         }
-        if (chat != null && (state.queuedTurns.isNotEmpty() || chat.pendingTurns.isNotEmpty() || state.isStreaming)) {
+        if (chat != null && (state.queuedTurns.isNotEmpty() || chat.pendingTurns.isNotEmpty() || state.isStreaming || state.canQueueOnServer())) {
             FollowUpQueue(state, onAction)
         }
         Composer(
@@ -883,7 +884,8 @@ private fun FollowUpQueue(state: ClientState, dispatch: (ClientAction) -> Unit) 
     var removing by remember(state.sessionGeneration, state.conversation?.id) { mutableStateOf<PendingTurn?>(null) }
     val canRemove = state.chatDeleteMessageAllowed && !state.staleConversation && !state.pendingUserSave &&
         !state.isBusy && !state.isStreaming && state.conversation?.unconfirmedReply == false
-    val canAdd = state.isStreaming && state.draft.isNotBlank() && state.draftAttachments.isEmpty()
+    val serverQueue = state.canQueueOnServer()
+    val canAdd = serverQueue || (state.isStreaming && state.draft.isNotBlank() && state.draftAttachments.isEmpty())
     var open by remember(state.sessionGeneration, state.conversation?.id) { mutableStateOf(false) }
     if (count == 0) LaunchedEffect(Unit) { open = false; removing = null }
     if (count == 0 && !canAdd) return
@@ -900,7 +902,12 @@ private fun FollowUpQueue(state: ClientState, dispatch: (ClientAction) -> Unit) 
             InkButton(label, { open = true }, leading = Glyph.Clock, filled = false)
         }
         Spacer(Modifier.weight(1f))
-        if (canAdd) InkButton("Queue", { dispatch(ClientAction.QueueDraft) }, leading = Glyph.Plus, filled = false)
+        if (canAdd) InkButton(if (serverQueue) "Queue on server" else "Queue", {
+            if (serverQueue) {
+                val chat = checkNotNull(state.conversation)
+                dispatch(ClientAction.QueueOnServer(chat.id, chat.messages.last().id, state.sessionGeneration))
+            } else dispatch(ClientAction.QueueDraft)
+        }, leading = Glyph.Plus, filled = false)
     }
     val target = removing
     if (target != null) {

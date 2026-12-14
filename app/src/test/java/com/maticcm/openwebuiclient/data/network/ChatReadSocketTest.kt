@@ -118,6 +118,57 @@ class ChatReadSocketTest {
         }
     }
 
+    @Test fun queueUsesLiveNamespaceAndAcceptsQueuedOrAlreadyStartedReceipts() = runBlocking {
+        backend.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send("""0{"sid":"engine"}""")
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (text.startsWith("40")) webSocket.send("""40{"sid":"namespace"}""")
+            }
+        }))
+        val events = api.changes(endpoint(), "session", kotlinx.coroutines.flow.flowOf("chat")).produceIn(this)
+        try {
+            withTimeout(8_000) {
+                events.receive()
+                backend.takeRequest()
+                val user = com.maticcm.openwebuiclient.core.ChatMessage("question",
+                    com.maticcm.openwebuiclient.core.Role.USER, "Next")
+                val chat = """{"id":"chat","user_id":"me","title":"Test","write_access":true,"current_message_id":"a",
+                    "chat":{"history":{"currentId":"a","messages":{"a":{"id":"a","role":"assistant",
+                    "parentId":null,"childrenIds":[],"content":"Working","done":false}}}}}"""
+                fun reply(body: String) = backend.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(body))
+                for (receipt in listOf(""""queued":true""", """"run_ids":["running"]""")) {
+                    reply("""{"id":"me"}""")
+                    reply(chat)
+                    reply("""{"chat_id":"chat","status":true,$receipt}""")
+                    val submit = api.prepareQueuedTurn(endpoint(), "session", "chat", "a", "m", user, "answer")
+                    submit()
+                    assertTrue(runCatching { submit() }.isFailure)
+                    repeat(2) { assertEquals("GET", backend.takeRequest().method) }
+                    val post = backend.takeRequest()
+                    assertEquals("POST", post.method)
+                    assertEquals("/prefix/api/chat/completions", post.path)
+                    val body = kotlinx.serialization.json.Json.parseToJsonElement(post.body.readUtf8()).objectValue()
+                    assertEquals("namespace", body.string("session_id"))
+                    assertEquals(true, body.boolean("queue"))
+                    assertEquals("a", body.string("parent_id"))
+                    assertEquals("question", body.nested("user_message")?.string("id"))
+                    assertNull(body.nested("user_message")?.get("meta"))
+                }
+                reply("""{"id":"other"}""")
+                reply(chat)
+                val denied = runCatching { api.prepareQueuedTurn(endpoint(), "session", "chat", "a", "m", user, "answer") }
+                assertEquals(409, (denied.exceptionOrNull() as ApiException).status)
+                val stale = runCatching { api.prepareQueuedTurn(endpoint(), "different", "chat", "a", "m", user, "answer") }
+                assertTrue(stale.isFailure)
+                assertEquals(9, backend.requestCount)
+            }
+        } finally {
+            events.cancel()
+        }
+    }
+
     @Test fun onlyMatchingServerConfirmationCompletesRead() = runBlocking {
         val received = CopyOnWriteArrayList<String>()
         backend.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {

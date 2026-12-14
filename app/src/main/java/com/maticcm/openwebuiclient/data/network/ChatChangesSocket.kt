@@ -14,7 +14,12 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** Feed only invalidations into the foreground reader. Reconnects do not resend user actions. */
-internal fun OkHttpClient.observeChat(server: ServerEndpoint, token: String, openChat: Flow<String?>): Flow<ChatChange> = flow {
+internal class ChatConnection(val server: ServerEndpoint, val token: String, val sid: String)
+
+internal fun OkHttpClient.observeChat(
+    server: ServerEndpoint, token: String, openChat: Flow<String?>,
+    connection: java.util.concurrent.atomic.AtomicReference<ChatConnection?>,
+): Flow<ChatChange> = flow {
     require(token.isNotBlank())
     val url = endpointUrl(server, listOf("ws", "socket.io", ""),
         mapOf("EIO" to "4", "transport" to "websocket"))
@@ -27,6 +32,8 @@ internal fun OkHttpClient.observeChat(server: ServerEndpoint, token: String, ope
             close(IOException("Chat event handshake timed out"))
         }
         val connected = CompletableDeferred<Unit>()
+        var owned: ChatConnection? = null
+        var disposed = false
         val listener = object : WebSocketListener() {
             private var sent = false
             private var joined = false
@@ -39,6 +46,16 @@ internal fun OkHttpClient.observeChat(server: ServerEndpoint, token: String, ope
                         webSocket.send("40" + buildJsonObject { put("token", token) })
                     }
                     text.startsWith("40{") && sent && !joined -> {
+                        val sid = runCatching {
+                            Json.parseToJsonElement(text.drop(2)).objectValue().string("sid")
+                        }.getOrNull()?.takeIf { it.isNotBlank() && it.length <= 256 }
+                        val active = sid?.let { ChatConnection(server, token, it) }
+                        synchronized(connection) {
+                            if (!disposed && active != null) {
+                                owned = active
+                                connection.set(active)
+                            }
+                        }
                         joined = true
                         timeout.cancel()
                         connected.complete(Unit)
@@ -87,6 +104,10 @@ internal fun OkHttpClient.observeChat(server: ServerEndpoint, token: String, ope
             }
         }
         awaitClose {
+            synchronized(connection) {
+                disposed = true
+                owned?.let { connection.compareAndSet(it, null) }
+            }
             rooms.cancel()
             timeout.cancel()
             socket.cancel()

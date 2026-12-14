@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use **Queue on server** during an active saved reply on Open WebUI 0.14. A follow-up may start immediately if the previous reply finishes during submission.
+
 - Follow-ups now separates queued messages on the server from local drafts. Removing a server message affects all devices. If processing begins during removal, its reply may also be deleted.
 
 - Queue text while a reply streams on this device. Reorder or remove follow-ups before they send together. A stop or a new draft pauses sending. Queued text stays in memory for this session only.

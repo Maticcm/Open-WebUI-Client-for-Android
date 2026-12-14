@@ -7,20 +7,21 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 170/632 | 26.90% |
+| Functional implementation | 171/632 | 27.06% |
 | Verified feature parity | 67/632 | 10.60% |
 | UI completion | 66/632 | 10.44% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 97/632 | 15.35% |
 | Multiplatform portability | 46/632 | 7.28% |
 
-67 VERIFIED · 103 IMPLEMENTED · 23 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+67 VERIFIED · 104 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
 
+- CHAT-06.01 needs live owner checks for a queued receipt, immediate generation, attachment processing and lost acknowledgement recovery.
 - CHAT-06 local text queue needs live checks for ordering, cancellation, save failure, a competing draft and an exactly-once combined follow-up. Test server queue removal on a disposable v0.14 chat, including promotion during confirmation. Removal cannot be made atomic with the current upstream endpoint.
 
 - CHAT-05.03 needs a live reopen during generation, an interrupted reply with no active run, and a finished assistant message with title work still running. Check partial text and confirm no automatic resend.
