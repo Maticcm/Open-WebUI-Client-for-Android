@@ -9,7 +9,6 @@ import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.*
 import platform.Foundation.NSUUID
 import kotlin.time.Clock
-import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -412,8 +411,12 @@ internal class DarwinChat(persist: Boolean = true) {
             draft = if (it.draft == snapshot.draft) "" else it.draft) }
         if (!temporary) checkpoint()
         try {
-            withContext(Dispatchers.Default) {
-                var lastFrame: TimeMark? = null
+            // The refresh job and the reader share mutable string builders.
+            withContext(Dispatchers.Default.limitedParallelism(1)) {
+                val frames = PhoneStreamFrames(this, TimeSource.Monotonic) {
+                    val snapshot = turn(true)
+                    current.update { it.copy(conversation = snapshot) }
+                }
                 http.preparePost(server.baseUrl + "/api/chat/completions") {
                     bearerAuth(user.token)
                     contentType(ContentType.Application.Json)
@@ -438,13 +441,11 @@ internal class DarwinChat(persist: Boolean = true) {
                                 is ReplyEvent.Sources -> citations.addAll(event.citations.take(40 - citations.size))
                             }
                         }
-                        // Avoid rebuilding the whole transcript for every token.
-                        if (events.isNotEmpty() && (lastFrame?.elapsedNow()?.inWholeMilliseconds ?: 40) >= 40) {
-                            current.update { it.copy(conversation = turn(true)) }
-                            lastFrame = TimeSource.Monotonic.markNow()
-                        }
+                        if (events.isNotEmpty()) frames.changed()
                     }
                 }
+                // A slow save must not hold back the end of the visible reply.
+                frames.finish()
             }
             currentCoroutineContext().ensureActive()
             if (answer.isBlank()) throw ApiException(null, "The model returned no text. Try another model.")
