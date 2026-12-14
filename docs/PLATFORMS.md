@@ -7,6 +7,15 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## Conversation management on 14 December 2026
+
+[Shared sync](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49242633339) verified main 2fbf3f2. Both shared source trees and Gradle files matched before [iOS 8ec60d8](https://github.com/Maticcm/OpenWebUI-Mobile/commit/8ec60d8) was pushed. Local-test SHA-256 `8fb791f52390ee36b17c40b9747ea770b6186ab90b1703ce88ebd068b8ae14a0` ran in vphone against Open WebUI 0.14.0. The evidence directory is 20261214-143352.
+
+- Long-press actions changed the synthetic conversation on the server. A second session verified its message graph after pin, unpin, archive, restore and rename. Search found a phrase present only inside a message. The initial result was captured in fulltext.jpg and the context menu in menu.jpg.
+- A third turn created six linked messages. A second session edited the last reply. The iPhone blocked a stale send and kept the draft. Reopening fetched the edit with the draft intact and the server still had six messages. See append.jpg, conflict.jpg and reconciled.jpg.
+- After terminating PID 398 and launching PID 605, fresh sign-in and reopening restored the edited transcript. The unsent draft did not survive termination. See cold.jpg. The isolated test bundle has no saved credentials. Guest crash checks returned no matching reports.
+- The active chat now shows the title and model. The action dialog still needs a closer visual match to Android, and a successful mutation currently clears the search query. No paired theme, gesture or motion credit is claimed.
+
 ## Saved conversations on 14 December 2026
 
 The isolated vphone run 20261214-090300 used iOS 27.0.1, Open WebUI 0.14.0 and the deterministic fixture model. Local-test IPA SHA-256 `654e432453bea6452382f314b19081d7ee244ed5c40a1b5c6e8f7661a03a1a69` used the canonical graph codec from main 1bcacc7 in an external staging directory. [Automatic sync](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49238933708) passed both platforms. A Git diff confirmed identical shared sources, tests and Gradle catalog before the [iPhone implementation](https://github.com/Maticcm/OpenWebUI-Mobile/commit/c135877) landed. The final partial-reply label was revised after the device run.
@@ -68,12 +77,12 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 7/632 | 1.11% |
-| Runtime verified | 4/632 | 0.63% |
+| Implementation | 16/632 | 2.53% |
+| Runtime verified | 10/632 | 1.58% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
-| Automated coverage | 1/632 | 0.16% |
-| Verified against implemented Android features | 4/171 | 2.34% |
+| Automated coverage | 6/632 | 0.95% |
+| Verified against implemented Android features | 10/171 | 5.85% |
 | Matched cross-platform comparisons | 0/171 | 0.00% |
 <!-- ios-coverage:end -->
 
