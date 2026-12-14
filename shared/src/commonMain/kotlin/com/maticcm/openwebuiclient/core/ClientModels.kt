@@ -304,6 +304,9 @@ interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
     suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): ServerRuns
     suspend fun cancelServerRuns(server: ServerEndpoint, token: String, expected: ServerRuns)
     suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary>
+    /** A missing recent result is inconclusive and must never trigger automatic replay. */
+    suspend fun recoveryCandidates(server: ServerEndpoint, token: String): List<String> =
+        getHistory(server, token).take(40).map { it.id }
     suspend fun getFolders(server: ServerEndpoint, token: String): List<ChatFolder>?
     suspend fun getFolderHistory(server: ServerEndpoint, token: String, folders: List<ChatFolder>): List<ConversationSummary>
     suspend fun createFolder(server: ServerEndpoint, token: String, name: String, parentId: String?): ChatFolder
