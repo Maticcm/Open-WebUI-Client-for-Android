@@ -50,3 +50,19 @@ Repeated the reading demo on vphone with iOS revision `054da4c`. Visual review c
 - [ ] Record scrolling and navigation with normal and reduced motion.
 
 Record device, OS, source revision, archive digest and server version before checking a journey. [Build and synchronization notes](architecture/FUTURE_IOS_SUPPORT.md) · [Sync history](https://github.com/Maticcm/OpenWebUI-Mobile/actions/workflows/sync-core.yml)
+
+## Comparable iOS coverage
+
+<!-- ios-coverage:start -->
+| iPhone measure | Checks | Share |
+|---|---:|---:|
+| Implementation | 4/632 | 0.63% |
+| Runtime verified | 0/632 | 0.00% |
+| UI verified | 0/632 | 0.00% |
+| UX and motion verified | 0/632 | 0.00% |
+| Automated coverage | 0/632 | 0.00% |
+| Verified against implemented Android features | 0/171 | 0.00% |
+| Matched cross-platform comparisons | 0/171 | 0.00% |
+<!-- ios-coverage:end -->
+
+These figures are lower bounds from the [iPhone evidence ledger](IOS_REQUIREMENTS.md). The last two rows compare the same requirement IDs against implemented Android functionality. Missing iOS evidence never inherits Android or shared test credit. See the [audit](IOS_AUDIT.md) for reproduction steps.

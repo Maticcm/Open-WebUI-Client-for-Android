@@ -141,3 +141,33 @@ for prefix, title in groups.items():
         checklist.append(f"- [{mark}] {labels[k]} · {k} · {states[state]}")
     checklist.extend(["", "</details>", ""])
 sync(base.parent / "ROADMAP.md", "checks", "\n".join(checklist).strip())
+
+# Sparse iPhone ledger. Unassessed requirements stay in both denominators.
+ios = {}
+for line in (base / "IOS_REQUIREMENTS.md").read_text(encoding="utf-8").splitlines():
+    if not line.startswith("| ") or line.startswith("| ID "):
+        continue
+    key, function, ui, motion, automated, matched, evidence = [
+        cell.strip() for cell in line.strip("|").split("|")
+    ]
+    if (key not in rows or key in ios or function not in {"P", "I", "V"}
+            or ui not in {"P", "I", "V", "-"} or not evidence or evidence == "-"
+            or any(value not in {"V", "P", "-"} for value in (motion, automated, matched))
+            or (matched == "V" and (function != "V" or rows[key][0] != "V"))):
+        raise ValueError(f"Invalid iPhone evidence row {key}")
+    ios[key] = (function, ui, motion, automated, matched)
+all_ids = {k for k, row in rows.items() if row[0] != "N"}
+android_ids = {k for k, row in rows.items() if row[0] in {"I", "V"}}
+platform = ["| iPhone measure | Checks | Share |", "|---|---:|---:|"]
+for name, column, accepted, scope in [
+    ("Implementation", 0, "IV", all_ids),
+    ("Runtime verified", 0, "V", all_ids),
+    ("UI verified", 1, "V", all_ids),
+    ("UX and motion verified", 2, "V", all_ids),
+    ("Automated coverage", 3, "V", all_ids),
+    ("Verified against implemented Android features", 0, "V", android_ids),
+    ("Matched cross-platform comparisons", 4, "V", android_ids),
+]:
+    n = sum(key in scope and values[column] in accepted for key, values in ios.items())
+    platform.append(f"| {name} | {n}/{len(scope)} | {100 * n / len(scope):.2f}% |")
+sync(base / "PLATFORMS.md", "ios-coverage", "\n".join(platform))
