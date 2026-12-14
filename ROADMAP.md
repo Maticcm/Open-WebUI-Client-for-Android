@@ -71,13 +71,13 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 77/632 | 12.18% |
-| UI completion | 76/632 | 12.03% |
+| Verified feature parity | 79/632 | 12.50% |
+| UI completion | 78/632 | 12.34% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 101/632 | 15.98% |
+| Automated test coverage | 102/632 | 16.14% |
 | Multiplatform portability | 52/632 | 8.23% |
 
-77 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+79 VERIFIED · 92 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -151,7 +151,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Core chat and conversation management (29/102 verified)</summary>
+<details><summary>Core chat and conversation management (31/102 verified)</summary>
 
 - [x] Create saved conversation · CHAT-01.01 · verified
 - [x] Reopen saved conversation · CHAT-01.02 · verified
@@ -159,8 +159,8 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Retain attachments by chat · CHAT-01.04 · implemented
 - [ ] Retain model selection by chat · CHAT-01.05 · implemented
 - [ ] Restore scroll position · CHAT-01.06 · partial
-- [ ] Manually refresh catalog · CHAT-02.01 · implemented
-- [ ] Page through long histories · CHAT-02.02 · implemented
+- [x] Manually refresh catalog · CHAT-02.01 · verified
+- [x] Page through long histories · CHAT-02.02 · verified
 - [x] Read offline copy · CHAT-02.03 · verified
 - [x] Retry after reconnect · CHAT-02.04 · verified
 - [ ] Cross-device invalidation · CHAT-02.05 · partial

@@ -60,8 +60,8 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-01.04 | Retain attachments by chat | I | I | - | - | - | ClientViewModel and ChatScreen, process death open |
 | CHAT-01.05 | Retain model selection by chat | I | I | - | - | - | ClientViewModel and ChatScreen, process death open |
 | CHAT-01.06 | Restore scroll position | P | P | - | - | - | ClientViewModel and ChatScreen, process death open |
-| CHAT-02.01 | Manually refresh catalog | I | I | - | - | - | See family |
-| CHAT-02.02 | Page through long histories | I | - | - | API | - | See family |
+| CHAT-02.01 | Manually refresh catalog | V | V | - | ChatBeta | - | ChatBetaLabTest.refreshOpensSecondPageAndPreservesDraft and sidebarFlagsPreserveSavedConversation on Open WebUI 0.14.0. Active and archived titles updated after remote renames. Draft, model and archive query survived. See history-20261214/light.log and dark.log. |
+| CHAT-02.02 | Page through long histories | V | V | - | ChatBeta | - | ChatBetaLabTest.refreshOpensSecondPageAndPreservesDraft on Open WebUI 0.14.0. Created 61 chats, checked distinct IDs after refresh, scrolled beyond 60 unpinned rows and verified the opened message IDs and content. See history-20261214/light.mp4 and dark.mp4. |
 | CHAT-02.03 | Read offline copy | V | V | - | Index | K | Audit S3 offline to retry |
 | CHAT-02.04 | Retry after reconnect | V | V | - | - | - | Audit S3 offline to retry |
 | CHAT-02.05 | Cross-device invalidation | P | P | - | ChatBeta | K | foregroundPicksUpRemoteReplyWithoutLosingDraft also verifies a v0.14 message edit while idle. followsRealBackgroundRunToCompletion verifies a new history row on the welcome screen. liveDeletionKeepsBothDraftsSeparate, remoteDeletionKeepsBothDraftsSeparate and deletedBeforeSendDoesNotReplayDraft passed on v0.14. Cross-account revocation remains open. |

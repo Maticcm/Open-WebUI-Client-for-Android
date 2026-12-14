@@ -8,18 +8,20 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 77/632 | 12.18% |
-| UI completion | 76/632 | 12.03% |
+| Verified feature parity | 79/632 | 12.50% |
+| UI completion | 78/632 | 12.34% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 101/632 | 15.98% |
+| Automated test coverage | 102/632 | 16.14% |
 | Multiplatform portability | 52/632 | 8.23% |
 
-77 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+79 VERIFIED · 92 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
+
+- Android bb80ab6 verified CHAT-02.01 and CHAT-02.02 on the Pixel 10 API 37.2 with Open WebUI 0.14.0. Run ChatBetaLabTest.refreshOpensSecondPageAndPreservesDraft and sidebarFlagsPreserveSavedConversation with chatBetaLab=true on the disposable signed-in lab. Use captureHistory=true for a menu capture and historyTheme=light for light mode. Local evidence under history-20261214 includes light.log, dark.log, both recordings, menuLight.png, menuDark.png and ui.log (seven history/search UI tests). Shared JVM tests, Android debug unit tests and debug APKs passed in build3.log. Older rows still load eagerly in pages. Interrupted loads and cross-account revocation remain open.
 
 - iPhone 3185787 and shared 7806a2f passed [private HTTP consent, password sign-in and proxy prefix checks](PLATFORMS.md#private-network-sign-in) on vphone. See the [independent iOS counts](PLATFORMS.md#comparable-ios-coverage). Next, check redirect refusal, local network denial and signed-device Keychain behavior. No Android credit transfers.
 
