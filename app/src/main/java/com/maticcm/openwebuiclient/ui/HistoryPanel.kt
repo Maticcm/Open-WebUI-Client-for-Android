@@ -158,8 +158,20 @@ internal fun HistoryPanel(
         lastFilter = query
     }
     val service = LocalConversationSearch.current
+    var refreshRevision by remember { mutableIntStateOf(0) }
+    var refreshing by remember { mutableStateOf(false) }
+    var showProgress by remember { mutableStateOf(false) }
+    LaunchedEffect(refreshing, state.isBusy) {
+        if (refreshing && state.isBusy) {
+            kotlinx.coroutines.delay(220)
+            showProgress = true
+        } else {
+            showProgress = false
+            refreshing = false
+        }
+    }
     val term = query.trim()
-    val remote = remember(service, term, showArchive, entries) {
+    val remote = remember(service, term, showArchive, entries, refreshRevision) {
         if (service != null && !showArchive && term.isNotEmpty())
             ConversationMatches(service, term) else null
     }
@@ -205,6 +217,12 @@ internal fun HistoryPanel(
                     maxLines = if (density.fontScale > 1.3f) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (showProgress) RefreshIndicator()
+                else IconAction(Glyph.Refresh, "Refresh archive", {
+                    refreshing = true
+                    onAction(ClientAction.LoadArchivedHistory)
+                },
+                    enabled = !state.isBusy, tint = colors.onSurfaceVariant, iconSize = 19.dp)
                 if (onClose != null) IconAction(Glyph.Menu, "Close conversations", onClose, tint = colors.onSurfaceVariant, iconSize = 19.dp)
             }
         }
@@ -215,8 +233,14 @@ internal fun HistoryPanel(
                 if (showArchive) "Search archive" else "Search chats",
                 Modifier.weight(1f).onFocusChanged { searching = it.hasFocus }, search = true,
             )
-            if (!showArchive) HistoryOptions(
+            if (!showArchive && showProgress) RefreshIndicator()
+            else if (!showArchive) HistoryOptions(
                 byName, { byName = it }, state.isBusy, openArchive,
+                {
+                    refreshing = true
+                    if (term.isNotEmpty()) refreshRevision++
+                    onAction(ClientAction.RefreshHistory)
+                },
                 { onAction(ClientAction.MarkAllRead) },
                 if (state.workspacePrompts) ({ onAction(ClientAction.OpenPrompts) }) else null,
                 if (state.foldersEnabled) ({ parent = null; creating = true }) else null,
@@ -569,11 +593,22 @@ private fun HistoryActions(
 }
 
 @Composable
+private fun RefreshIndicator() {
+    Box(Modifier.size(Layout.touchTarget), contentAlignment = Alignment.Center) {
+        InkProgress(Modifier.semantics {
+            contentDescription = "Refreshing chats"
+            liveRegion = LiveRegionMode.Polite
+        })
+    }
+}
+
+@Composable
 private fun HistoryOptions(
     byName: Boolean,
     change: (Boolean) -> Unit,
     busy: Boolean,
     archive: () -> Unit,
+    refresh: () -> Unit,
     readAll: () -> Unit,
     prompts: (() -> Unit)?,
     create: (() -> Unit)?,
@@ -586,6 +621,7 @@ private fun HistoryOptions(
             if (prompts != null) MenuAction("Workspace prompts", { open = false; prompts() }, Glyph.File, enabled = !busy)
             MenuAction("Mark all as read", { open = false; readAll() }, Glyph.Check, enabled = !busy)
             MenuAction("Archived chats", { open = false; archive() }, Glyph.Archive, enabled = !busy)
+            MenuAction("Refresh chats", { open = false; refresh() }, Glyph.Refresh, enabled = !busy)
             Hairline()
             MenuAction("Last activity", { change(false); open = false }, Glyph.Clock, selected = !byName)
             MenuAction("Title", { change(true); open = false }, Glyph.Sort, selected = byName)

@@ -182,6 +182,7 @@ sealed interface ClientAction {
     data object OpenFontLicenses : ClientAction
     data object OpenChat : ClientAction
     data object Refresh : ClientAction
+    data object RefreshHistory : ClientAction
     data object LoadArchivedHistory : ClientAction
     data object SignOut : ClientAction
     data object DismissNotice : ClientAction

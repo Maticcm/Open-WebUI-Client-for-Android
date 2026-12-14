@@ -339,6 +339,12 @@ internal class ClientViewModel(
             ClientAction.OpenFontLicenses -> show(Destination.FONT_LICENSES)
             ClientAction.OpenChat -> show(chatDestination())
             ClientAction.Refresh -> refresh()
+            ClientAction.RefreshHistory -> authenticated { profile, session ->
+                // Keep the previous rows intact until the complete folder projection is available.
+                val sidebar = readSidebar(profile, session, allowFallback = false)
+                cache.reconcileActive(sidebar.rows)
+                update { sidebar.applyTo(it) }
+            }
             ClientAction.LoadArchivedHistory -> loadArchivedHistory()
             ClientAction.SignOut -> signOut()
             ClientAction.DismissNotice -> update { it.copy(notice = null) }
@@ -826,6 +832,7 @@ internal class ClientViewModel(
                 signals.trySend(Unit) // A local operation won the race. Read after it settles.
                 continue
             }
+            cache.reconcileActive(sidebar.rows)
             update { sidebar.applyTo(it) }
         }
     }

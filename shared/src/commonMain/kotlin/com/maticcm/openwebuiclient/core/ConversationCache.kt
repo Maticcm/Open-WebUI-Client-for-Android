@@ -25,6 +25,20 @@ class ConversationCache(private val capacity: Int = 6, private val characterBudg
         return snapshot.conversation
     }
 
+    /** Only call after a complete active catalog read. Never extend a snapshot's offline lifetime. */
+    fun reconcileActive(rows: List<ConversationSummary>) {
+        if (entries.isEmpty()) return
+        val stale = entries.keys.toMutableSet()
+        for (row in rows) {
+            val chat = entries[row.id]?.conversation ?: continue
+            if (!row.archived && !chat.archived && row.updatedAt == chat.updatedAt &&
+                row.title == chat.title && row.pinned == chat.pinned && row.folderId == chat.folderId
+            ) stale.remove(row.id)
+            if (stale.isEmpty()) return
+        }
+        stale.forEach(::remove)
+    }
+
     fun remove(id: String) { entries.remove(id) }
     fun clear() { entries.clear() }
 }

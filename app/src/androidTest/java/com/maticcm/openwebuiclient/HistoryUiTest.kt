@@ -32,6 +32,34 @@ class HistoryUiTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    fun slowManualRefreshKeepsFilterAndPreviousRowsVisible() {
+        val actions = mutableListOf<ClientAction>()
+        var state by mutableStateOf(ClientState(history = listOf(ConversationSummary("a", "Trip notes"))))
+        compose.setContent {
+            OpenWebUiTheme(Appearance.LIGHT) {
+                HistoryPanel(state, onAction = {
+                    actions += it
+                    state = state.copy(isBusy = true)
+                }, onClose = null)
+            }
+        }
+        compose.onNodeWithContentDescription("Search chats").performTextInput("Trip")
+        compose.onNodeWithContentDescription("History options").performClick()
+        compose.onNodeWithText("Refresh chats").performClick()
+        compose.mainClock.advanceTimeBy(400)
+        compose.onNodeWithContentDescription("Refreshing chats").assertIsDisplayed()
+        compose.onNodeWithText("Trip notes").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(listOf(ClientAction.RefreshHistory), actions)
+            state = state.copy(isBusy = false, history = state.history + listOf(
+                ConversationSummary("b", "Trip planner"), ConversationSummary("c", "Unrelated")))
+        }
+        compose.onNodeWithText("Trip planner").assertIsDisplayed()
+        compose.onNodeWithText("Unrelated").assertDoesNotExist()
+        compose.onNodeWithContentDescription("History options").assertIsDisplayed()
+    }
+
+    @Test
     fun localDateUsesCalendarMidnightAcrossDaylightSaving() {
         val clock = Calendar.getInstance(TimeZone.getTimeZone("Europe/Budapest"))
         clock.set(2026, Calendar.MARCH, 30, 12, 0)

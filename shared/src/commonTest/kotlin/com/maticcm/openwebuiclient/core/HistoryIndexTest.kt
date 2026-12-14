@@ -48,6 +48,26 @@ class HistoryIndexTest {
         assertNull(cache.get("c", 900012))
     }
 
+    @Test fun catalogRefreshRetainsOnlyUnchangedActiveSnapshotsWithoutRenewal() {
+        val cache = ConversationCache()
+        val chat = Conversation("a", "Title", emptyList(), updatedAt = 19)
+        listOf("a", "removed", "renamed", "edited", "moved", "archived").forEach {
+            cache.put(chat.copy(id = it), 0)
+        }
+        val row = ConversationSummary("a", "Title", updatedAt = 19)
+        cache.reconcileActive(listOf(row, row.copy(id = "renamed", title = "Other"),
+            row.copy(id = "edited", updatedAt = 20), row.copy(id = "moved", folderId = "work"),
+            row.copy(id = "archived", archived = true)))
+        assertEquals(chat, cache.get("a", 900_000))
+        assertNull(cache.get("a", 900_001))
+        listOf("removed", "renamed", "edited", "moved", "archived").forEach {
+            assertNull(cache.get(it, 100))
+        }
+        cache.put(chat, 10)
+        cache.reconcileActive(emptyList())
+        assertNull(cache.get("a", 11))
+    }
+
     @Test fun rejectedReplacementNeverResurrectsOldContent() {
         val cache = ConversationCache(characterBudget = 4)
         val chat = Conversation("a", "A", emptyList())

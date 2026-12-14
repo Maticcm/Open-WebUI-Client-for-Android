@@ -48,7 +48,14 @@ class ChatBetaLabTest {
             scenario.onActivity { model = ViewModelProvider(it)[ClientViewModel::class.java] }
             compose.waitUntil(30_000) { !model.state.value.isBusy }
             check(model.state.value.destination == Destination.CHAT)
-            block(model)
+            val original = model.state.value.appearance
+            val light = InstrumentationRegistry.getArguments().getString("historyTheme") == "light"
+            try {
+                if (light) scenario.onActivity { model.dispatch(ClientAction.SetAppearance(Appearance.LIGHT)) }
+                block(model)
+            } finally {
+                if (light) scenario.onActivity { model.dispatch(ClientAction.SetAppearance(original)) }
+            }
         }
     }
 
@@ -107,6 +114,87 @@ class ChatBetaLabTest {
         check(read.messages.last().modelId == fixtureId)
     }
 
+    @Test fun refreshOpensSecondPageAndPreservesDraft() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        val profiles = runBlocking { store.load() }
+        val profile = profiles.profiles.single { it.id == profiles.activeId }
+        val server = profile.endpoint
+        check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080" && server.allowInsecure)
+        val token = runBlocking { checkNotNull(store.loadSession(profile)) }.token
+        val api = OpenWebUiApi()
+        fun uuid() = java.util.UUID.randomUUID().toString()
+        val tag = uuid().take(8)
+        val created = mutableListOf<Conversation>()
+        try {
+            runBlocking {
+                // Open WebUI caps a page at 60. All rows belong to this test.
+                repeat(61) { index ->
+                    val messages = listOf(ChatMessage(uuid(), Role.USER, "Question $index"),
+                        ChatMessage(uuid(), Role.ASSISTANT, "Page reply $index $tag", modelId = fixtureId))
+                    created += api.saveConversation(server, token,
+                        Conversation("", "Notebook $tag · $index", messages, modelId = fixtureId))
+                    // Some server versions sort by whole seconds. Keep the oldest row unambiguous.
+                    if (index == 0) delay(1_100)
+                }
+            }
+            withChat { model ->
+                val initial = model.state.value
+                check(initial.conversation == null && initial.draft.isEmpty() && initial.draftAttachments.isEmpty())
+                val rows = initial.history.filterNot { it.pinned }
+                val byId = created.associateBy { it.id }
+                check(rows.count { it.id in byId } == 61)
+                val target = rows.drop(60).first { it.id in byId }
+                val chat = byId.getValue(target.id)
+                val draft = "Keep this draft $tag"
+                await(hasContentDescription("Message")).performTextInput(draft)
+                await(hasContentDescription("Conversations")).performClick()
+                val revised = "Updated notebook $tag"
+                val other = created.first { it.id != target.id }
+                runBlocking { api.renameConversation(server, token, other.id, revised) }
+                val before = model.state.value.history
+                await(hasContentDescription("History options")).performClick()
+                val refresh = await(hasText("Refresh chats")).assertIsEnabled()
+                if (args.getString("captureHistory") == "true") {
+                    compose.waitForIdle()
+                    android.os.SystemClock.sleep(300)
+                    val runner = InstrumentationRegistry.getInstrumentation()
+                    File(runner.targetContext.cacheDir, "history-refresh.png").outputStream().use {
+                        runner.uiAutomation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }
+                refresh.performClick()
+                compose.waitUntil(30_000) {
+                    val state = model.state.value
+                    !state.isBusy && state.history !== before &&
+                        state.history.any { it.id == other.id && it.title == revised }
+                }
+                val refreshed = model.state.value
+                check(refreshed.draft == draft && refreshed.selectedModel?.id == initial.selectedModel?.id)
+                check(refreshed.history.map { it.id }.distinct().size == refreshed.history.size)
+                check(refreshed.history.filterNot { it.pinned }.drop(60).any { it.id == target.id })
+                await(hasScrollToIndexAction()).performScrollToNode(hasText(chat.title))
+                await(hasText(chat.title)).assertIsDisplayed().performClick()
+                compose.waitUntil(30_000) { !model.state.value.isBusy && model.state.value.conversation?.id == chat.id }
+                val opened = checkNotNull(model.state.value.conversation)
+                check(opened.messages.map { it.id to it.text } == chat.messages.map { it.id to it.text })
+                await(hasText(chat.messages.last().text)).assertIsDisplayed()
+                await(hasContentDescription("New Chat") or hasContentDescription("New chat")).performClick()
+                compose.waitUntil(10_000) { model.state.value.conversation == null && model.state.value.draft == draft }
+                await(hasContentDescription("Message")).performTextClearance()
+            }
+        } finally {
+            runBlocking {
+                val failures = created.mapNotNull { chat ->
+                    runCatching { api.deleteConversation(server, token, chat.id) }.exceptionOrNull()
+                }
+                check(failures.isEmpty()) { "Could not remove ${failures.size} synthetic notebooks for $tag" }
+            }
+        }
+    }
+
     @Test fun sidebarFlagsPreserveSavedConversation() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
@@ -157,6 +245,14 @@ class ChatBetaLabTest {
                 search.performTextReplacement(key.take(8))
                 await(hasText(title)).assertIsDisplayed()
                 check(model.state.value.archivedHistory.orEmpty().any { it.id == chat.id })
+                val changed = "$title revised"
+                runBlocking { api.renameConversation(server, session.token, chat.id, changed) }
+                await(hasContentDescription("Refresh archive")).assertIsEnabled().performClick()
+                await(hasText(changed)).assertIsDisplayed()
+                search.assertTextContains(key.take(8))
+                runBlocking { api.renameConversation(server, session.token, chat.id, title) }
+                await(hasContentDescription("Refresh archive")).assertIsEnabled().performClick()
+                await(hasText(title)).assertIsDisplayed()
                 action("Restore to history", pinned = false, archived = false)
             }
         } finally {
