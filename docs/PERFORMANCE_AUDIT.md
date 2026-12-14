@@ -1,5 +1,24 @@
 # Android performance audit
 
+## Signed-in startup experiment · 14 December 2026
+
+Run [android_startup.py](../tools/android_startup.py) in the project Android shell on a disposable device. Each pair starts a stopped process, then recreates its activity in the same process. The script records Android TotalTime and samples process memory three seconds after launch. This measures initial display. Session restoration and time to an editable composer require separate instrumentation.
+
+```powershell
+python -B tools/android_startup.py --serial emulator-5554 --avd OpenWebUI_Pixel10_API37_2 --scenario signed-in-lab-debug --iterations 5 --output startup.json
+```
+
+Debug builds on the same rebooted API 37.2 emulator and local 0.14 server gave these five-pair medians. APK identifiers are SHA-256 prefixes. Both APKs measured 29,268,103 bytes.
+
+| Network initialization | Cold ms (range) | Warm ms (range) | Cold / warm PSS KiB | Cold / warm RSS KiB |
+|---|---:|---:|---:|---:|
+| Eager · fd802fba1902 | 1,406 (1,377–1,425) | 265 (208–410) | 82,003 / 88,802 | 211,136 / 214,972 |
+| Lazy · d016c1fff216 | 1,368 (1,322–1,622) | 260 (167–295) | 82,776 / 89,563 | 211,988 / 215,172 |
+
+The first catalog request now initializes the HTTP client on an IO worker. The ranges overlap and guest load at the start differed (4.94 vs 1.44). These samples establish no statistically reliable speedup. Memory medians rose slightly. Repeat on release builds with matched load before setting a regression threshold. Local raw reports are `rebooted-baseline.json` and `lazy-network.json` in the live-socket-1214 evidence directory.
+
+A separate pre-reboot stress sample on APK 426567e153dd had 22,320 ms cold and 7,481 ms warm medians with heavy guest swap. Keep it separate from application comparisons.
+
 ## Release status · 2026-12-12
 
 **Open P1, I5 / S4.** Both Pixel 7 runs missed the proposed 60 Hz journey budget. The same release passed once on the primary Pixel 10 emulator. The [earlier visual audit](UI_UX_AUDIT.md) found the composer moved monotonically on IME dismissal after the layout change. Frame delivery still stalls. The prior branch-only sample missed 39 of 51 frames and the last reported cold start took 1,127 ms. Those workloads differ from this run. See the [defect backlog](DEFECT_BACKLOG.md).

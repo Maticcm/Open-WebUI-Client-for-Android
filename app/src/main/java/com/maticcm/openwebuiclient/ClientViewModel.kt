@@ -9,8 +9,11 @@ import com.maticcm.openwebuiclient.core.InterruptedReply
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.canStopRuns
 import com.maticcm.openwebuiclient.core.forReply
+import com.maticcm.openwebuiclient.core.ServerRuns
 import com.maticcm.openwebuiclient.core.queueDraft
 import com.maticcm.openwebuiclient.core.canQueueOnServer
+import com.maticcm.openwebuiclient.core.backgroundAction
+import com.maticcm.openwebuiclient.core.BackgroundTurns
 import com.maticcm.openwebuiclient.core.ServerTurnQueue
 import com.maticcm.openwebuiclient.core.removeQueued
 import com.maticcm.openwebuiclient.core.removePendingTurn
@@ -413,6 +416,7 @@ internal class ClientViewModel(
             is ClientAction.MoveQueuedEarlier -> update { it.moveQueuedEarlier(action.id) }
             is ClientAction.RemoveQueued -> update { it.removeQueued(action.id) }
             is ClientAction.RestoreQueued -> update { it.restoreQueued(action.id) }
+            is ClientAction.SendInBackground -> if (action == current.backgroundAction()) send(background = true)
             ClientAction.Send -> send()
             ClientAction.CheckPendingUserSave -> checkPendingUserSave()
             ClientAction.AllowPendingUserRetry -> if (!current.isBusy && current.pendingUserSave) {
@@ -1332,7 +1336,7 @@ internal class ClientViewModel(
         }
     }
 
-    private fun send(queue: ClientAction.QueueOnServer? = null) {
+    private fun send(queue: ClientAction.QueueOnServer? = null, background: Boolean = false) {
         if (current.staleConversation || current.pendingUserSave || (queue == null && (current.activeServerRuns ?: 0) > 0)) return
         val options = current.extensions
         if (queue != null && !options.isEmpty) return
@@ -1366,7 +1370,12 @@ internal class ClientViewModel(
                 throw ApiException(null, "This account requires a temporary chat. Start a new chat to continue.")
             }
             val pending = PendingUserSave(profile.id, session, previous?.id, user, model.id, current.draft, files)
-            val submit = if (queue == null) null else {
+            var receipt: ServerRuns? = null
+            val submit: (suspend () -> Unit)? = if (background) {
+                val service = gateway as? BackgroundTurns ?: throw ApiException(null, "Background responses unavailable.")
+                val start = service.prepareBackgroundTurn(profile.endpoint, session.token, previous, model.id, user, identifier())
+                suspend { receipt = start() }
+            } else if (queue == null) null else {
                 val service = gateway as? ServerTurnQueue ?: throw ApiException(null, "Server queue unavailable.")
                 service.prepareQueuedTurn(profile.endpoint, session.token, queue.chatId, queue.parentId,
                     model.id, user, identifier())
@@ -1386,11 +1395,14 @@ internal class ClientViewModel(
                     submit()
                     // After a receipt, a failed read must never authorize a second submission.
                     try {
-                        gateway.loadConversation(profile.endpoint, session.token, requested.id)
+                        val target = receipt?.chatId ?: requested.id
+                        gateway.loadConversation(profile.endpoint, session.token, target).also { chat ->
+                            if (background) check(chat.id == target && chat.messages.any { it.id == user.id && it.role == Role.USER })
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        throw ApiException(null, "The server accepted the follow-up. Check history before retrying.")
+                        throw ApiException(null, "The server accepted the message. Check history before retrying.")
                     }
                 }
             } catch (failure: Exception) {
@@ -1436,7 +1448,12 @@ internal class ClientViewModel(
             pendingUserSaveEnvelope = null
             remember(saved)
             update {
-                it.copy(isSending = false, pendingUserSave = false, draft = it.draft.takeUnless { draft -> draft.trim() == prompt }.orEmpty(),
+                val runs = receipt?.forReply(saved)
+                val history = if (runs == null) it.history else it.history.map { entry ->
+                    if (entry.id == saved.id) entry.copy(generating = runs.ids.isNotEmpty()) else entry
+                }
+                it.copy(serverRuns = runs ?: it.serverRuns, history = history,
+                    isSending = false, pendingUserSave = false, draft = it.draft.takeUnless { draft -> draft.trim() == prompt }.orEmpty(),
                     draftAttachments = it.draftAttachments.filterNot(files::contains), attachmentError = null)
             }
             if (submit == null) {
@@ -1723,7 +1740,9 @@ internal class ClientViewModel(
         update { state ->
             val entry = ConversationSummary(conversation.id, conversation.title, conversation.pinned, conversation.archived,
                 conversation.folderId, conversation.updatedAt)
-            state.withConversationSummary(entry).copy(conversation = conversation, staleConversation = false,
+            val prior = state.history.firstOrNull { it.id == conversation.id }
+            val summary = entry.copy(generating = prior?.generating == true, pendingApproval = prior?.pendingApproval == true)
+            state.withConversationSummary(summary).copy(conversation = conversation, staleConversation = false,
                 serverRuns = if (state.conversation?.id == conversation.id) state.serverRuns else null)
         }
     }

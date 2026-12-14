@@ -41,6 +41,8 @@ Open WebUI Client is an independent Android app for connecting to your [Open Web
 
 In Android development builds, use **+ → Search & tools** to choose a knowledge collection, server tool, web search or generation settings for the next message. Availability depends on your server and account. You can also start a temporary chat, create or revoke a server-hosted sharing link, export a saved branch as Markdown or text, and manage individual memories in Settings.
 
+On Open WebUI 0.14, development builds can keep a text response running while you switch chats or close the app. Type your message, tap **+** and choose **Send in background**. The conversation list shows active replies.
+
 Current development builds include 14 palette options including custom HEX accents and Android dynamic colors. You can reset colors and appearance without changing your reading preferences. **Continue in browser** supports server-managed sign-in. We tested Chrome with Dex OIDC on Open WebUI 0.13.5 and 0.14.0. Return to the app after the browser confirms sign-in. These additions are not part of the published Beta 1 APK.
 
 ## Quick start
@@ -66,14 +68,14 @@ Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are st
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 191/632 | 30.22% |
+| Functional implementation | 192/632 | 30.38% |
 | Verified feature parity | 102/632 | 16.14% |
 | UI completion | 92/632 | 14.56% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 131/632 | 20.73% |
-| Multiplatform portability | 74/632 | 11.71% |
+| Automated test coverage | 132/632 | 20.89% |
+| Multiplatform portability | 75/632 | 11.87% |
 
-102 VERIFIED · 89 IMPLEMENTED · 24 PARTIAL · 415 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+102 VERIFIED · 90 IMPLEMENTED · 24 PARTIAL · 414 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Automated test coverage counts requirements linked to tests. Portability counts requirements with shared Kotlin implementations. [See the technical matrix](docs/NATIVE_FEATURE_PARITY.md) for definitions and evidence.

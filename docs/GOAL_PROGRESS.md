@@ -2,6 +2,12 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## Server background turns
+
+On API 37.2 and Open WebUI 0.14.0, BackgroundTurnLabTest started a fixture-model response through the composer menu. The test switched to a new chat, verified that a run was still active and exited. After a force-stop and a 13-second wait, another process loaded the complete 20-section answer. Both message IDs matched the original receipt-stage conversation. A follow-up in that chat ran concurrently with a new chat. Both showed activity in the drawer. Reopening the unselected row while generating retained a newly typed draft until completion. Fresh reads confirmed both paths with no extra messages. The first parallel test mistakenly tapped the selected row when titles matched. Selecting by accessibility state fixed the test.
+
+Run the class twice with backgroundStage set to start then restore, with parallelRuns=true on restore. Use the signed-in disposable emulator and local 18080 fixture only. Local evidence includes bg-start.log, bg-restore.log, bg-1214.mp4 and background-*.png. The recording covers initial submission and switching. The concurrent case has a separate screenshot. Legacy servers, outages during submission, voice, file prompts, custom tools, direct stream replay and physical-device battery behavior remain outside this result.
+
 ## Android theme persistence
 
 On API 37, ThemePaletteUiTest covered 28 light and dark chat captures, doubled text size, malformed HEX input and contrast. White on a raised light surface initially measured 4.37 to 1. Custom accents now meet 4.5 to 1 across the three tested surfaces. ThemeRestartLabTest ran with paletteStage write and restore in separate processes. It checked the saved selection for each palette, retained the chat and draft, restored dark #6945BB with tint off and reset appearance without changing other reading preferences. The lab restored the original settings. Startup frame skips in instrumentation remain outside this functional result.
@@ -11,14 +17,14 @@ On API 37, ThemePaletteUiTest covered 28 light and dark chat captures, doubled t
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 191/632 | 30.22% |
+| Functional implementation | 192/632 | 30.38% |
 | Verified feature parity | 102/632 | 16.14% |
 | UI completion | 92/632 | 14.56% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 131/632 | 20.73% |
-| Multiplatform portability | 74/632 | 11.71% |
+| Automated test coverage | 132/632 | 20.89% |
+| Multiplatform portability | 75/632 | 11.87% |
 
-102 VERIFIED · 89 IMPLEMENTED · 24 PARTIAL · 415 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+102 VERIFIED · 90 IMPLEMENTED · 24 PARTIAL · 414 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).

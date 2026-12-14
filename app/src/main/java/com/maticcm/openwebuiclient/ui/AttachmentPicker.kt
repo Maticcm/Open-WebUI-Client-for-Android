@@ -30,6 +30,7 @@ import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.AttachmentInput
 import com.maticcm.openwebuiclient.core.AttachmentSource
 import com.maticcm.openwebuiclient.core.ClientAction
+import com.maticcm.openwebuiclient.core.backgroundAction
 import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.MaxAttachmentBytes
@@ -114,6 +115,12 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
                     keyboard?.hide()
                     camera?.invoke()
                 }, Glyph.Camera, enabled = camera != null)
+            }
+            state.backgroundAction()?.let { action ->
+                MenuAction("Send in background", {
+                    open = false
+                    onAction(action)
+                }, Glyph.Clock)
             }
             if (state.selectedModel != null) MenuAction("Search & tools", {
                 open = false

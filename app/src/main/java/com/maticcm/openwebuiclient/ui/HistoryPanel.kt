@@ -480,6 +480,11 @@ private fun HistoryRow(
     val hovered by interactions.collectIsHoveredAsState()
     val focused by interactions.collectIsFocusedAsState()
     val unread = !selected && entry.isUnread(null)
+    val activity = when {
+        entry.pendingApproval -> "Waiting for approval"
+        entry.generating -> "Generating response"
+        else -> null
+    }
     val opacity = animateFloatAsState(when {
         pressed -> .15f
         selected -> .08f
@@ -494,7 +499,9 @@ private fun HistoryRow(
         .hoverable(interactions)
         .semantics {
             this.selected = selected
-            if (unread) stateDescription = "Unread"
+            if (activity != null || unread) {
+                stateDescription = listOfNotNull(activity, "Unread".takeIf { unread }).joinToString(", ")
+            }
         }
         .combinedClickable(
             interactionSource = interactions, indication = null, enabled = enabled,
@@ -513,6 +520,8 @@ private fun HistoryRow(
                     selected -> FontWeight.Medium
                     else -> FontWeight.Normal
                 })
+            if (activity != null) AppIcon(if (entry.pendingApproval) Glyph.Clock else Glyph.Wave,
+                Modifier.padding(start = 8.dp), color = colors.onSurfaceVariant, size = 16.dp)
             if (unread) Box(Modifier.padding(start = 8.dp).size(6.dp).background(colors.onSurface, RoundedCornerShape(50)))
     }
     HistoryActions(entry, enabled, canClone, onAction, { onRename(entry) }, { onDelete(entry.id) }, onMove,

@@ -3,6 +3,8 @@ package com.maticcm.openwebuiclient.data.network
 import com.maticcm.openwebuiclient.core.Account
 import com.maticcm.openwebuiclient.core.ServerRuns
 import com.maticcm.openwebuiclient.core.RunProtocol
+import com.maticcm.openwebuiclient.core.backgroundTurnBody
+import com.maticcm.openwebuiclient.core.backgroundReceipt
 import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.AttachmentInput
 import com.maticcm.openwebuiclient.core.BrowserSessionChallenge
@@ -79,10 +81,33 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
 class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwebuiclient.core.ChatChanges,
-    com.maticcm.openwebuiclient.core.ServerTurnQueue {
+    com.maticcm.openwebuiclient.core.ServerTurnQueue, com.maticcm.openwebuiclient.core.BackgroundTurns {
     private val chatConnection = java.util.concurrent.atomic.AtomicReference<ChatConnection?>()
     override fun changes(server: ServerEndpoint, token: String, openChat: Flow<String?>) =
         http.observeChat(server, token, openChat, chatConnection)
+
+    override suspend fun prepareBackgroundTurn(
+        server: ServerEndpoint, token: String, previous: Conversation?,
+        model: String, user: ChatMessage, answerId: String,
+    ): suspend () -> ServerRuns {
+        val active = chatConnection.get()?.takeIf { it.server == server && it.token == token }
+            ?: throw ApiException(null, "Reconnect to chat before sending in the background.")
+        if (previous != null) {
+            val owner = request(server, listOf("api", "v1", "auths", ""), token).objectValue().requiredString("id")
+            val raw = readConversation(server, token, previous.id)
+            val latest = raw.toConversation()
+            if (raw.string("user_id") != owner || latest.id != previous.id || !latest.supportsBranchEdits ||
+                latest.messages != previous.messages || latest.pendingTurns.isNotEmpty() ||
+                activeRuns(server, token, previous.id).ids.isNotEmpty()) throw branchConflict()
+        }
+        val body = backgroundTurnBody(active.sid, previous, model, user, answerId, System.currentTimeMillis() / 1000)
+        val submitted = java.util.concurrent.atomic.AtomicBoolean()
+        return {
+            if (chatConnection.get() !== active || !submitted.compareAndSet(false, true)) throw branchConflict()
+            request(server, listOf("api", "chat", "completions"), token, body = body)
+                .objectValue().backgroundReceipt(previous?.id)
+        }
+    }
 
     override suspend fun prepareQueuedTurn(
         server: ServerEndpoint, token: String, chatId: String, parentId: String,
@@ -126,23 +151,29 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
         }
     }
 
-    internal val http = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .callTimeout(50, TimeUnit.SECONDS)
-        .connectionPool(ConnectionPool(5, 4, TimeUnit.SECONDS))
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .retryOnConnectionFailure(false)
-        .build()
+    internal val http by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(50, TimeUnit.SECONDS)
+            .connectionPool(ConnectionPool(5, 4, TimeUnit.SECONDS))
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
 
-    private val readHttp = http.newBuilder().retryOnConnectionFailure(true).build()
+    private val readHttp by lazy {
+        http.newBuilder().retryOnConnectionFailure(true).build()
+    }
 
-    private val streamingHttp = http.newBuilder()
-        .readTimeout(90, TimeUnit.SECONDS)
-        .callTimeout(10, TimeUnit.MINUTES)
-        .build()
+    private val streamingHttp by lazy {
+        http.newBuilder()
+            .readTimeout(90, TimeUnit.SECONDS)
+            .callTimeout(10, TimeUnit.MINUTES)
+            .build()
+    }
 
     override suspend fun probe(server: ServerEndpoint): String {
         val version = probeResource(server, "version").string("version")?.trim()
@@ -341,8 +372,11 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
     private fun invalidBrowserRequest() = ApiException(null, "Invalid browser sign-in request.")
 
     override suspend fun getModels(server: ServerEndpoint, token: String): List<ChatModel> =
-        request(server, listOf("api", "models"), token)
-            .objectValue().array("data").let(::parseChatModels)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            // The first authenticated read also initializes the connection pool and TLS stack.
+            request(server, listOf("api", "models"), token)
+                .objectValue().array("data").let(::parseChatModels)
+        }
 
     override suspend fun getChatPermissions(server: ServerEndpoint, token: String): ChatPermissions {
         val session = request(server, listOf("api", "v1", "auths", ""), token).objectValue()

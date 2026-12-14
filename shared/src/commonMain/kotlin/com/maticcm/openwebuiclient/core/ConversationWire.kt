@@ -24,6 +24,8 @@ fun JsonObject.chatSummary(): ConversationSummary {
         archived = boolean("archived") == true,
         folderId = string("folder_id")?.takeIf(String::isNotBlank),
         updatedAt = timestamp("updated_at") ?: timestamp("created_at"),
+        generating = boolean("active") == true,
+        pendingApproval = boolean("pending_approval") == true,
         lastReadAt = when (val value = get("last_read_at")) {
             null -> null
             JsonNull -> 0L

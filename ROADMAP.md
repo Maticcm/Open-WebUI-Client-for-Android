@@ -4,7 +4,7 @@ Beta 1 focuses on connecting a server and completing a text conversation. The [t
 
 ## Parallel development
 
-Android remains the release baseline. On iPhone, [reviewing concurrent edits](docs/PLATFORMS.md#iphone-conflict-review) now keeps the unsent draft in both themes. [Model choices and drafts](docs/PLATFORMS.md#iphone-editor-switching) survive chat switching within a session. The virtual iPhone can create, reopen, search, rename, pin, archive and restore conversations. [Code blocks and copying](docs/PLATFORMS.md#iphone-code-blocks) passed a Kotlin example in both themes. A [draft storage test](docs/PLATFORMS.md#iphone-draft-storage) passed across two virtual iPhone processes. Next verify HTTPS sign-in, Keychain and editor restoration on a signed device and protect interrupted saves. Attachments, appearance and voice remain open. See the [platform checklist](docs/PLATFORMS.md).
+Android remains the release baseline. [Server background replies](docs/GOAL_PROGRESS.md#server-background-turns) passed a force-stop and two simultaneous chats on Open WebUI 0.14. See the [mobile feature inventory](docs/COMPETITIVE_INVENTORY.md) for additional goals outside the upstream counts. On iPhone, [reviewing concurrent edits](docs/PLATFORMS.md#iphone-conflict-review) now keeps the unsent draft in both themes. [Model choices and drafts](docs/PLATFORMS.md#iphone-editor-switching) survive chat switching within a session. The virtual iPhone can create, reopen, search, rename, pin, archive and restore conversations. [Code blocks and copying](docs/PLATFORMS.md#iphone-code-blocks) passed a Kotlin example in both themes. A [draft storage test](docs/PLATFORMS.md#iphone-draft-storage) passed across two virtual iPhone processes. Next verify HTTPS sign-in, Keychain and editor restoration on a signed device and protect interrupted saves. Attachments, appearance and voice remain open. See the [platform checklist](docs/PLATFORMS.md).
 
 ## Android chat options
 
@@ -74,14 +74,14 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 191/632 | 30.22% |
+| Functional implementation | 192/632 | 30.38% |
 | Verified feature parity | 102/632 | 16.14% |
 | UI completion | 92/632 | 14.56% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 131/632 | 20.73% |
-| Multiplatform portability | 74/632 | 11.71% |
+| Automated test coverage | 132/632 | 20.89% |
+| Multiplatform portability | 75/632 | 11.87% |
 
-102 VERIFIED · 89 IMPLEMENTED · 24 PARTIAL · 415 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+102 VERIFIED · 90 IMPLEMENTED · 24 PARTIAL · 414 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -180,7 +180,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [x] Cancel backend task · CHAT-04.02 · verified
 - [ ] Cancel background run · CHAT-04.03 · implemented
 - [ ] List unfinished tasks · CHAT-05.01 · implemented
-- [ ] Rejoin active generation · CHAT-05.02 · missing
+- [ ] Rejoin active generation · CHAT-05.02 · implemented
 - [ ] Restore unfinished messages · CHAT-05.03 · implemented
 - [x] Queue turn · CHAT-06.01 · verified
 - [x] Reorder queue · CHAT-06.02 · verified
