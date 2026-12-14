@@ -780,6 +780,7 @@ internal class ClientViewModel(
             kotlinx.coroutines.coroutineScope {
                 val sidebar = Channel<Unit>(Channel.CONFLATED)
                 val transcript = Channel<String>(Channel.CONFLATED)
+                val completion = Channel<String>(Channel.CONFLATED)
                 val source = gateway as? ChatChanges
                 if (source != null) {
                     launch {
@@ -790,7 +791,11 @@ internal class ClientViewModel(
                         session.access.collectLatest { token ->
                             source.changes(profile.endpoint, token, room).collect { change ->
                                 if (change.history) sidebar.trySend(Unit)
-                                current.visibleChat()?.id?.takeIf(change::affects)?.let { transcript.trySend(it) }
+                                current.visibleChat()?.id?.takeIf(change::affects)?.let { id ->
+                                    transcript.trySend(id)
+                                    if ((change.terminal || change.id == null) && (current.activeServerRuns ?: 0) > 0)
+                                        completion.trySend(id)
+                                }
                             }
                         }
                     }
@@ -805,7 +810,11 @@ internal class ClientViewModel(
                     while (true) {
                         if (wait > 0) {
                             if ((current.activeServerRuns ?: 0) > 0) {
-                                kotlinx.coroutines.delay(wait)
+                                // Completion or a fresh connection overrides polling backoff.
+                                // Ordinary deltas never accelerate the active-run polling cadence.
+                                kotlinx.coroutines.withTimeoutOrNull(wait) {
+                                    while (completion.receive() != id) Unit
+                                }
                             } else {
                                 if (transcript.receive() != id) continue
                                 kotlinx.coroutines.delay(250)

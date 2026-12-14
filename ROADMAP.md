@@ -70,14 +70,14 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 87/632 | 13.77% |
+| Functional implementation | 172/632 | 27.22% |
+| Verified feature parity | 88/632 | 13.92% |
 | UI completion | 84/632 | 13.29% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 108/632 | 17.09% |
+| Automated test coverage | 109/632 | 17.25% |
 | Multiplatform portability | 52/632 | 8.23% |
 
-87 VERIFIED · 84 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+88 VERIFIED · 84 IMPLEMENTED · 21 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -151,7 +151,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Core chat and conversation management (34/102 verified)</summary>
+<details><summary>Core chat and conversation management (35/102 verified)</summary>
 
 - [x] Create saved conversation · CHAT-01.01 · verified
 - [x] Reopen saved conversation · CHAT-01.02 · verified
@@ -171,7 +171,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Detect truncated stream · CHAT-03.03 · implemented
 - [ ] Reconnect incomplete reply · CHAT-03.04 · partial
 - [ ] Deduplicate socket events · CHAT-03.05 · partial
-- [ ] Handle socket completion · CHAT-03.06 · partial
+- [x] Handle socket completion · CHAT-03.06 · verified
 - [ ] Cancel client stream · CHAT-04.01 · implemented
 - [ ] Cancel backend task · CHAT-04.02 · implemented
 - [ ] Cancel background run · CHAT-04.03 · implemented

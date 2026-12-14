@@ -687,11 +687,17 @@ class ChatBetaLabTest {
 
     @Test fun followsRealBackgroundRunToCompletion() = followServerReply(stop = false)
 
+    @Test fun terminalSocketEventInterruptsReadBackoff() = followServerReply(stop = false, isolate = true)
+
+    @Test fun reconnectFindsCompletionMissedWhileOffline() =
+        followServerReply(stop = false, isolate = true, reconnect = true)
+
     @Test fun stopsRealBackgroundRunAcrossDevices() = followServerReply(stop = true)
 
     @Test fun stopsLegacyServerTask() = followServerReply(stop = true, legacy = true)
 
-    private fun followServerReply(stop: Boolean, legacy: Boolean = false, queue: Boolean = false, remove: Boolean = false) {
+    private fun followServerReply(stop: Boolean, legacy: Boolean = false, queue: Boolean = false, remove: Boolean = false,
+                                  isolate: Boolean = false, reconnect: Boolean = false) {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(if (legacy) args.getString("stopTaskLab") == "true" && args.getString("sessionPort") == "18081"
             else args.getString("chatBetaLab") == "true")
@@ -768,13 +774,48 @@ class ChatBetaLabTest {
                         check(saved.messages.last().id == answerId && !saved.messages.last().text.contains("## Section 20"))
                         return@withTimeout
                     }
+                    // Keep the initiating socket independent. Only interrupt the observer, never generation.
+                    val opened = CompletableDeferred<String>()
+                    val disconnected = CompletableDeferred<Unit>()
+                    val resume = CompletableDeferred<Unit>()
+                    val wake = CompletableDeferred<Long>()
+                    var outages = 0
+                    val reader = object : OpenWebUiGateway by api, ChatChanges {
+                        override fun changes(server: ServerEndpoint, token: String, openChat: Flow<String?>) = flow {
+                            val feed = api.changes(server, token, openChat)
+                            if (reconnect) {
+                                channelFlow {
+                                    val initial = launch { feed.collect { send(it) } }
+                                    opened.await()
+                                    initial.cancelAndJoin()
+                                }.collect { emit(it) }
+                                disconnected.complete(Unit)
+                                resume.await()
+                            }
+                            feed.collect { change ->
+                                if (!opened.isCompleted) emit(change)
+                                else if ((if (reconnect) change.id == null else change.terminal) &&
+                                    change.affects(opened.await()) && wake.complete(android.os.SystemClock.elapsedRealtime())) {
+                                    emit(change)
+                                }
+                            }
+                        }
+
+                        override suspend fun loadConversation(server: ServerEndpoint, token: String, id: String): Conversation {
+                            if (opened.isCompleted && !wake.isCompleted && id == opened.await()) {
+                                outages++
+                                throw ApiException(null, "Lab read outage", offline = true)
+                            }
+                            return api.loadConversation(server, token, id)
+                        }
+                    }
                     val model = if (stop || queue) withContext(Dispatchers.IO) {
                         val scenario = ActivityScenario.launch(MainActivity::class.java)
                         activity = scenario
                         lateinit var instance: ClientViewModel
                         scenario.onActivity { instance = ViewModelProvider(it)[ClientViewModel::class.java] }
                         instance
-                    } else ClientViewModel(api, store)
+                    } else ClientViewModel(if (isolate) reader else api, store)
                     model.state.first { !it.isBusy && it.models.isNotEmpty() }
                     val originalAppearance = model.state.value.appearance
                     if (queue && args.getString("queueTheme") == "light") model.dispatch(ClientAction.SetAppearance(Appearance.LIGHT))
@@ -853,6 +894,21 @@ class ChatBetaLabTest {
                             return@withTimeout
                         }
                         model.dispatch(ClientAction.Draft("Keep this draft"))
+                        if (isolate) {
+                            opened.complete(id)
+                            if (reconnect) {
+                                disconnected.await()
+                                while (api.loadConversation(server, session.token, id).messages.lastOrNull()?.serverDone != true)
+                                    delay(400)
+                                check(model.state.value.activeServerRuns == 1)
+                                resume.complete(Unit)
+                            }
+                            val signal = withTimeout(30_000) { wake.await() }
+                            check(outages > 0) { "Run did not reach the simulated outage" }
+                            withTimeout(2_000) { model.state.first { it.activeServerRuns == 0 } }
+                            android.util.Log.i("OwuiSocketLab", "reconnect=$reconnect outages=$outages " +
+                                "signalToFinalMs=${android.os.SystemClock.elapsedRealtime() - signal}")
+                        }
                         if (stop) {
                             val runs = checkNotNull(initial.serverRuns)
                             check(runs.ids.single() == started["run_ids"]!!.jsonArray.single().jsonPrimitive.content)

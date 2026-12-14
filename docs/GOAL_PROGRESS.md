@@ -7,14 +7,14 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 87/632 | 13.77% |
+| Functional implementation | 172/632 | 27.22% |
+| Verified feature parity | 88/632 | 13.92% |
 | UI completion | 84/632 | 13.29% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 108/632 | 17.09% |
+| Automated test coverage | 109/632 | 17.25% |
 | Multiplatform portability | 52/632 | 8.23% |
 
-87 VERIFIED · 84 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+88 VERIFIED · 84 IMPLEMENTED · 21 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
@@ -24,6 +24,16 @@ Run `python docs/check_parity.py --write` after reviewing evidence. The denomina
 On 2026-12-14, ChatProcessKillLabTest.unsentTextAcrossProcesses passed on OpenWebUI_Pixel10_API37_2 with Open WebUI 0.14.0. Run the same instrumented method twice with chatBetaLab=true, first with unsentStage=write and then unsentStage=restore. Force-stop the disposable app between runs. The second stage checks a new PID, restores the original profile and deletes the temporary chats and upload.
 
 The new-chat draft retained Unicode text. The first saved chat retained separate text and the uploaded PNG, including its server file ID. Two other chats reopened with deliberately selected replacements, one for an available model and one for a retired model. Returning to the original model cleared the local override. Local logs are receipt-20261214/model-write.log and model-restore.log. These checks cover state after a completed encrypted checkpoint. They do not measure screen layout, scrolling or motion.
+
+## Android socket completion
+
+On 2026-12-14 the disposable Pixel 10 API 37.2 ran four ChatBetaLabTest cases against Open WebUI 0.14.0 with the slow scroll fixture. The initiating socket stayed connected. Both isolation cases forced two transcript reads to fail during generation. The app retained the draft and received the complete 20-section answer with the server message ID and exact persisted text.
+
+- terminalSocketEventInterruptsReadBackoff admitted only the matching terminal signal after opening the chat. The final state arrived 26 ms after that signal.
+- reconnectFindsCompletionMissedWhileOffline closed the observer, waited for the server to finish and resubscribed. The final state arrived 23 ms after the connection signal.
+- followsRealBackgroundRunToCompletion and stopsRealBackgroundRunAcrossDevices passed without the isolation harness.
+
+Run with chatBetaLab=true on the disposable lab. Evidence is in live-socket-1214/live.log and timings.log. Times measure one local run from signal to application state. They exclude disconnection time and rendering. Direct SSE resumption and replay of missed events remain separate work.
 
 ## Active work
 
