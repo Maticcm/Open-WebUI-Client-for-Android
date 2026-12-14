@@ -48,6 +48,12 @@ data class StoredProfiles(
 class ClientStore(context: Context) {
     private val store = ClientPreferences.get(context.applicationContext)
 
+    suspend fun thanksAcknowledged() = store.data.first()[THANKS_ACKNOWLEDGED] == true
+
+    suspend fun acknowledgeThanks() {
+        store.edit { it[THANKS_ACKNOWLEDGED] = true }
+    }
+
     suspend fun load(): StoredProfiles {
         val snapshot = store.data.first()
         val profiles = snapshot.profiles()
@@ -338,6 +344,7 @@ private val PROFILES = stringPreferencesKey("profiles")
 private val ACTIVE = stringPreferencesKey("active_profile")
 private val APPEARANCE = stringPreferencesKey("appearance")
 private val READING = stringPreferencesKey("reading")
+private val THANKS_ACKNOWLEDGED = booleanPreferencesKey("supporter_thanks_acknowledged")
 private val LEGACY_MIGRATED = booleanPreferencesKey("legacy_profile_migrated")
 private val json = Json { ignoreUnknownKeys = true }
 private val profileList = ListSerializer(ServerProfile.serializer())

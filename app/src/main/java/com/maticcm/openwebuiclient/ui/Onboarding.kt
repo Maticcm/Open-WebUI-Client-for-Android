@@ -38,19 +38,21 @@ import com.maticcm.openwebuiclient.core.ServerProfile
 private const val SupportUrl = "https://ko-fi.com/maticcukimikeln"
 
 @Composable
-internal fun SupportButton() {
+internal fun SupportButton(inSettings: Boolean = false) {
     val handler = LocalUriHandler.current
     var unavailable by remember { mutableStateOf(false) }
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button,
-            onClickLabel = "Open Ko-fi in browser") {
+        val open: () -> Unit = {
             try {
                 handler.openUri(SupportUrl)
             } catch (_: IllegalArgumentException) {
                 unavailable = true
             }
-        }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+        }
+        if (inSettings) SettingsAction("Support development", Glyph.Heart, onClick = open)
+        else Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button,
+            onClickLabel = "Open Ko-fi in browser", onClick = open).heightIn(min = 48.dp).padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             AppIcon(Glyph.Heart, size = 16.dp, color = color)
             Text("Support on Ko-fi", style = MaterialTheme.typography.bodyMedium, color = color)

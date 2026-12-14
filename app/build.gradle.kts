@@ -5,6 +5,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val supporterBuild = providers.gradleProperty("supporterBuild").orElse("false").get().toBooleanStrict()
+
 android {
     namespace = "com.maticcm.openwebuiclient"
     compileSdk = 36
@@ -16,6 +18,7 @@ android {
         versionCode = 2
         versionName = "2.0.0-beta.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("boolean", "SUPPORTER_BUILD", supporterBuild.toString())
     }
 
     buildTypes {
@@ -30,6 +33,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 }

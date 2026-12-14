@@ -183,7 +183,7 @@ internal fun SettingsScreen(state: ClientState, onAction: (ClientAction) -> Unit
         }
         Text("Open WebUI Client · Independent Android client", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SupportButton()
+        SupportButton(inSettings = true)
     }
     if (defaultModelOpen) {
         ModelPicker(state, onClose = { defaultModelOpen = false }, onSelect = { id ->

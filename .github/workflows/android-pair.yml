@@ -1,0 +1,74 @@
+name: Android release pair
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: android-pair-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main'
+    name: Verify ${{ matrix.edition }} APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: supporter
+            supporter: 'true'
+          - edition: regular
+            supporter: 'false'
+    env:
+      EDITION: ${{ matrix.edition }}
+      SUPPORTER: ${{ matrix.supporter }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
+      - name: Test both build types and assemble an unsigned candidate
+        run: |
+          python3 tools/ci_gradle.py "-PsupporterBuild=$SUPPORTER" \
+            :shared:jvmTest :app:testDebugUnitTest :app:testReleaseUnitTest \
+            :app:lintRelease :app:assembleRelease :app:assembleDebugAndroidTest
+      - name: Allow the hosted runner to use KVM
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+      - name: Check appreciation and Ko-fi actions on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          disable-animations: false
+          script: >-
+            python3 tools/ci_gradle.py -PsupporterBuild=${{ matrix.supporter }}
+            -Pandroid.testInstrumentationRunnerArguments.class=com.maticcm.openwebuiclient.SupportButtonTest,com.maticcm.openwebuiclient.AppreciationTest
+            :app:connectedDebugAndroidTest
+      - name: Stage candidate with a separate digest
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir candidate
+          apk="OpenWebUI-Mobile-$GITHUB_SHA-$EDITION-unsigned.apk"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "candidate/$apk"
+          cd candidate
+          sha256sum "$apk" > "$apk.sha256"
+          sha256sum -c "$apk.sha256"
+          echo "Unsigned $EDITION build at $GITHUB_SHA. Verify the pair, sign locally and regenerate final checksums before distribution." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ github.sha }}-${{ matrix.edition }}-unsigned-${{ github.run_attempt }}
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

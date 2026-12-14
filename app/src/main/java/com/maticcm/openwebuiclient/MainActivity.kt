@@ -25,6 +25,7 @@ import com.maticcm.openwebuiclient.core.Appearance
 import com.maticcm.openwebuiclient.data.local.ClientStore
 import com.maticcm.openwebuiclient.data.network.OpenWebUiApi
 import com.maticcm.openwebuiclient.ui.OpenWebUiApp
+import com.maticcm.openwebuiclient.ui.AppreciationGate
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<ClientViewModel> {
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
                 } else bars
                 enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = navigation)
             }
+            if (BuildConfig.SUPPORTER_BUILD && AppreciationGate()) return@setContent
             com.maticcm.openwebuiclient.ui.VoiceHost(state, model) {
                 val search = remember(state.activeProfile?.id, state.accountName, state.sessionGeneration) { model.conversationSearch() }
                 val sharing = remember(state.sessionGeneration, state.activeProfile, state.accountName) { model.chatSharing() }

@@ -27,7 +27,8 @@ class SupportButtonTest {
                 OpenWebUiApp(ClientState(destination = page)) {}
             }
         }
-        compose.onNodeWithText("Support on Ko-fi").performScrollTo().assertIsDisplayed().performClick()
+        val label = if (page == Destination.SETTINGS) "Support development" else "Support on Ko-fi"
+        compose.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { check(opened.single() == "https://ko-fi.com/maticcukimikeln") }
     }
 }
