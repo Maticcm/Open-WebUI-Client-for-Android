@@ -25,6 +25,27 @@ class HistoryTest(unittest.TestCase):
     def test_exact_history(self):
         self.assertEqual(self.check_graph(), 4)
 
+    def test_each_turn_and_reopened_model_must_match(self):
+        models = ["fixture", "notes"]
+        self.chat["chat"]["models"] = ["notes"]
+        self.nodes["0"]["models"] = ["fixture"]
+        self.nodes["2"]["models"] = ["notes"]
+        self.nodes["3"]["model"] = "notes"
+
+        def check(expected):
+            return verify(self.chat, ["first", "second"], expected)
+
+        self.assertEqual(4, check(models))
+        for wrong in (["fixture"], ["notes", "fixture"], ["notes", "notes"]):
+            self.assertRaises(ValueError, check, wrong)
+        for obj, key, wrong in ((self.chat["chat"], "models", ["fixture"]),
+                                (self.nodes["2"], "models", ["fixture"]),
+                                (self.nodes["3"], "model", "fixture")):
+            saved = obj[key]
+            obj[key] = wrong
+            self.assertRaises(ValueError, check, models)
+            obj[key] = saved
+
     def test_wrong_model(self):
         self.nodes["1"]["model"] = "other"
         self.assertRaises(ValueError, self.check_graph)

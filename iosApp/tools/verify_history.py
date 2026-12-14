@@ -16,7 +16,13 @@ def verify(record, prompts, model):
     graph = record["chat"]["history"]
     cursor = graph["currentId"]
     seen = set()
-    for prompt in reversed(prompts):
+    per_turn = not isinstance(model, str)
+    models = list(model) if per_turn else [model] * len(prompts)
+    if not prompts or len(models) != len(prompts) or not all(models):
+        raise ValueError("Provide one nonempty model ID per turn")
+    if per_turn and record["chat"].get("models") != [models[-1]]:
+        raise ValueError("Saved chat does not select the final model")
+    for prompt, expected in zip(reversed(prompts), reversed(models)):
         for role in ("assistant", "user"):
             if not cursor or cursor in seen:
                 raise ValueError("Missing or repeated message ID")
@@ -25,10 +31,12 @@ def verify(record, prompts, model):
             if node["id"] != cursor or node["role"] != role:
                 raise ValueError("Inconsistent branch identity or role")
             if role == "assistant":
-                if not node["content"].strip() or node.get("model") != model or node.get("done") is False:
+                if not node["content"].strip() or node.get("model") != expected or node.get("done") is False:
                     raise ValueError("Assistant response is incomplete or used a different model")
             elif node["content"] != prompt:
                 raise ValueError("User text differs from the submitted fixture")
+            elif per_turn and node.get("models") != [expected]:
+                raise ValueError("Prompt was submitted with a different model")
             cursor = node.get("parentId")
     if cursor is not None or len(graph["messages"]) != len(seen):
         raise ValueError("Unexpected additional turns or branches in disposable chat")
@@ -56,11 +64,20 @@ def main():
     parser.add_argument("first")
     parser.add_argument("second")
     parser.add_argument("later", nargs="*")
-    parser.add_argument("--model", default="fixture-model")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--model", default="fixture-model")
+    selection.add_argument("--turn-model", action="append", help="Repeat in prompt order for a model switch")
     parser.add_argument("--title", help="Current title if the test chat has been renamed")
     parser.add_argument("--collection", choices=("recent", "pinned", "archived"), default="recent")
     args = parser.parse_args()
     fetch = lab_client()
+    try:
+        verify_remote(args, fetch)
+    finally:
+        fetch("auths/signout", {})
+
+
+def verify_remote(args, fetch):
     route = {"recent": "chats/?include_folders=true&page=1", "pinned": "chats/pinned",
              "archived": "chats/archived?page=1"}[args.collection]
     rows = fetch(route)
@@ -76,7 +93,7 @@ def main():
         raise ValueError("Chat was not pinned")
     if bool(record.get("archived")) != (args.collection == "archived"):
         raise ValueError("Archive status mismatch")
-    count = verify(record, [args.first, args.second, *args.later], args.model)
+    count = verify(record, [args.first, args.second, *args.later], args.turn_model or args.model)
     print(f"Verified {count} linked messages through an independent Open WebUI session")
 
 

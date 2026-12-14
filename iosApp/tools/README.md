@@ -76,6 +76,24 @@ For a long press, use `python -B iosApp/tools/vphone.py hold 0.3 0.25` after con
 
 After renaming, add `--title "current title"` to the history check. Use `--collection pinned` or `--collection archived` to verify membership in the corresponding server collection and confirm both turns survived the operation.
 
+## Switch models with an unsent draft
+
+Use the isolated lab bundle and a unique title in place of the sample below.
+Send the first prompt with fixture-model. Select fixture-notes, type the
+second prompt and leave it unsent. Open a new chat, type a different draft,
+then reopen the saved chat. Check its selected model and text before sending.
+Return to the new chat and confirm its draft is unchanged. Enter and leave
+temporary chat with different text and confirm the private text did not carry over.
+
+```powershell
+python -B iosApp/tools/verify_history.py "Editor check 123456" "Use the second model" --turn-model fixture-model --turn-model fixture-notes
+```
+
+The check signs in separately and checks each prompt, each assistant model,
+the final saved model and the complete four-node chain. Reverse the two
+model flags as a negative control. This exercise checks in-session draft
+switching. Run the separate cold-relaunch check for saved messages.
+
 ## Compare light and dark on the guest
 
 Use an unsigned **local-test** build and a new filename. This utility keeps the executable identical and sets the app appearance in the disposable bundle only. Keep both SHA-256 values with your evidence. Verify system appearance switching separately on the simulator or device.

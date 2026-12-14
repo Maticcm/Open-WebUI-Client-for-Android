@@ -93,25 +93,27 @@ internal class DarwinChat(persist: Boolean = true) {
         http.close()
     }
     fun draft(text: String) = current.update { it.copy(draft = text) }
-    fun select(model: ChatModel) = current.update { it.copy(selectedModel = model) }
-    private val drafts = mutableMapOf<String, String>()
+    private val drafts = ChatEditors()
+
+    fun select(model: ChatModel) {
+        val state = current.value
+        if (state.isBusy || model !in state.models) return
+        if (!privateChat.value) drafts.select(state.conversation, model.id)
+        current.update { it.copy(selectedModel = model) }
+    }
     private val privateChat = MutableStateFlow(false)
     val temporary = privateChat.asStateFlow()
     private val more = MutableStateFlow<Int?>(null)
     val nextPage = more.asStateFlow()
 
     private fun switchTo(conversation: Conversation?, temporary: Boolean = false) {
-        val old = current.value
-        if (!privateChat.value) {
-            val key = old.conversation?.id.orEmpty()
-            if (old.draft.isEmpty()) drafts.remove(key) else drafts[key] = old.draft
-        }
+        val editor = drafts.switch(current.value, conversation, privateChat.value, temporary)
         privateChat.value = temporary
         current.update { state ->
-            state.copy(conversation = conversation, notice = null,
-                selectedModel = if (conversation?.modelId == null) state.selectedModel ?: state.models.firstOrNull()
-                    else state.models.find { it.id == conversation.modelId },
-                draft = if (temporary) "" else drafts[conversation?.id.orEmpty()].orEmpty())
+            val selected = editor.resolveModel(state.models, conversation?.modelId)
+                ?: if (conversation?.modelId == null) state.selectedModel ?: state.models.firstOrNull() else null
+            state.copy(conversation = conversation, notice = null, selectedModel = selected,
+                draft = editor.text, draftAttachments = editor.files)
         }
     }
 
@@ -287,6 +289,7 @@ internal class DarwinChat(persist: Boolean = true) {
         if (remember && !SessionStore.save(PhoneSession(server.baseUrl, user.token, user.displayName))) {
             throw ApiException(null, "Unable to save the session in Keychain. Unlock your iPhone and retry.")
         }
+        drafts.clear()
         account = user
         current.update {
             it.copy(activeProfile = ServerProfile(server.baseUrl, Url(server.baseUrl).host, server),
@@ -334,7 +337,7 @@ internal class DarwinChat(persist: Boolean = true) {
             current.update { it.reviewChangedChat(changed.latest) }
             return@request
         }
-        if (!temporary && previous == null) drafts.remove("")
+        if (!temporary) drafts.saved(saved)
         val messages = saved.messages
         val assistant = ChatMessage(NSUUID().UUIDString, Role.ASSISTANT, "", modelId = model.id)
         val answer = StringBuilder()
