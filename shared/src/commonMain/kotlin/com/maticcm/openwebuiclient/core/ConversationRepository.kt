@@ -1,5 +1,8 @@
 package com.maticcm.openwebuiclient.core
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.*
 
 /** A preflight read found a different active branch. No write has been attempted. */
@@ -93,7 +96,29 @@ class ConversationRepository(
                 })) throw ConversationChanged(latest)
         val previous = latest ?: Conversation("", message.text.lineSequence().first().take(72), emptyList())
         val next = previous.copy(messages = previous.messages + message, modelId = model)
-        return write(next, raw, now).also { it.requireReceipt(message) }
+        return try {
+            write(next, raw, now).also { it.requireReceipt(message) }
+        } catch (failure: Exception) {
+            // A dropped response can follow a committed write. Never replay the POST
+            // or guess which newly created chat belongs to this request.
+            if (failure is CancellationException || base == null ||
+                (failure is ApiException && failure.status != null && failure.status < 500)
+            ) throw failure
+            currentCoroutineContext().ensureActive()
+            val recovered = try {
+                load(base.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
+                throw failure
+            }
+            // A different ancestor or a newer leaf requires explicit review.
+            if (recovered.messages.size != next.messages.size ||
+                next.messages.indices.any { !recovered.messages[it].matchesReceipt(next.messages[it]) }
+            ) throw failure
+            recovered
+        }
     }
 
     private suspend fun write(chat: Conversation, raw: JsonObject?, now: Long): Conversation {

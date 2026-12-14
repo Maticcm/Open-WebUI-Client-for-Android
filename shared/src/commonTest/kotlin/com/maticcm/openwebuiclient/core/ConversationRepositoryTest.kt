@@ -96,6 +96,65 @@ class ConversationRepositoryTest {
         assertNull(failure.status)
     }
 
+    @Test fun lostAppendResponseChecksTheEntireBranchWithoutReposting() = runTest {
+        for (role in listOf(Role.USER, Role.ASSISTANT)) {
+            for (edit in listOf(false, true)) {
+                var server = saved
+                val calls = mutableListOf<String>()
+                val lost = ApiException(null, "response dropped")
+                val repo = ConversationRepository(ConversationTransport { path, body, _ ->
+                    assertEquals(listOf("one"), path)
+                    calls += if (body == null) "read" else "write"
+                    if (body != null) {
+                        // Open WebUI merges the patch into the existing history.
+                        val chat = body.getValue("chat").jsonObject
+                        val history = chat.getValue("history").jsonObject
+                        val prior = saved.getValue("chat").jsonObject.getValue("history").jsonObject
+                        val nodes = prior.getValue("messages").jsonObject + history.getValue("messages").jsonObject
+                        val merged = JsonObject(history + ("messages" to JsonObject(nodes)))
+                        val committed = JsonObject(saved + ("chat" to JsonObject(chat + ("history" to merged))))
+                        server = if (!edit) committed else Json.parseToJsonElement(
+                            committed.toString().replace("\"Hello\"", "\"Edited\"")
+                        ).jsonObject
+                        throw lost
+                    }
+                    server
+                }) { null }
+                val initial = repo.load("one")
+                val message = answer.copy(role = role)
+                if (edit) {
+                    assertSame(lost, assertFailsWith<ApiException> { repo.append(initial, message, "m", 1000) })
+                } else {
+                    val recovered = repo.append(initial, message, "m", 1000)
+                    assertEquals(listOf("u", "a"), recovered.messages.map { it.id })
+                    assertEquals(role, recovered.messages.last().role)
+                }
+                assertEquals(listOf("read", "read", "write", "read"), calls)
+            }
+        }
+    }
+
+    @Test fun cancellationRejectionAndUnknownNewChatNeverTriggerRecoveryReads() = runTest {
+        for (failure in listOf(kotlinx.coroutines.CancellationException(), ApiException(403, "Denied"),
+            ApiException(null, "Dropped"))) {
+            var reads = 0
+            var writes = 0
+            val repo = ConversationRepository(ConversationTransport { _, body, _ ->
+                if (body != null) {
+                    writes++
+                    throw failure
+                }
+                reads++
+                saved
+            }) { null }
+            val create = failure is ApiException && failure.status == null
+            val base = if (create) null else repo.load("one")
+            assertSame(failure, assertFails { repo.append(base, answer, "m", 1000) })
+            assertEquals(if (create) 0 else 2, reads)
+            assertEquals(1, writes)
+        }
+    }
+
     @Test fun ambiguousPinIsNeverReplayed() = runTest {
         var attempts = 0
         val repo = ConversationRepository(ConversationTransport { path, body, _ ->

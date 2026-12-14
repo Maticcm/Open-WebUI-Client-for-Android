@@ -11,6 +11,45 @@ class DraftRecoveryTest {
         models = listOf(first, second), selectedModel = first, draft = "First draft", draftAttachments = listOf(file))
     private val welcome = EditorDraft("Other draft", listOf(other), second.id)
 
+    @Test fun openingOldestAtCapacityKeepsBothEditors() {
+        val editors = ChatEditors()
+        repeat(24) { editors.retain("$it", EditorDraft("draft $it")) }
+        val oldest = Conversation("0", "Oldest", emptyList())
+        assertEquals("draft 0", editors.switch(state, oldest).text)
+        assertEquals(24, editors.inactive.size)
+        assertEquals(state.draft, editors.inactive["lost"]?.text)
+        assertEquals(listOf(file), editors.inactive["lost"]?.files)
+    }
+
+    @Test fun temporaryTextNeverReplacesTheWelcomeEditor() {
+        val editors = ChatEditors()
+        val initial = state.copy(conversation = null, selectedModel = second)
+        assertEquals(EditorDraft(), editors.switch(initial, null, toTemporary = true))
+        val temporary = initial.copy(draft = "Private", selectedModel = first)
+        val restored = editors.switch(temporary, null, fromTemporary = true)
+        assertEquals(EditorDraft(initial.draft, listOf(file), second.id), restored)
+        assertTrue(editors.inactive.isEmpty())
+    }
+
+    @Test fun modelOnlyChoiceIsScopedToTheChatAndClearedOnSaveOrSignOut() {
+        val editors = ChatEditors()
+        val original = requireNotNull(state.conversation).copy(modelId = "retired")
+        val clean = state.copy(conversation = original, draft = "", draftAttachments = emptyList())
+        assertNull(editors.active(clean).modelId)
+        editors.select(original, first.id)
+        editors.switch(clean, null)
+        val restored = editors.switch(clean.copy(conversation = null, selectedModel = second), original)
+        assertEquals(first, restored.resolveModel(state.models, original.modelId))
+        assertEquals(second, restored.resolveModel(listOf(second), second.id))
+        assertNull(restored.resolveModel(listOf(second), original.modelId))
+        editors.saved(original.copy(modelId = first.id))
+        assertNull(editors.active(clean).modelId)
+        editors.select(original, second.id)
+        editors.clear()
+        assertTrue(editors.inactive.isEmpty())
+        assertNull(editors.active(clean).modelId)
+    }
+
     @Test fun recoveryKeepsEachDraftWithItsFilesAndModel() {
         val recovered = state.withoutUnavailableChat("lost", welcome)
         assertNull(recovered.conversation)
