@@ -86,6 +86,20 @@ class VphoneTest(unittest.TestCase):
         self.assertEqual([call.args[0] for call in send.call_args_list],
                          [[["meta_l", "v"]], [["meta_l", "a"]], [["backspace"]]])
 
+    def test_supporter_archive_needs_explicit_selection(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(vphone, "inspect_ipa"):
+            root = Path(folder)
+            supporter = root / "OpenWebUI-Supporter.ipa"
+            supporter.write_bytes(b"supporter")
+            with patch.dict(vphone.os.environ, OWUI_IPA_DIR=folder), tempfile.TemporaryDirectory() as dest:
+                with self.assertRaises(ValueError):
+                    vphone.verified_copy(Path(dest))
+                self.assertEqual(vphone.verified_copy(Path(dest), supporter).read_bytes(), b"supporter")
+                regular = root / "OpenWebUI.ipa"
+                regular.write_bytes(b"regular")
+                vphone.os.utime(regular, (1, 1))
+                self.assertEqual(vphone.verified_copy(Path(dest)).read_bytes(), b"regular")
+
     def test_install_newest_valid_archive(self):
         with tempfile.TemporaryDirectory() as folder:
             older = Path(folder) / "older.ipa"
@@ -244,6 +258,28 @@ class VphoneTest(unittest.TestCase):
         self.time.monotonic.side_effect = [5, 7]
         vphone.cli(["perf", "2"])
         self.assertEqual(json.loads(self.out.getvalue())["cpu_percent_one_core"], 25)
+
+    def test_cpu_intervals_use_previous_read_and_reject_counter_reset(self):
+        self.daemon.side_effect = [
+            json.dumps({"processes": [{"pid": 2, "bundle_id": vphone.TEST_BUNDLE, "cpu_seconds": cpu,
+                                       "resident_bytes": 2048}]}) for cpu in [1, 1.5, 2.5, .5]
+        ]
+        self.time.monotonic.side_effect = [5, 7, 7, 9, 9, 11]
+        with self.assertRaisesRegex(RuntimeError, "counters"):
+            vphone.cli(["--local-test", "perf", "2", "--samples", "3"])
+        rows = [json.loads(line) for line in self.out.getvalue().splitlines()]
+        self.assertEqual([row["cpu_percent_one_core"] for row in rows], [25, 50])
+        self.assertEqual([row["sample"] for row in rows], [1, 2])
+        self.assertEqual(rows[1]["elapsed_seconds"], 2)
+
+    def test_cpu_intervals_reject_new_process(self):
+        self.daemon.side_effect = [
+            json.dumps({"processes": [{"pid": pid, "bundle_id": vphone.TEST_BUNDLE, "cpu_seconds": 1}]})
+            for pid in (1, 2)
+        ]
+        self.time.monotonic.side_effect = [0, 1]
+        with self.assertRaisesRegex(RuntimeError, "Process changed"):
+            vphone.cli(["--local-test", "perf", "1", "--samples", "2"])
 
     def test_missing_process_fails(self):
         self.daemon.return_value = '{"processes":[]}'

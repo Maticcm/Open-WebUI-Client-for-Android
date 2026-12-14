@@ -48,6 +48,9 @@ def verified_copy(folder, explicit=None, *, local_test=False):
     candidates = [explicit] if explicit else sorted(archives(), key=lambda p: p.stat().st_mtime_ns, reverse=True)
     target = folder / "OpenWebUI.ipa"
     for path in candidates:
+        # A newer supporter build must never silently replace the normal test target.
+        if explicit is None and path.stem.lower().endswith("-supporter"):
+            continue
         try:
             shutil.copyfile(path, target)
             inspect_ipa(target, local_test=local_test)
@@ -81,11 +84,11 @@ def processes(bundle):
         params["cursor"] = cursor
 
 
-def report(bundle, seconds=0):
+def report(bundle, seconds=0, samples=1):
     before = {item["pid"]: item for item in processes(bundle)}
     if not before:
         raise RuntimeError("No client process found. Run crashes and logs to investigate.")
-    if seconds:
+    for index in range(samples if seconds else 0):
         start = time.monotonic()
         time.sleep(seconds)
         after = {item["pid"]: item for item in processes(bundle)}
@@ -93,14 +96,24 @@ def report(bundle, seconds=0):
         if before.keys() != after.keys():
             raise RuntimeError("Process changed during sample")
         for pid, row in after.items():
-            row["cpu_percent_one_core"] = round(
-                (row["cpu_seconds"] - before[pid]["cpu_seconds"]) * 100 / elapsed, 2
-            )
+            delta = row["cpu_seconds"] - before[pid]["cpu_seconds"]
+            if delta < 0 or elapsed <= 0:
+                raise RuntimeError("Invalid process counters during sample")
+            row["cpu_percent_one_core"] = round(delta * 100 / elapsed, 2)
+            row["sample"] = index + 1
+            row["elapsed_seconds"] = round(elapsed, 4)
         before = after
-    for row in before.values():
+        print_samples(before)
+    if not seconds:
+        print_samples(before)
+
+
+def print_samples(rows):
+    for row in rows.values():
         print(json.dumps({k: row[k] for k in (
-            "pid", "name", "bundle_id", "cpu_seconds", "cpu_percent_one_core", "resident_bytes"
-        ) if k in row}))
+            "pid", "name", "bundle_id", "cpu_seconds", "cpu_percent_one_core", "resident_bytes",
+            "sample", "elapsed_seconds"
+        ) if k in row}), flush=True)
 
 
 def crashes():
@@ -237,7 +250,9 @@ def cli(argv=None):
     record.add_argument("output", type=Path)
     record.add_argument("seconds", type=float)
     sub.add_parser("shot").add_argument("output", type=Path)
-    sub.add_parser("perf").add_argument("seconds", type=float, nargs="?", default=3)
+    perf = sub.add_parser("perf")
+    perf.add_argument("seconds", type=float, nargs="?", default=3)
+    perf.add_argument("--samples", type=int, default=1)
     for op in ("tap", "swipe", "hold"):
         cmd = sub.add_parser(op)
         cmd.add_argument("x", type=float)
@@ -296,7 +311,9 @@ def cli(argv=None):
     elif args.op == "perf":
         if not .1 <= args.seconds <= 300:
             parser.error("Use a sample duration between 0.1 and 300 seconds")
-        report(bundle, args.seconds)
+        if not 1 <= args.samples <= 100 or args.samples * args.seconds > 300:
+            parser.error("Use 1 to 100 intervals totaling at most 300 seconds")
+        report(bundle, args.seconds, args.samples)
 
 
 if __name__ == "__main__":

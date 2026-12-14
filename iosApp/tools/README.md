@@ -13,10 +13,12 @@ python -B $tool tap 0.5 0.4
 python -B $tool swipe 0.5 0.8 0.5 0.2 350
 python -B $tool record "$env:TEMP/owui-sheet.mp4" 8
 python -B $tool perf 3
+python -B $tool --local-test perf 2 --samples 5
 python -B $tool crashes
 python -B $tool logs
 ```
 
+- `perf` reports one JSON line per process and interval. Compare the same guest, app build, screen, and workload. The CPU percentage uses one guest core as 100%. The elapsed time includes the process query. The command stops if the process changes or its CPU counter moves backwards. Treat partial runs as incomplete. Record the IPA checksum and core revision alongside the results. Guest measurements cannot establish physical iPhone performance.
 - `record` samples the virtual iPhone display for 0.5 to 30 seconds. Run gestures in another terminal. Install FFmpeg on PATH and choose a new MP4 filename. The recording uses elapsed time between guest screenshots and can miss short transitions. Use it for interaction review only. Keep captures private.
 - `verify` works offline. `install` checks the same archive, uploads a verified snapshot and requests a launch through the installed vphoned helper. This can unlock the guest. Use `launch` to reopen an installed app on an unlocked phone.
 - Pass an explicit IPA to `verify` or `install` for reproducible runs. Otherwise the newest structurally valid archive wins by modification time. Set `OWUI_IPA_DIR` to restrict discovery to one trusted directory. Defaults include `iosApp/build/xcross-ios`, `%LOCALAPPDATA%/OpenWebUI-testing` and the workstation's `D:/Tools/Android-Codex/evidence/ios-*/OpenWebUI.ipa`. Only use trusted build outputs. Bundle checks and a printed hash do not authenticate the publisher.

@@ -413,7 +413,7 @@ internal class DarwinChat(persist: Boolean = true) {
         try {
             // The refresh job and the reader share mutable string builders.
             withContext(Dispatchers.Default.limitedParallelism(1)) {
-                val frames = PhoneStreamFrames(this, TimeSource.Monotonic) {
+                val frames = StreamFrames(this, TimeSource.Monotonic) {
                     val snapshot = turn(true)
                     current.update { it.copy(conversation = snapshot) }
                 }

@@ -1,4 +1,20 @@
-# Android performance audit
+# Mobile performance audit
+
+## Guest CPU baseline and draft probe - 14 December 2026
+
+On the isolated vphone test build at 68823a4 (shared 26c35f4), run
+`python -B iosApp/tools/vphone.py --local-test perf 1 --samples 5`
+with the first-run form idle. Five consecutive intervals took 2.031, 2.063,
+2.016, 2.031 and 2.000 seconds including the process queries. CPU percentages
+of one guest core were 0.15, 0.15, 0.12, 0.16 and 0.35. Median resident size
+was 82,558,976 bytes. Guest time, scheduler behavior and host load affect these
+readings. This measures neither UI frame pacing nor physical iPhone performance.
+
+The isolated storage probe saved an unsent draft, model choice and Unicode
+welcome editor. After `--local-test restart-test` replaced PID 384 with 710,
+the second tap reported **Restored and cleared**. This checks equality, session
+isolation and erasure in DraftProbe.kt. Authenticated composer recovery,
+real-device Keychain behavior and mid-write interruption need separate tests.
 
 ## Release status · 2026-12-12
 
