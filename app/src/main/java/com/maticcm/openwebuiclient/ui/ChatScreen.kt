@@ -171,7 +171,7 @@ internal fun ChatScreen(
     val resting = welcome && emptyDraft && !(editorActive && keyboardVisible)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         ChatBar(state, onHistory, onNew = { onAction(ClientAction.NewChat) })
-        if (state.pendingUserSave) {
+        if (state.pendingUserSave && !state.isSending) {
             Column(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text("The server may have saved your message. Check history before trying again to avoid a duplicate.",
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },

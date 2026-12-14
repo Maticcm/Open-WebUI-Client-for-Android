@@ -8,18 +8,20 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 82/632 | 12.97% |
-| UI completion | 81/632 | 12.82% |
+| Verified feature parity | 83/632 | 13.13% |
+| UI completion | 82/632 | 12.97% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 104/632 | 16.46% |
 | Multiplatform portability | 52/632 | 8.23% |
 
-82 VERIFIED · 89 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+83 VERIFIED · 88 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
+
+- Android CHAT-02.06 passed on the disposable Pixel 10 API 37.2 with Open WebUI 0.14.0. Run [concurrent_edit_lab.py](../test-infrastructure/openwebui/concurrent_edit_lab.py) for an independent Windows login or run ChatBetaLabTest.concurrentReplyRequiresDraftReviewBeforeSending and concurrentEditWithSameIdsRequiresDraftReview with chatBetaLab=true and captureConflict=true. Local evidence under conflict-20261214 includes both.log, DARK.png, LIGHT.png, final.log and final.mp4. The client preserves drafts when the preflight read detects a changed branch. A change between that read and the write is still possible. A mismatched acknowledgement keeps the recovery record.
 
 - Android CONNECT-01.02, .03 and .06 passed the [server profile test](../test-infrastructure/openwebui/PREFIX_LAB.md) in both themes on the disposable Pixel 10. Local evidence in prefix-20261214 includes dark2.mp4, light2.mp4 and corresponding logs. Reviewing the first run exposed a premature sign-in indicator. The second run checked the corrected flow. These signed-out profiles share one server behind a proxy. No claim for switching authenticated accounts or testing TLS.
 

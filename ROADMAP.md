@@ -71,13 +71,13 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 82/632 | 12.97% |
-| UI completion | 81/632 | 12.82% |
+| Verified feature parity | 83/632 | 13.13% |
+| UI completion | 82/632 | 12.97% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 104/632 | 16.46% |
 | Multiplatform portability | 52/632 | 8.23% |
 
-82 VERIFIED · 89 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+83 VERIFIED · 88 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -151,7 +151,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Core chat and conversation management (31/102 verified)</summary>
+<details><summary>Core chat and conversation management (32/102 verified)</summary>
 
 - [x] Create saved conversation · CHAT-01.01 · verified
 - [x] Reopen saved conversation · CHAT-01.02 · verified
@@ -164,7 +164,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [x] Read offline copy · CHAT-02.03 · verified
 - [x] Retry after reconnect · CHAT-02.04 · verified
 - [ ] Cross-device invalidation · CHAT-02.05 · partial
-- [ ] Reconcile concurrent edits · CHAT-02.06 · implemented
+- [x] Reconcile concurrent edits · CHAT-02.06 · verified
 - [ ] Recover after process death · CHAT-02.07 · implemented
 - [x] Stream incremental text · CHAT-03.01 · verified
 - [ ] Handle nonstreamed reply · CHAT-03.02 · implemented

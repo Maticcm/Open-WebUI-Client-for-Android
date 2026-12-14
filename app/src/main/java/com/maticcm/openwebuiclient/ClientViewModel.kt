@@ -1306,8 +1306,6 @@ internal class ClientViewModel(
                 }
                 update { it.copy(notice = "Message save could not be confirmed.") }
                 return@authenticated
-            } finally {
-                update { it.copy(isSending = false) }
             }
             // If cleanup fails, keep the write-ahead record and draft for reconciliation.
             try {
@@ -1321,7 +1319,7 @@ internal class ClientViewModel(
             pendingUserSaveEnvelope = null
             remember(saved)
             update {
-                it.copy(pendingUserSave = false, draft = it.draft.takeUnless { draft -> draft.trim() == prompt }.orEmpty(),
+                it.copy(isSending = false, pendingUserSave = false, draft = it.draft.takeUnless { draft -> draft.trim() == prompt }.orEmpty(),
                     draftAttachments = it.draftAttachments.filterNot(files::contains), attachmentError = null)
             }
             if (submit == null) generate(profile, session, saved, saved)
@@ -1699,7 +1697,7 @@ internal class ClientViewModel(
                     update { it.copy(notice = failure(error)) }
                 }
             } finally {
-                update { it.copy(isBusy = false, isStreaming = false, restoringSession = false) }
+                update { it.copy(isBusy = false, isSending = false, isStreaming = false, restoringSession = false) }
                 if (current.unsavedVoice != null) {
                     val recovered = voiceTurns.recover(current)
                     publishUnsentVoice()

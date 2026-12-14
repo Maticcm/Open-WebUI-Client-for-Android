@@ -26,6 +26,23 @@ import org.junit.Test
 class NativeChatUiTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun recoveryControlsAppearOnlyAfterAnUncertainSave() {
+        val model = ChatModel("fixture", "Fixture")
+        var state by mutableStateOf(ClientState(
+            activeProfile = ServerProfile("fixture", "Fixture", ServerEndpoint("https://test.invalid")),
+            models = listOf(model), selectedModel = model, destination = Destination.CHAT,
+            draft = "Keep this", isBusy = true, isSending = true, pendingUserSave = true,
+        ))
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent { OpenWebUiApp(state) { actions.add(it) } }
+        compose.onNodeWithText("Allow retry").assertDoesNotExist()
+        compose.onNodeWithText("Check history").assertDoesNotExist()
+        compose.runOnIdle { state = state.copy(isSending = false, isBusy = false) }
+        compose.onNodeWithText("Allow retry").assertIsEnabled()
+        compose.onNodeWithText("Check history").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf(ClientAction.CheckPendingUserSave), actions) }
+    }
+
     @Test
     fun failedRecordingRequiresExplicitRetryOrDiscard() {
         val model = ChatModel("voice", "Voice")
