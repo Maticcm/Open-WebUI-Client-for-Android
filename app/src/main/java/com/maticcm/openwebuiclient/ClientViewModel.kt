@@ -33,6 +33,7 @@ import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.ConversationSearch
 import com.maticcm.openwebuiclient.core.Destination
+import com.maticcm.openwebuiclient.core.ChatEditors
 import com.maticcm.openwebuiclient.core.EditorDraft
 import com.maticcm.openwebuiclient.core.switchDraft
 import com.maticcm.openwebuiclient.core.withoutUnavailableChat
@@ -118,8 +119,7 @@ internal class ClientViewModel(
     private var draftWrite: Job? = null
     private var draftsReady = false
     private var draftRevision = 0L
-    private val drafts = linkedMapOf<String?, EditorDraft>()
-    private var explicitModel: Pair<String, String>? = null
+    private val drafts = ChatEditors()
 
     private val voiceTurns = VoiceTurnQueue(::identifier)
     private var waitingForSave: Job? = null
@@ -276,7 +276,7 @@ internal class ClientViewModel(
         when (action) {
             ClientAction.SwitchDraft -> update { it.switchDraft() }
             ClientAction.NewChat -> if (!current.isBusy) {
-                val editor = editorFor(null)
+                val editor = drafts.switch(current, null)
                 update {
                     it.copy(conversation = null, staleConversation = false, serverRuns = null, draft = editor.text, draftAttachments = editor.files,
                         attachmentError = null, notice = null,
@@ -382,7 +382,7 @@ internal class ClientViewModel(
             is ClientAction.SelectModel -> if (!current.isBusy) {
                 current.models.find { it.id == action.id }?.let { model ->
                     val unchanged = current.selectedModel?.id == model.id
-                    explicitModel = current.conversation?.takeIf { it.modelId != model.id }?.let { it.id to model.id }
+                    drafts.select(current.conversation, model.id)
                     update { it.copy(selectedModel = model) }
                     // The picker can confirm the already displayed fallback.
                     if (unchanged && current.conversation != null) queueDraftWrite(immediate = true)
@@ -499,7 +499,6 @@ internal class ClientViewModel(
         reloadChatId = null
         draftsReady = false
         drafts.clear()
-        explicitModel = null
         browserSessions?.release(account)
         account = null
         pendingUserSave = null
@@ -575,7 +574,7 @@ internal class ClientViewModel(
         for (entry in saved) {
             val files = entry.files.map { ChatAttachment(it.id, it.name, it.contentType) }
             val editor = EditorDraft(entry.text, files, entry.modelId)
-            if (entry.chatId != null) drafts[entry.chatId] = editor
+            if (entry.chatId != null) drafts.retain(entry.chatId, editor)
             else if (current.draft.isEmpty() && current.draftAttachments.isEmpty()) update { state ->
                 state.copy(draft = editor.text, draftAttachments = files,
                     selectedModel = state.models.find { it.id == editor.modelId } ?: state.selectedModel)
@@ -900,7 +899,7 @@ internal class ClientViewModel(
         recoveryOrNull { store.interrupted(profile, session, id) { true } }
         if (account !== session) return false
         val active = current.conversation?.id == id
-        val welcome = if (active) drafts.remove(null) else null
+        val welcome = if (active) drafts.take(null) else null
         update { it.withoutUnavailableChat(id, welcome) }
         return active
     }
@@ -946,8 +945,7 @@ internal class ClientViewModel(
                     record.replyId == discardId || record.restore(conversation) == null
                 }?.restore(conversation)
             }
-            val editor = editorFor(id)
-            explicitModel = editor.modelId?.takeIf { it != conversation.modelId }?.let { id to it }
+            val editor = drafts.switch(current, conversation)
             update {
                 it.copy(
                     conversation = recovered ?: conversation,
@@ -956,8 +954,7 @@ internal class ClientViewModel(
                     serverRuns = (runs ?: it.serverRuns?.takeIf { previous ->
                         previous.ids.isNotEmpty() && it.conversation?.id == id && previous.chatId == id
                     })?.forReply(conversation),
-                    selectedModel = it.models.find { model -> model.id == editor.modelId }
-                        ?: it.models.find { model -> model.id == conversation.modelId }
+                    selectedModel = editor.resolveModel(it.models, conversation.modelId)
                         ?: it.selectedModel,
                     destination = Destination.CHAT,
                     draft = editor.text,
@@ -1098,7 +1095,7 @@ internal class ClientViewModel(
             cache.put(copy, android.os.SystemClock.elapsedRealtime())
             val entry = ConversationSummary(copy.id, copy.title, copy.pinned, copy.archived, copy.folderId, copy.updatedAt)
             val switch = current.destination == Destination.CHAT
-            if (switch) editorFor(copy.id)
+            if (switch) drafts.switch(current, copy)
             update { previous ->
                 val listed = previous.withConversationSummary(entry)
                 if (!switch) listed else listed.copy(
@@ -1114,9 +1111,9 @@ internal class ClientViewModel(
         gateway.deleteConversation(profile.endpoint, session.token, id)
         recoveryOrNull { store.interrupted(profile, session, id) { true } }
         cache.remove(id)
-        drafts.remove(id)
+        drafts.take(id)
         queueDraftWrite()
-        val editor = if (current.conversation?.id == id) drafts.remove(null) ?: EditorDraft() else null
+        val editor = if (current.conversation?.id == id) drafts.take(null) ?: EditorDraft() else null
         update {
             it.copy(staleConversation = it.staleConversation && editor == null,
                 selectedModel = it.models.find { model -> model.id == editor?.modelId } ?: it.selectedModel,
@@ -1226,29 +1223,6 @@ internal class ClientViewModel(
                 if (recordingRetry?.upload !== action) action.sources.forEach { it.dispose() }
             }
         }
-    }
-
-    private fun activeEditor(): EditorDraft {
-        val selected = current.selectedModel?.id
-        val chat = current.conversation
-        // Never persist an automatic fallback as a deliberate choice.
-        val model = if (chat == null || current.draft.isNotBlank() || current.draftAttachments.isNotEmpty()) selected
-            else explicitModel?.takeIf { it.first == chat.id && it.second != chat.modelId }?.second
-        return EditorDraft(current.draft, current.draftAttachments, model)
-    }
-
-    private fun editorFor(id: String?): EditorDraft {
-        val currentId = current.conversation?.id
-        val editor = activeEditor()
-        if (currentId == id) return editor
-        if (editor.text.isNotBlank() || editor.files.isNotEmpty() || editor.modelId != null) {
-            drafts[currentId] = editor
-            if (drafts.size > 24) {
-                val victim = drafts.entries.firstOrNull { !it.value.hasContent } ?: drafts.entries.first()
-                drafts.remove(victim.key)
-            }
-        }
-        return drafts.remove(id) ?: EditorDraft()
     }
 
     private fun send(queue: ClientAction.QueueOnServer? = null) {
@@ -1390,14 +1364,14 @@ internal class ClientViewModel(
             val activeId = current.conversation?.id
             val source = if (activeId == pending.chatId) {
                 EditorDraft(current.draft, current.draftAttachments, current.selectedModel?.id)
-            } else drafts[pending.chatId] ?: EditorDraft()
-            val target = editorFor(found.id)
+            } else drafts.inactive[pending.chatId] ?: EditorDraft()
+            val target = drafts.switch(current, found)
             val cleared = source.copy(
                 text = source.text.takeUnless { it == pending.draft }.orEmpty(),
                 files = source.files.filterNot(pending.files::contains),
             )
             val recoveredEditor = if (pending.chatId == found.id) cleared else target
-            if (pending.chatId != found.id) drafts[pending.chatId] = cleared
+            if (pending.chatId != found.id) drafts.retain(pending.chatId, cleared)
             pendingUserSave = null
             pendingUserSaveEnvelope = null
             remember(found.copy(modelId = found.modelId ?: pending.modelId))
@@ -1431,7 +1405,7 @@ internal class ClientViewModel(
         val user = ChatMessage(record.messageId, Role.USER, record.text, attachments = files)
         pendingUserSave = PendingUserSave(profile.id, session, record.chatId, user, record.modelId, record.draft, files)
         record.chatId?.let { id ->
-            drafts.getOrPut(id) { EditorDraft(record.draft, files, record.modelId) }
+            if (id !in drafts.inactive) drafts.retain(id, EditorDraft(record.draft, files, record.modelId))
         }
         update {
             val displaced = record.chatId == null && (it.draft.isNotEmpty() || it.draftAttachments.isNotEmpty()) &&
@@ -1675,7 +1649,6 @@ internal class ClientViewModel(
         reloadChatId = null
         draftsReady = false
         drafts.clear()
-        explicitModel = null
         val profileId = current.activeProfile?.id
         if (profileId != null) {
             val settings = current.reading.copy(voiceByProfile = current.reading.voiceByProfile - profileId)
@@ -1754,8 +1727,8 @@ internal class ClientViewModel(
             add(UnsentText(id, editor.text, editor.files.map { PendingAttachment(it.id, it.name, it.contentType) },
                 editor.modelId))
         }
-        for ((id, editor) in drafts) if (id != active) retain(id, editor)
-        retain(active, activeEditor())
+        for ((id, editor) in drafts.inactive) if (id != active) retain(id, editor)
+        retain(active, drafts.active(current))
         current.alternateDrafts.forEach { retain(null, it) }
     }
 
@@ -1799,8 +1772,7 @@ internal class ClientViewModel(
             recordingRetry?.dispose()
             recordingRetry = null
         }
-        if (explicitModel?.let { it.first == current.conversation?.id && it.second == current.conversation?.modelId } == true)
-            explicitModel = null
+        drafts.saved(current.conversation)
         if (before.draft != current.draft || before.draftAttachments != current.draftAttachments ||
             before.conversation?.id != current.conversation?.id || before.alternateDrafts != current.alternateDrafts ||
             (before.selectedModel?.id != current.selectedModel?.id && (current.conversation != null ||
