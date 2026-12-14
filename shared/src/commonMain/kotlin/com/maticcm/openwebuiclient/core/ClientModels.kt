@@ -63,6 +63,8 @@ sealed interface ReplyEvent {
     data class Reasoning(val delta: String) : ReplyEvent
     data class Sources(val citations: List<Citation>) : ReplyEvent
 }
+enum class ReplyRecovery { LOCAL_COPY, IN_MEMORY, RESTORED }
+
 data class Conversation(
     val id: String,
     val title: String,
@@ -75,6 +77,7 @@ data class Conversation(
     val supportsBranchEdits: Boolean = false,
     val unconfirmedReply: Boolean = false,
     val pendingTurns: List<PendingTurn> = emptyList(),
+    val recovery: ReplyRecovery? = null,
 )
 data class ConversationSummary(
     val id: String,
@@ -154,6 +157,7 @@ data class ClientState(
     val reading: ReadingPreferences = ReadingPreferences(),
     val destination: Destination = Destination.SERVERS,
     val chatExportAllowed: Boolean = false,
+    val chatSharingAllowed: Boolean = false,
     val temporaryChatAllowed: Boolean = false,
     val temporaryChatEnforced: Boolean = false,
     val isTemporary: Boolean = false,
@@ -250,7 +254,12 @@ sealed interface ClientAction {
     data object CancelBrowserSignIn : ClientAction
     class SignIn(val email: String, val password: String) : ClientAction
     class SignInLdap(val username: String, val password: String) : ClientAction
-    data class SetAppearance(val appearance: Appearance) : ClientAction
+    data class SetAppearance(val appearance: Appearance, val resetPalette: Boolean = false) : ClientAction {
+        fun applyTo(state: ClientState) = state.copy(
+            appearance = appearance,
+            reading = if (resetPalette) state.reading.copy(theme = ThemePreferences()) else state.reading,
+        )
+    }
     data class SetReading(val reading: ReadingPreferences) : ClientAction
 }
 
@@ -268,6 +277,7 @@ data class ChatPermissions(
     val temporaryChatAllowed: Boolean = false,
     val temporaryChatEnforced: Boolean = false,
     val exportChats: Boolean = false,
+    val shareChats: Boolean = false,
 )
 
 interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
