@@ -1,6 +1,12 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
 import androidx.compose.foundation.Image
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.viewinterop.UIKitView
+import androidx.compose.ui.viewinterop.UIKitInteropProperties
+import androidx.compose.ui.viewinterop.UIKitInteropInteractionMode
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -72,4 +78,68 @@ internal fun UIViewController.showChatActions(
     }
     UISelectionFeedbackGenerator().selectionChanged()
     presentViewController(sheet, true, null)
+}
+
+
+internal object PhoneStyle {
+    val target = 44.dp
+    val gutter = 16.dp
+    val inset = 12.dp
+    val bubble = 20.dp
+    val composer = 26.dp
+    const val resizeMs = 180
+    val highContrast get() = UIAccessibilityDarkerSystemColorsEnabled()
+    val secondary get() = if (highContrast) .83f else .65f
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun NavigationButton(symbol: String, label: String, enabled: Boolean, surface: Color, action: () -> Unit) {
+    val callback by rememberUpdatedState(action)
+    UIKitView(
+        modifier = Modifier.size(PhoneStyle.target),
+        properties = UIKitInteropProperties(
+            interactionMode = UIKitInteropInteractionMode.NonCooperative,
+            isNativeAccessibilityEnabled = true
+        ),
+        factory = {
+            val glass = UIDevice.currentDevice.systemVersion.substringBefore('.').toIntOrNull()?.let { it >= 26 } == true
+            val config = if (glass && !UIAccessibilityIsReduceTransparencyEnabled() && !PhoneStyle.highContrast)
+                UIButtonConfiguration.glassButtonConfiguration()
+            else UIButtonConfiguration.grayButtonConfiguration()
+            config.cornerStyle = UIButtonConfigurationCornerStyleCapsule
+            config.baseForegroundColor = UIColor.labelColor
+            config.contentInsets = NSDirectionalEdgeInsetsMake(0.0, 0.0, 0.0, 0.0)
+            val operation = UIAction.actionWithTitle("", UIImage.systemImageNamed(symbol), null) { callback() }
+            // UIKit interop punches a rectangular hole through the Compose canvas.
+            // Back the transparent button corners with the same paper as the transcript.
+            val button = UIButton.buttonWithConfiguration(config, operation).apply {
+                accessibilityLabel = label
+                translatesAutoresizingMaskIntoConstraints = false
+            }
+            UIView().apply {
+                addSubview(button)
+                button.leadingAnchor.constraintEqualToAnchor(leadingAnchor).active = true
+                button.trailingAnchor.constraintEqualToAnchor(trailingAnchor).active = true
+                button.topAnchor.constraintEqualToAnchor(topAnchor).active = true
+                button.bottomAnchor.constraintEqualToAnchor(bottomAnchor).active = true
+            }
+        },
+        update = { container ->
+            container.backgroundColor = UIColor.colorWithRed(
+                surface.red.toDouble(), surface.green.toDouble(), surface.blue.toDouble(), 1.0
+            )
+            (container.subviews.first() as UIButton).enabled = enabled
+        }
+    )
+}
+
+internal fun ConversationSummary.historySection(calendar: NSCalendar): String {
+    val stamp = updatedAt ?: return "Earlier"
+    val date = NSDate.dateWithTimeIntervalSince1970(stamp.toDouble() / if (stamp > 10_000_000_000L) 1000 else 1)
+    return when {
+        calendar.isDateInToday(date) -> "Today"
+        calendar.isDateInYesterday(date) -> "Yesterday"
+        else -> "Earlier"
+    }
 }

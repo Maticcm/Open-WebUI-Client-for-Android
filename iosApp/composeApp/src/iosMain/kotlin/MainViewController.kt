@@ -1,6 +1,12 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
 import androidx.compose.foundation.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import platform.Foundation.NSCalendar
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -70,7 +76,7 @@ private val tile = RoundedCornerShape(18.dp)
 private fun Label(value: String, size: Int = 17, strong: Boolean = false, secondary: Boolean = false,
                   modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) {
     BasicText(value, modifier, style = TextStyle(
-        color = Ink.current.copy(alpha = if (secondary) .68f else 1f),
+        color = Ink.current.copy(alpha = if (secondary) PhoneStyle.secondary else 1f),
         fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Normal,
         fontSize = size.sp, lineHeight = (size + 6).sp
     ), maxLines = lines, overflow = TextOverflow.Ellipsis)
@@ -171,15 +177,20 @@ private enum class Symbol(val label: String, val systemName: String) {
     Close("Close", "xmark"),
     Clear("Clear search", "xmark.circle.fill"),
     Refresh("Refresh models", "arrow.clockwise"),
-    Copy("Copy response", "doc.on.doc")
+    Copy("Copy response", "doc.on.doc"),
+    Latest("Jump to latest", "arrow.down")
 }
 
 @Composable
 private fun Control(symbol: Symbol, enabled: Boolean = true, onClick: () -> Unit) {
+    if (symbol == Symbol.History || symbol == Symbol.Compose || symbol == Symbol.Latest) {
+        NavigationButton(symbol.systemName, symbol.label, enabled, Paper.current, onClick)
+        return
+    }
     val filled = symbol == Symbol.Send || symbol == Symbol.Stop
     val ink = Ink.current
     val compact = symbol == Symbol.Close || filled
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp))
+    Box(Modifier.size(PhoneStyle.target).clip(RoundedCornerShape(22.dp))
         .semantics { contentDescription = symbol.label }
         .clickable(enabled = enabled, role = SemanticRole.Button, onClick = onClick),
         contentAlignment = Alignment.Center) {
@@ -284,6 +295,7 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
         }
         SearchField(query, if (archive) "Filter loaded titles" else if (history) "Search chats" else "Search models") { query = it }
         state.notice?.let { Label(it, 14, modifier = Modifier.padding(10.dp)) }
+        val calendar = remember { NSCalendar.currentCalendar }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 10.dp)) {
             if (history) {
                 val loaded = if (archive) state.archivedHistory.orEmpty() else state.history
@@ -293,10 +305,18 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
                     Label(if (!idle || searching) "Loading chats…" else "No chats here", secondary = true,
                         modifier = Modifier.padding(14.dp))
                 }
-                for (pinned in listOf(true, false)) {
-                    val group = results.filter { it.pinned == pinned }
-                    if (group.isNotEmpty()) item {
-                        Label(if (pinned) "Pinned" else if (remote) "Matches" else if (archive) "Archived chats" else "Recent", 14, strong = true, secondary = true,
+                val sections = results.groupBy {
+                    when {
+                        it.pinned -> "Pinned"
+                        remote -> "Matches"
+                        archive -> "Archived chats"
+                        else -> it.historySection(calendar)
+                    }
+                }
+                for (section in listOf("Pinned", "Matches", "Archived chats", "Today", "Yesterday", "Earlier")) {
+                    val group = sections[section] ?: continue
+                    item(key = "heading-$section") {
+                        Label(section, 14, strong = true, secondary = true,
                             modifier = Modifier.padding(12.dp))
                     }
                     items(group, key = { it.id }) { row ->
@@ -379,6 +399,11 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
     val messages = state.conversation?.messages.orEmpty()
     val temporary by chat.temporary.collectAsState()
     val list = key(state.conversation?.id) { rememberLazyListState() }
+    val motion = !UIAccessibilityIsReduceMotionEnabled()
+    val focus = LocalFocusManager.current
+    LaunchedEffect(list.isScrollInProgress) {
+        if (list.isScrollInProgress) focus.clearFocus()
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Control(Symbol.History, idle) { host.presentPanel(chat, Panel.History) }
@@ -402,6 +427,7 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
             modifier = Modifier.align(Alignment.CenterHorizontally))
         if (state.models.isEmpty()) Label("No models available. You can still browse your chats.", 15,
             secondary = true, modifier = Modifier.padding(10.dp))
+        Spacer(Modifier.height(6.dp))
         if (messages.isEmpty() && idle) {
             Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center) {
@@ -410,27 +436,40 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
         } else {
             // Anchor the newest response at the bottom without scrolling readers
             // back down when they move up to review an earlier turn.
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, reverseLayout = true,
-                verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Top),
-                contentPadding = PaddingValues(8.dp)) {
-                items(messages.asReversed(), key = { it.id }) { message ->
-                    if (message.role == Role.USER) {
-                        Prompt(message.text)
-                    } else {
-                        val latest = message.id == messages.lastOrNull()?.id
-                        Reply(message, streaming = latest && state.isStreaming,
-                            interrupted = latest && !state.isStreaming && state.conversation?.unconfirmedReply == true)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(Modifier.fillMaxSize(), state = list, reverseLayout = true,
+                    verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Top),
+                    contentPadding = PaddingValues(8.dp)) {
+                    items(messages.asReversed(), key = { it.id }) { message ->
+                        if (message.role == Role.USER) {
+                            Prompt(message.text)
+                        } else {
+                            val latest = message.id == messages.lastOrNull()?.id
+                            Reply(message, state.selectedModel?.id, streaming = latest && state.isStreaming,
+                                interrupted = latest && !state.isStreaming && state.conversation?.unconfirmedReply == true)
+                        }
+                    }
+                }
+                val away by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 160 } }
+                if (away) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) {
+                    Control(Symbol.Latest) {
+                        scope.launch { if (motion) list.animateScrollToItem(0) else list.scrollToItem(0) }
                     }
                 }
             }
         }
         state.notice?.let { Label(it, 15, strong = true, modifier = Modifier.padding(8.dp)) }
         val ink = Ink.current
+        var focused by remember { mutableStateOf(false) }
+        val outline = RoundedCornerShape(PhoneStyle.composer)
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)
-            .background(ink.copy(alpha = .065f), RoundedCornerShape(24.dp))
+            .background(ink.copy(alpha = if (PhoneStyle.highContrast) .13f else .055f), outline)
+            .border(if (PhoneStyle.highContrast) 1.5.dp else .75.dp,
+                ink.copy(alpha = if (PhoneStyle.highContrast) .55f else if (focused) .24f else .10f), outline)
+            .then(if (motion) Modifier.animateContentSize(tween(PhoneStyle.resizeMs)) else Modifier)
             .padding(start = 17.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.Bottom) {
-            BasicTextField(state.draft, chat::draft, Modifier.weight(1f).semantics {
+            BasicTextField(state.draft, chat::draft, Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.semantics {
                 contentDescription = "Message"
             }.padding(vertical = 11.dp), maxLines = 6,
                 textStyle = TextStyle(color = ink, fontSize = 17.sp, lineHeight = 22.sp),
@@ -449,15 +488,16 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
 private fun Prompt(text: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Label(text, modifier = Modifier.widthIn(max = 300.dp)
-            .background(Ink.current.copy(alpha = .075f), tile).padding(13.dp))
+            .background(Ink.current.copy(alpha = .075f), RoundedCornerShape(PhoneStyle.bubble))
+            .padding(horizontal = PhoneStyle.gutter, vertical = 10.dp))
     }
 }
 
 @Composable
-private fun Reply(message: ChatMessage, streaming: Boolean, interrupted: Boolean) {
+private fun Reply(message: ChatMessage, currentModel: String?, streaming: Boolean, interrupted: Boolean) {
     var expanded by remember(message.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        message.modelId?.let { Label(it, 13, secondary = true, lines = 1) }
+        message.modelId?.takeIf { it != currentModel }?.let { Label(it, 14, secondary = true, lines = 1) }
         if (interrupted) {
             Label("Partial reply · Not confirmed", 14, secondary = true)
         }
@@ -470,7 +510,15 @@ private fun Reply(message: ChatMessage, streaming: Boolean, interrupted: Boolean
             Label(label, 15, secondary = true, modifier = Modifier
                 .clickable(role = SemanticRole.Button) { expanded = !expanded }
                 .padding(vertical = 12.dp))
-            if (expanded) SelectionContainer { Label(message.reasoning, 15, secondary = true) }
+            val detail = @Composable {
+                Row(Modifier.height(IntrinsicSize.Min)) {
+                    Box(Modifier.fillMaxHeight().width(2.dp).background(Ink.current.copy(alpha = .22f)))
+                    SelectionContainer { Label(message.reasoning, 16, secondary = true, modifier = Modifier.padding(start = PhoneStyle.inset)) }
+                }
+            }
+            if (UIAccessibilityIsReduceMotionEnabled()) {
+                if (expanded) detail()
+            } else AnimatedVisibility(expanded) { detail() }
         } else if (streaming && message.text.isBlank()) {
             Label("Thinking…", 15, secondary = true)
         }
