@@ -18,6 +18,9 @@ class ConversationWireTest {
         assertEquals(listOf("u","a"), chat.messages.map { it.id })
         assertEquals("local", chat.modelId)
         val next = chat.copy(messages = chat.messages + ChatMessage("next", Role.USER, "Again"))
+        val lateReply = chat.copy(title = "Earlier title",
+            messages = chat.messages + ChatMessage("reply", Role.ASSISTANT, "Another answer"))
+        assertFalse("title" in lateReply.chatPatch(raw, 5000).getValue("chat").jsonObject)
         val patch = next.chatPatch(raw, 5000).getValue("chat").jsonObject
         assertEquals(setOf("history"), patch.keys)
         val history = patch.getValue("history").jsonObject

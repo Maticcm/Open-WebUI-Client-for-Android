@@ -243,7 +243,7 @@ sealed interface ClientAction {
     data class SetReading(val reading: ReadingPreferences) : ClientAction
 }
 
-class ApiException(val status: Int?, message: String, val offline: Boolean = false) : Exception(message)
+open class ApiException(val status: Int?, message: String, val offline: Boolean = false) : Exception(message)
 
 data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false, val workspacePrompts: Boolean = false, val exportPrompts: Boolean = false, val importPrompts: Boolean = false, val deleteMessages: Boolean = false, val deleteResponses: Boolean = false)
 
