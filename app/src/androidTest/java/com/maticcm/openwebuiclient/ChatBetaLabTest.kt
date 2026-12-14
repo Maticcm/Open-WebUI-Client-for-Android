@@ -349,13 +349,17 @@ class ChatBetaLabTest {
     }
 
     /** A second client starts a real Open WebUI 0.14 background run with its own Socket.IO connection. */
+    @Test fun removesServerFollowUpBeforeProcessing() = followServerReply(stop = false, queue = true, remove = true)
+
+    @Test fun queuesFollowUpDuringRealBackgroundRun() = followServerReply(stop = false, queue = true)
+
     @Test fun followsRealBackgroundRunToCompletion() = followServerReply(stop = false)
 
     @Test fun stopsRealBackgroundRunAcrossDevices() = followServerReply(stop = true)
 
     @Test fun stopsLegacyServerTask() = followServerReply(stop = true, legacy = true)
 
-    private fun followServerReply(stop: Boolean, legacy: Boolean = false) {
+    private fun followServerReply(stop: Boolean, legacy: Boolean = false, queue: Boolean = false, remove: Boolean = false) {
         val args = InstrumentationRegistry.getArguments()
         assumeTrue(if (legacy) args.getString("stopTaskLab") == "true" && args.getString("sessionPort") == "18081"
             else args.getString("chatBetaLab") == "true")
@@ -396,9 +400,9 @@ class ChatBetaLabTest {
             var created: String? = null
             var activity: ActivityScenario<MainActivity>? = null
             try {
-                withTimeout(60_000) {
+                withTimeout(if (remove) 150_000L else 90_000L) {
                     val sid = withTimeout(8_000) { ready.await() }
-                    val question = "Show the scroll demo"
+                    val question = if (remove) "Show the slow queue demo" else "Show the scroll demo"
                     val answerId = java.util.UUID.randomUUID().toString()
                     val body = buildJsonObject {
                         put("model", selected)
@@ -432,7 +436,7 @@ class ChatBetaLabTest {
                         check(saved.messages.last().id == answerId && !saved.messages.last().text.contains("## Section 20"))
                         return@withTimeout
                     }
-                    val model = if (stop) withContext(Dispatchers.IO) {
+                    val model = if (stop || queue) withContext(Dispatchers.IO) {
                         val scenario = ActivityScenario.launch(MainActivity::class.java)
                         activity = scenario
                         lateinit var instance: ClientViewModel
@@ -440,8 +444,10 @@ class ChatBetaLabTest {
                         instance
                     } else ClientViewModel(api, store)
                     model.state.first { !it.isBusy && it.models.isNotEmpty() }
+                    val originalAppearance = model.state.value.appearance
+                    if (queue && args.getString("queueTheme") == "light") model.dispatch(ClientAction.SetAppearance(Appearance.LIGHT))
                     model.dispatch(ClientAction.Draft("Unsent on welcome"))
-                    val observer = if (stop) null else launch { model.watchVisibleConversation() }
+                    val observer = if (stop || queue) null else launch { model.watchVisibleConversation() }
                     try {
                         delay(1_500) // Allow the initial subscription and history read to settle.
                         val started = api.request(server, listOf("api", "chat", "completions"),
@@ -456,6 +462,64 @@ class ChatBetaLabTest {
                         model.dispatch(ClientAction.OpenConversation(id))
                         val initial = model.state.first { !it.isBusy }
                         check(initial.conversation?.id == id && initial.activeServerRuns == 1) { "Expected active lab run" }
+                        if (queue) {
+                            fun captureQueue(stage: String) {
+                                if (args.getString("captureQueue") != "true") return
+                                compose.waitForIdle()
+                                android.os.SystemClock.sleep(300)
+                                File(context.cacheDir, "queue-$stage.png").outputStream().use {
+                                    InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                                        .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                                }
+                            }
+                            val next = "Second question from Android"
+                            model.dispatch(ClientAction.Draft(next))
+                            check(model.state.value.canQueueOnServer()) {
+                                "Unexpected queue eligibility: done=${initial.conversation?.messages?.lastOrNull()?.serverDone}, editable=${initial.conversation?.supportsBranchEdits}"
+                            }
+                            withContext(Dispatchers.IO) {
+                                await(hasText("Queue on server")).assertIsEnabled()
+                                captureQueue("ready")
+                                await(hasText("Queue on server")).performClick()
+                            }
+                            val submitted = model.state.first { !it.isBusy }
+                            check(!submitted.pendingUserSave && submitted.draft.isEmpty()) { "Submission failed: ${submitted.notice}" }
+                            val updated = checkNotNull(submitted.conversation)
+                            check(updated.pendingTurns.any { it.text == next } || updated.messages.any { it.text == next })
+                            model.dispatch(ClientAction.Draft("Keep this draft"))
+                            if (remove) {
+                                val pending = updated.pendingTurns.single { it.text == next }
+                                withContext(Dispatchers.IO) {
+                                    await(hasText("1 queued")).performClick()
+                                    await(hasContentDescription("Remove server follow-up 1")).assertIsEnabled()
+                                    captureQueue("sheet")
+                                    await(hasContentDescription("Remove server follow-up 1")).performClick()
+                                    await(hasText("Remove queued message?")).assertIsDisplayed()
+                                    captureQueue("confirm")
+                                    await(hasText("Remove")).performClick()
+                                }
+                                val after = model.state.first { !it.isBusy && it.conversation?.pendingTurns?.isEmpty() == true }
+                                check(after.draft == "Keep this draft" && after.notice == null)
+                                val history = api.loadConversation(server, session.token, id)
+                                check(history.pendingTurns.isEmpty() && history.messages.none { it.id == pending.id || it.text == next })
+                                check(history.messages.last().id == answerId)
+                                model.state.first { it.activeServerRuns == 0 }
+                                check(api.loadConversation(server, session.token, id).messages.last().text.contains("## Section 20"))
+                                return@withTimeout
+                            }
+                            val complete = model.state.first { snapshot ->
+                                val turns = snapshot.conversation?.messages.orEmpty()
+                                turns.any { it.role == Role.USER && it.text == next } &&
+                                    turns.lastOrNull()?.role == Role.ASSISTANT && turns.last().text.isNotBlank() &&
+                                    snapshot.activeServerRuns == 0
+                            }
+                            check(complete.draft == "Keep this draft")
+                            withContext(Dispatchers.IO) { captureQueue("completed") }
+                            val saved = api.loadConversation(server, session.token, id)
+                            check(saved.pendingTurns.isEmpty() && saved.messages.count { it.text == next } == 1)
+                            check(saved.messages.last().text == complete.conversation?.messages?.last()?.text)
+                            return@withTimeout
+                        }
                         model.dispatch(ClientAction.Draft("Keep this draft"))
                         if (stop) {
                             val runs = checkNotNull(initial.serverRuns)
@@ -498,6 +562,7 @@ class ChatBetaLabTest {
                         check(finished.draft == "Keep this draft")
                         check(api.loadConversation(server, session.token, id).messages.last().text == answer.text)
                     } finally {
+                        if (model.state.value.appearance != originalAppearance) model.dispatch(ClientAction.SetAppearance(originalAppearance))
                         observer?.cancelAndJoin()
                     }
                 }

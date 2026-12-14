@@ -8,21 +8,22 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 67/632 | 10.60% |
-| UI completion | 66/632 | 10.44% |
+| Verified feature parity | 69/632 | 10.92% |
+| UI completion | 68/632 | 10.76% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 97/632 | 15.35% |
 | Multiplatform portability | 46/632 | 7.28% |
 
-67 VERIFIED · 104 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+69 VERIFIED · 102 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
 
-- CHAT-06.01 needs live owner checks for a queued receipt, immediate generation, attachment processing and lost acknowledgement recovery.
-- CHAT-06 local text queue needs live checks for ordering, cancellation, save failure, a competing draft and an exactly-once combined follow-up. Test server queue removal on a disposable v0.14 chat, including promotion during confirmation. Removal cannot be made atomic with the current upstream endpoint.
+- CHAT-06.01 and CHAT-06.04 passed on the disposable Pixel 10 API 37.2 with Open WebUI 0.14.0. Local evidence in `queue-20261214` includes `live.log`, `final-light.log`, and the light and dark sheet and confirmation screenshots. The earlier dark run captured UI but exceeded its deadline. Immediate generation, files and lost acknowledgements still need live checks.
+- To reproduce, enable `chatBetaLab` for ChatBetaLabTest with a signed-in owner. The provider should answer “Show the slow queue demo” with the scroll demo’s 20 sections in 36-character chunks at 800 ms intervals. Use `captureQueue=true` to capture the controls and `queueTheme=light` to override a dark device preference.
+- CHAT-06 local text queue needs live checks for ordering, cancellation, save failure, a competing draft and an exactly-once combined follow-up. Test promotion during confirmation separately. Removal cannot be made atomic with the current upstream endpoint.
 
 - CHAT-05.03 needs a live reopen during generation, an interrupted reply with no active run, and a finished assistant message with title work still running. Check partial text and confirm no automatic resend.
 

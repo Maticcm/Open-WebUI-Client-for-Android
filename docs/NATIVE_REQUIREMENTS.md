@@ -79,10 +79,10 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-05.01 | List unfinished tasks | I | I | - | API | - | NativeChatUiTest covers changing task membership and automatic dismissal. OpenWebUiApiTest covers both ID formats. Live list and refresh race verification pending. |
 | CHAT-05.02 | Rejoin active generation | M | M | - | - | - | No native flow |
 | CHAT-05.03 | Restore unfinished messages | I | I | - | API | K | OpenWebUiApiTest restores partial text and completion flags. ConversationBranchTest separates finished replies from background work. NativeChatUiTest covers pending, interrupted and retry states. Live recovery pending. |
-| CHAT-06.01 | Queue turn | I | I | - | Branch | K | Direct streams queue local text. ChatReadSocketTest covers owner-scoped v0.14 server submissions and both receipt types. Live queue and file checks pending. |
+| CHAT-06.01 | Queue turn | V | V | - | ChatBeta | K | queuesFollowUpDuringRealBackgroundRun on Pixel 10, Open WebUI 0.14.0. Android submitted during a second client’s reply. One follow-up and the final answer matched history. The next draft survived. See queue-20261214/live.log. |
 | CHAT-06.02 | Reorder queue | I | I | - | Branch | K | ConversationBranchTest verifies local ordering before combined submission. Device review pending. |
 | CHAT-06.03 | Retry pending turn | P | P | - | Branch | K | Paused local text can return to the composer. Dedicated pending-server retry remains open. |
-| CHAT-06.04 | Remove queued turn | I | I | - | API | K | OpenWebUiApiTest covers permission, changed and promoted messages and confirmed deletion. NativeChatUiTest covers stale confirmation. Live removal pending. |
+| CHAT-06.04 | Remove queued turn | V | V | - | ChatBeta | K | removesServerFollowUpBeforeProcessing on Pixel 10, Open WebUI 0.14.0. Confirmed removal by ID and text, retained the draft and verified the original reply through section 20. See queue-20261214/final-light.log. |
 | CHAT-07.01 | Edit user text | V | V | P | Branch | K | edit-prompt.mp4 and native-edit-user-saved, new text branch only |
 | CHAT-07.02 | Edit assistant text | V | V | - | Branch | K | native-edit-assistant-saved, save as copy only |
 | CHAT-07.03 | Delete message | P | P | - | ChatBeta | - | v0.14 server branch repair and UI confirmation passed, message-delete-final-lab.txt and message-delete-light.png. Other versions, shared accounts and concurrent edits remain open |
