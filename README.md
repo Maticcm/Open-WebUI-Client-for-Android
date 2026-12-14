@@ -39,6 +39,8 @@ Open WebUI Client is an independent Android app for connecting to your [Open Web
 - Choose light or dark mode and customize fonts, conversation text size and spacing.
 - Try dictation and read-aloud with a compatible server. Voice calls are experimental.
 
+In Android development builds, use **+ → Search & tools** to choose a knowledge collection, server tool, web search or generation settings for the next message. Availability depends on your server and account. You can also start a temporary chat, export a saved branch as Markdown or text, and manage individual memories in Settings.
+
 Current development builds include selectable color palettes, custom accents and Android dynamic colors. **Continue in browser** supports server-managed sign-in. We tested Chrome with Dex OIDC on Open WebUI 0.13.5 and 0.14.0. Return to the app after the browser confirms sign-in. These additions are not part of the published Beta 1 APK.
 
 ## Quick start
@@ -64,14 +66,14 @@ Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are st
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 172/632 | 27.22% |
-| Verified feature parity | 88/632 | 13.92% |
+| Functional implementation | 188/632 | 29.75% |
+| Verified feature parity | 94/632 | 14.87% |
 | UI completion | 84/632 | 13.29% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 109/632 | 17.25% |
-| Multiplatform portability | 52/632 | 8.23% |
+| Automated test coverage | 126/632 | 19.94% |
+| Multiplatform portability | 69/632 | 10.92% |
 
-88 VERIFIED · 84 IMPLEMENTED · 21 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+94 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 420 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Automated test coverage counts requirements linked to tests. Portability counts requirements with shared Kotlin implementations. [See the technical matrix](docs/NATIVE_FEATURE_PARITY.md) for definitions and evidence.

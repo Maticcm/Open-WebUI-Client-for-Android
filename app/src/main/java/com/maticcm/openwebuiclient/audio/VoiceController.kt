@@ -344,7 +344,7 @@ internal class VoiceController(
                 val send = call || (options.autoSend && initialEditor == state.editor())
                 dispatch(ClientAction.Draft(combined))
                 val updated = current()
-                if (send && session == epoch && checkTarget(updated) && updated.canSubmitTranscript(state, combined)) {
+                if (send && updated.extensions.isEmpty && session == epoch && checkTarget(updated) && updated.canSubmitTranscript(state, combined)) {
                     if (call) {
                         busyTurn = true
                         submittedDraft = combined

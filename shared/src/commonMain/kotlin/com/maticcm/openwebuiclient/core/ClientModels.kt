@@ -153,9 +153,17 @@ data class ClientState(
     val appearance: Appearance = Appearance.SYSTEM,
     val reading: ReadingPreferences = ReadingPreferences(),
     val destination: Destination = Destination.SERVERS,
+    val chatExportAllowed: Boolean = false,
+    val temporaryChatAllowed: Boolean = false,
+    val temporaryChatEnforced: Boolean = false,
+    val isTemporary: Boolean = false,
+    val extensionCatalog: ChatExtensionCatalog? = null,
+    val extensions: ChatExtensionSelection = ChatExtensionSelection(),
+    val extensionsLoading: Boolean = false,
+    val extensionError: String? = null,
 ) {
     val activeServerRuns: Int? get() = serverRuns?.ids?.size
-    val canAttachFiles: Boolean get() = fileUploadAllowed && selectedModel?.let { it.fileUpload != false } == true
+    val canAttachFiles: Boolean get() = !isTemporary && fileUploadAllowed && selectedModel?.let { it.fileUpload != false } == true
     val canAttachImages: Boolean get() = canAttachFiles && selectedModel?.vision != false
     val attachmentsSupported: Boolean get() =
         draftAttachments.isEmpty() || (canAttachFiles && (canAttachImages || draftAttachments.none { it.isImage }))
@@ -169,6 +177,9 @@ sealed interface ClientAction {
     data object RetryVoiceSave : ClientAction
     data class DiscardVoiceSave(val snapshot: UnsavedVoice) : ClientAction
     data object NewChat : ClientAction
+    data object NewTemporaryChat : ClientAction
+    data object LoadChatExtensions : ClientAction
+    data class SelectChatExtensions(val selection: ChatExtensionSelection) : ClientAction
     data object SwitchDraft : ClientAction
     data object Send : ClientAction
     data object CheckPendingUserSave : ClientAction
@@ -245,7 +256,19 @@ sealed interface ClientAction {
 
 open class ApiException(val status: Int?, message: String, val offline: Boolean = false) : Exception(message)
 
-data class ChatPermissions(val uploadFiles: Boolean = false, val importChats: Boolean = false, val editChats: Boolean = false, val workspacePrompts: Boolean = false, val exportPrompts: Boolean = false, val importPrompts: Boolean = false, val deleteMessages: Boolean = false, val deleteResponses: Boolean = false)
+data class ChatPermissions(
+    val uploadFiles: Boolean = false,
+    val importChats: Boolean = false,
+    val editChats: Boolean = false,
+    val workspacePrompts: Boolean = false,
+    val exportPrompts: Boolean = false,
+    val importPrompts: Boolean = false,
+    val deleteMessages: Boolean = false,
+    val deleteResponses: Boolean = false,
+    val temporaryChatAllowed: Boolean = false,
+    val temporaryChatEnforced: Boolean = false,
+    val exportChats: Boolean = false,
+)
 
 interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
     suspend fun probe(server: ServerEndpoint): String

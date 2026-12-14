@@ -98,10 +98,10 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-10.02 | Repeat identical model in different slots | M | M | - | - | - | No native flow |
 | CHAT-10.03 | Compare responses | M | M | - | - | - | No native flow |
 | CHAT-10.04 | Merge responses | M | M | - | - | - | No native flow |
-| CHAT-11.01 | Start temporary conversation | M | M | - | - | - | No native flow |
+| CHAT-11.01 | Start temporary conversation | V | I | - | TempLab | K | Two turns and stop on v0.14.0. History and draft isolation checked on API 37. |
 | CHAT-11.02 | Recover temporary generation | M | M | - | - | - | No native flow |
-| CHAT-11.03 | Prevent temporary memory writes | M | M | - | - | - | No native flow |
-| CHAT-11.04 | Prevent temporary memory retrieval | M | M | - | - | - | No native flow |
+| CHAT-11.03 | Prevent temporary memory writes | I | I | - | API | K | Temporary completion sends features.memory=false. Provider-side read and write instrumentation pending. |
+| CHAT-11.04 | Prevent temporary memory retrieval | I | I | - | API | K | Temporary completion sends features.memory=false. Provider-side read and write instrumentation pending. |
 | CHAT-12.01 | Filter loaded chat titles | V | V | P | History | K | slim-confirm.mp4 and HistoryUiTest |
 | CHAT-12.02 | Match by folder name | I | I | - | Index | K | See family |
 | CHAT-12.03 | Full-text server search | V | V | V | SearchApi | K | v0.14 account, search-refined.mp4, search-retry.mp4, search-api-labs.json |
@@ -132,8 +132,8 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-17.05 | Mention user | M | M | - | - | - | No native flow |
 | CHAT-18.01 | Import conversation history | M | M | - | - | - | No native flow |
 | CHAT-18.02 | Export history JSON | M | M | - | - | - | No native flow |
-| CHAT-18.03 | Export Markdown | M | M | - | - | - | No native flow |
-| CHAT-18.04 | Export plain text | M | M | - | - | - | No native flow |
+| CHAT-18.03 | Export Markdown | I | I | - | ExportUi | K | Current branch only. Formatter and controlled document picker tests. Manual provider round trip pending. |
+| CHAT-18.04 | Export plain text | I | I | - | ExportUi | K | Current branch only. Formatter and controlled document picker tests. Manual provider round trip pending. |
 | CHAT-19.01 | Assign tag | M | M | - | - | - | No native flow |
 | CHAT-19.02 | Remove tag | M | M | - | - | - | No native flow |
 | CHAT-19.03 | Change tag color | M | M | - | - | - | No native flow |
@@ -180,16 +180,16 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | MODEL-04.05 | Edit access | M | M | - | - | - | No native flow |
 | MODEL-04.06 | Save preset | M | M | - | - | - | No native flow |
 | MODEL-05.01 | System prompt | M | M | - | - | - | No native flow |
-| MODEL-05.02 | Temperature | M | M | - | - | - | No native flow |
-| MODEL-05.03 | Top P | M | M | - | - | - | No native flow |
+| MODEL-05.02 | Temperature | I | I | - | GenerationUi | K | Next-message override. Editor, validation and request tests. Provider-specific effects pending. |
+| MODEL-05.03 | Top P | I | I | - | GenerationUi | K | Next-message override. Editor, validation and request tests. Provider-specific effects pending. |
 | MODEL-05.04 | Top K | M | M | - | - | - | No native flow |
 | MODEL-05.05 | Context window | M | M | - | - | - | No native flow |
-| MODEL-05.06 | Maximum tokens | M | M | - | - | - | No native flow |
+| MODEL-05.06 | Maximum tokens | I | I | - | GenerationUi | K | Next-message override. Editor, validation and request tests. Provider-specific effects pending. |
 | MODEL-05.07 | Reasoning effort | M | M | - | - | - | No native flow |
 | MODEL-05.08 | Router model selection | M | M | - | - | - | No native flow |
 | MODEL-05.09 | Variable precedence | M | M | - | - | - | No native flow |
 | MODEL-05.10 | Stop sequences | M | M | - | - | - | No native flow |
-| MODEL-05.11 | Seed | M | M | - | - | - | No native flow |
+| MODEL-05.11 | Seed | I | I | - | GenerationUi | K | Next-message override. Editor, validation and request tests. Provider-specific effects pending. |
 | MODEL-06.01 | Bind knowledge | M | M | - | - | - | No native flow |
 | MODEL-06.02 | Bind tools | M | M | - | - | - | No native flow |
 | MODEL-06.03 | Bind skills | M | M | - | - | - | No native flow |
@@ -394,14 +394,14 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 
 | ID | Check | Function | UI | Motion | Test | Shared | Evidence or gap |
 |---|---|---|---|---|---|---|---|
-| EXT-01.01 | Select chat tools | M | M | - | - | - | No native flow |
+| EXT-01.01 | Select chat tools | I | I | - | OptionsUi | K | Select authorized server tools. Live execution and interactive approval pending. |
 | EXT-01.02 | Choose built-in categories | M | M | - | - | - | No native flow |
 | EXT-01.03 | Enable skills | M | M | - | - | - | No native flow |
-| EXT-02.01 | Request web search | M | M | - | - | - | No native flow |
+| EXT-02.01 | Request web search | I | I | - | OptionsUi | K | Confirmation UI and completion payload tested separately. Search provider disabled in lab. |
 | EXT-02.02 | Show search progress | M | M | - | - | - | No native flow |
 | EXT-02.03 | Render search results | M | M | - | - | - | No native flow |
 | EXT-02.04 | Open web search sources | M | M | - | - | - | No native flow |
-| EXT-03.01 | Attach knowledge base | M | M | - | - | - | No native flow |
+| EXT-03.01 | Attach knowledge base | V | I | - | OptionsLab | K | Open WebUI 0.14.0 returned marker from uploaded collection through fixture-model on API 37. |
 | EXT-03.02 | Invoke memory tool | M | M | - | - | - | No native flow |
 | EXT-04.01 | Connect MCP | M | M | - | - | - | No native flow |
 | EXT-04.02 | Connect OpenAPI | M | M | - | - | - | No native flow |
@@ -539,11 +539,11 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | ACCT-03.05 | Select locale | M | M | - | - | - | No native flow |
 | ACCT-03.06 | Personalized suggestions | M | M | - | - | - | No native flow |
 | ACCT-04.01 | Enable persistent memory | M | M | - | - | - | No native flow |
-| ACCT-04.02 | View memories | M | M | - | - | - | No native flow |
-| ACCT-04.03 | Create memory | M | M | - | - | - | No native flow |
-| ACCT-04.04 | Edit memory | M | M | - | - | - | No native flow |
-| ACCT-04.05 | Delete memory | M | M | - | - | - | No native flow |
-| ACCT-04.06 | Search memory | M | M | - | - | - | No native flow |
+| ACCT-04.02 | View memories | V | I | - | OptionsLab | K | ChatOptionsLabTest v0.14.0 add, list, update, reload and delete. MemorySettingsUiTest exercised controls separately. |
+| ACCT-04.03 | Create memory | V | I | - | OptionsLab | K | ChatOptionsLabTest v0.14.0 add, list, update, reload and delete. MemorySettingsUiTest exercised controls separately. |
+| ACCT-04.04 | Edit memory | V | I | - | OptionsLab | K | ChatOptionsLabTest v0.14.0 add, list, update, reload and delete. MemorySettingsUiTest exercised controls separately. |
+| ACCT-04.05 | Delete memory | V | I | - | OptionsLab | K | ChatOptionsLabTest v0.14.0 add, list, update, reload and delete. MemorySettingsUiTest exercised controls separately. |
+| ACCT-04.06 | Search memory | P | I | - | MemoryUi | K | Local content and path filtering. No server semantic search. |
 | ACCT-04.07 | Reset memory | M | M | - | - | - | No native flow |
 | ACCT-04.08 | Export memory | M | M | - | - | - | No native flow |
 | ACCT-04.09 | Sync memory | M | M | - | - | - | No native flow |

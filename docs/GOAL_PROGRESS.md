@@ -7,17 +7,23 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 172/632 | 27.22% |
-| Verified feature parity | 88/632 | 13.92% |
+| Functional implementation | 188/632 | 29.75% |
+| Verified feature parity | 94/632 | 14.87% |
 | UI completion | 84/632 | 13.29% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 109/632 | 17.25% |
-| Multiplatform portability | 52/632 | 8.23% |
+| Automated test coverage | 126/632 | 19.94% |
+| Multiplatform portability | 69/632 | 10.92% |
 
-88 VERIFIED · 84 IMPLEMENTED · 21 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+94 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 420 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
+
+## Android chat options
+
+On 2026-12-14 the disposable Pixel API 37 ran against Open WebUI 0.14.0 with the fixture provider. TemporaryChatLabTest sent two turns, stopped another, checked history and recovery storage and restored the existing unsent draft. ChatOptionsLabTest created, read, edited and deleted a synthetic memory. For retrieval, upload a text file containing the marker `marmalade-orbit-624` to an isolated collection and pass `-e chatBetaLab true -e collectionId <id>` to the test. The prompt omits the marker. The fixture returns it only when the document reaches the provider.
+
+ChatExtensionsUiTest covers search consent and combined tool and collection choices. GenerationParametersUiTest covers valid, invalid and cleared overrides. ConversationExportUiTest uses a controlled Android document picker and a real file write. MemorySettingsUiTest uses a controlled repository. Local evidence is under `live-socket-1214`. No live web search provider, provider-specific parameter behavior, interactive tool approval, temporary stream recovery or iPhone UI is verified here.
 
 ## Android draft recovery
 

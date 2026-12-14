@@ -15,7 +15,12 @@ import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.ChatModel
 import com.maticcm.openwebuiclient.core.parseChatModels
 import com.maticcm.openwebuiclient.core.passwordRequest
+import com.maticcm.openwebuiclient.core.ChatExtensionCatalog
+import com.maticcm.openwebuiclient.core.ChatExtensionRepository
+import com.maticcm.openwebuiclient.core.ChatExtensionSelection
+import com.maticcm.openwebuiclient.core.ChatExtensionsGateway
 import com.maticcm.openwebuiclient.core.ChatPermissions
+import com.maticcm.openwebuiclient.core.putChatExtensions
 import com.maticcm.openwebuiclient.core.ChatSearchPage
 import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationRepository
@@ -73,7 +78,7 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
-class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChanges,
+class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwebuiclient.core.ChatChanges,
     com.maticcm.openwebuiclient.core.ServerTurnQueue {
     private val chatConnection = java.util.concurrent.atomic.AtomicReference<ChatConnection?>()
     override fun changes(server: ServerEndpoint, token: String, openChat: Flow<String?>) =
@@ -342,7 +347,11 @@ class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChan
     override suspend fun getChatPermissions(server: ServerEndpoint, token: String): ChatPermissions {
         val session = request(server, listOf("api", "v1", "auths", ""), token).objectValue()
         val role = session.string("role")
-        if (role == "admin") return ChatPermissions(uploadFiles = true, importChats = true, editChats = true, workspacePrompts = true, exportPrompts = true, importPrompts = true, deleteMessages = true, deleteResponses = true)
+        if (role == "admin") return ChatPermissions(
+            uploadFiles = true, importChats = true, editChats = true, workspacePrompts = true,
+            exportPrompts = true, importPrompts = true, deleteMessages = true, deleteResponses = true,
+            temporaryChatAllowed = true, exportChats = true,
+        )
         if (role != "user") return ChatPermissions()
         val chat = session.nested("permissions")?.nested("chat")
         return ChatPermissions(
@@ -356,6 +365,9 @@ class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChan
             // Upstream defaults missing permission differently for user messages and responses.
             deleteResponses = chat?.containsKey("delete_message") != true || chat.boolean("delete_message") == true,
             importChats = chat?.containsKey("import") != true || chat.boolean("import") == true,
+            exportChats = chat?.containsKey("export") != true || chat.boolean("export") == true,
+            temporaryChatAllowed = chat?.boolean("temporary") == true,
+            temporaryChatEnforced = chat?.boolean("temporary") == true && chat.boolean("temporary_enforced") == true,
         )
     }
 
@@ -716,19 +728,37 @@ class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChan
             conversations(server, token).delete(id)
         }
 
+    private fun extensionRepository(server: ServerEndpoint, token: String) = ChatExtensionRepository { path, query ->
+        request(server, path, token, query, htmlAsMissing = true)
+    }
+
+    override suspend fun chatExtensions(server: ServerEndpoint, token: String, modelId: String): ChatExtensionCatalog =
+        extensionRepository(server, token).load(modelId)
+
     override fun streamReply(
         server: ServerEndpoint,
         token: String,
         modelId: String,
         messages: List<ChatMessage>,
+    ): Flow<ReplyEvent> = streamReply(server, token, modelId, messages, ChatExtensionSelection())
+
+    override fun streamReply(
+        server: ServerEndpoint,
+        token: String,
+        modelId: String,
+        messages: List<ChatMessage>,
+        extensions: ChatExtensionSelection,
     ): Flow<ReplyEvent> = callbackFlow {
+        val catalog = if (extensions.needsCatalog) {
+            extensionRepository(server, token).load(modelId, extensions)
+        } else ChatExtensionCatalog()
         val body = buildJsonObject {
             put("model", modelId)
             put("stream", true)
             put("messages", JsonArray(messages.map(ChatMessage::toCompletionMessage)))
             val documents = messages.flatMap(ChatMessage::attachments)
                 .filterNot(ChatAttachment::isImage).distinctBy(ChatAttachment::id)
-            if (documents.isNotEmpty()) put("files", JsonArray(documents.map(ChatAttachment::toWireFile)))
+            putChatExtensions(extensions, catalog, documents.map(ChatAttachment::toWireFile))
         }
         val request = buildRequest(server, listOf("api", "chat", "completions"), token, body)
             .newBuilder().header("Accept", "text/event-stream, application/json").build()

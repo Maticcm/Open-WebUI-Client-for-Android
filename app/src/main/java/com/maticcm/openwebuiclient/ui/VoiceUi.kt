@@ -109,8 +109,13 @@ private fun Wave(voice: VoiceController, modifier: Modifier) {
 @Composable
 internal fun RowScope.VoiceToolbar(
     empty: Boolean, enabled: Boolean, attachments: @Composable () -> Unit,
-    models: @Composable () -> Unit, send: @Composable () -> Unit,
+    models: @Composable () -> Unit, temporary: Boolean = false, optionsSelected: Boolean = false, send: @Composable () -> Unit,
 ) {
+    if (temporary) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { models() }
+        send()
+        return
+    }
     val voice = LocalVoice.current
     val config = voice?.config
     val colors = MaterialTheme.colorScheme
@@ -156,10 +161,10 @@ internal fun RowScope.VoiceToolbar(
     }
     attachments()
     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { models() }
-    if (config?.dictate == true) {
+    if (!optionsSelected && config?.dictate == true) {
         IconAction(Glyph.Mic, "Dictate", { begin(false) }, enabled = enabled, tint = colors.onSurfaceVariant)
     }
-    if (empty && config?.call == true && (voice.realtime || config.dictate && config.read)) {
+    if (empty && !optionsSelected && config?.call == true && (voice.realtime || config.dictate && config.read)) {
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(32.dp).background(colors.onSurface, CircleShape))
             IconAction(Glyph.Wave, "Start voice call", { begin(true) }, enabled = enabled, tint = colors.surface)

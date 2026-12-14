@@ -6,6 +6,7 @@ import com.maticcm.openwebuiclient.core.AttachmentInput
 import com.maticcm.openwebuiclient.core.BrowserSessionChallenge
 import com.maticcm.openwebuiclient.core.BrowserSessionExchange
 import com.maticcm.openwebuiclient.core.ChatAttachment
+import com.maticcm.openwebuiclient.core.ChatExtensionSelection
 import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.ChatPermissions
@@ -304,10 +305,10 @@ class OpenWebUiApiTest {
         backend.enqueue(json("""{"role":"admin","permissions":{"chat":{"import":false}}}"""))
         backend.enqueue(json("""{"role":"pending"}"""))
         backend.enqueue(json("""{"role":"user","permissions":{"chat":{"import":"true"}}}"""))
-        assertEquals(ChatPermissions(true, true, true, deleteResponses = true), api.getChatPermissions(lab(), "test-session"))
-        assertEquals(ChatPermissions(false, true, true, deleteResponses = true), api.getChatPermissions(lab(), "test-session"))
+        assertEquals(ChatPermissions(true, true, true, deleteResponses = true, exportChats = true), api.getChatPermissions(lab(), "test-session"))
+        assertEquals(ChatPermissions(false, true, true, deleteResponses = true, exportChats = true), api.getChatPermissions(lab(), "test-session"))
         assertFalse(api.getChatPermissions(lab(), "test-session").importChats)
-        assertEquals(ChatPermissions(true, true, true, workspacePrompts = true, exportPrompts = true, importPrompts = true, deleteMessages = true, deleteResponses = true), api.getChatPermissions(lab(), "test-session"))
+        assertEquals(ChatPermissions(true, true, true, workspacePrompts = true, exportPrompts = true, importPrompts = true, deleteMessages = true, deleteResponses = true, temporaryChatAllowed = true, exportChats = true), api.getChatPermissions(lab(), "test-session"))
         assertEquals(ChatPermissions(), api.getChatPermissions(lab(), "test-session"))
         assertFalse(api.getChatPermissions(lab(), "test-session").importChats)
         assertEquals("/webui/api/v1/auths/", backend.takeRequest().path)
@@ -347,6 +348,52 @@ class OpenWebUiApiTest {
         assertTrue(upload.getHeader("Content-Type").orEmpty().startsWith("multipart/form-data;"))
         assertTrue(upload.body.readUtf8().contains("fixture notes"))
         assertEquals("/webui/api/v1/files/f-1/process/status", backend.takeRequest().path)
+    }
+
+    @Test
+    fun honorsTemporaryAndExportPermissions() = runBlocking {
+        backend.enqueue(json("""{"role":"user","permissions":{"chat":{"temporary":true,"temporary_enforced":true,"export":false}}}"""))
+        backend.enqueue(json("""{"role":"user","permissions":{"chat":{"temporary":false,"temporary_enforced":true,"export":"true"}}}"""))
+        val enforced = api.getChatPermissions(lab(), "test-session")
+        assertTrue(enforced.temporaryChatAllowed && enforced.temporaryChatEnforced)
+        assertFalse(enforced.exportChats)
+        val denied = api.getChatPermissions(lab(), "test-session")
+        assertFalse(denied.temporaryChatAllowed || denied.temporaryChatEnforced || denied.exportChats)
+    }
+
+    @Test
+    fun temporaryStreamDisablesMemoryWithoutExtraRequests() = runBlocking {
+        backend.enqueue(json("""{"choices":[{"message":{"content":"Ready"}}]}"""))
+        api.streamReply(lab(), "session", "fixture", listOf(message), ChatExtensionSelection(temporary = true)).toList()
+        val request = backend.takeRequest()
+        assertEquals("/webui/api/chat/completions", request.path)
+        val body = Json.parseToJsonElement(request.body.readUtf8()).objectValue()
+        assertEquals(false, body.nested("features")?.boolean("memory"))
+        assertFalse("chat_id" in body)
+    }
+
+    @Test
+    fun rechecksResourcesBeforeSubmittingSearchAndCollectionWithADocument() = runBlocking {
+        backend.enqueue(json("""{"role":"admin"}"""))
+        // The two independent GETs may arrive in either order.
+        repeat(2) { backend.enqueue(json("""{"features":{"enable_web_search":true},"data":[{"id":"fixture"}]}""")) }
+        backend.enqueue(json("""{"items":[{"id":"k1","name":"Travel"}],"total":1}"""))
+        backend.enqueue(json("""{"choices":[{"message":{"content":"Ready"}}]}"""))
+        val prompt = message.copy(attachments = listOf(ChatAttachment("doc-1", "notes.txt", "text/plain")))
+        val selection = ChatExtensionSelection(webSearch = true, knowledgeIds = setOf("k1"))
+        val events = api.streamReply(lab(), "session", "fixture", listOf(prompt), selection).toList()
+        assertEquals(listOf(ReplyEvent.Text("Ready")), events)
+        val reads = List(4) { backend.takeRequest() }
+        assertTrue(reads.all { it.getHeader("Authorization") == "Bearer session" })
+        assertEquals(setOf("/webui/api/config", "/webui/api/v1/auths/", "/webui/api/models",
+            "/webui/api/v1/knowledge/?page=1"), reads.map { it.path }.toSet())
+        val request = backend.takeRequest()
+        assertEquals("/webui/api/chat/completions", request.path)
+        val body = Json.parseToJsonElement(request.body.readUtf8()).objectValue()
+        assertEquals(true, body.nested("features")?.boolean("web_search"))
+        assertEquals("legacy", body.nested("params")?.string("function_calling"))
+        assertEquals(listOf("doc-1", "k1"), body.array("files").map { it.objectValue().string("id") })
+        assertEquals("collection", body.array("files").last().objectValue().string("type"))
     }
 
     @Test

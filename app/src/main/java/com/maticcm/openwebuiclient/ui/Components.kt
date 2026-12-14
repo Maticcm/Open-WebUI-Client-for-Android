@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal enum class Glyph {
+    Globe, Sliders, Temporary,
     Menu, Heart, Plus, Minus, Down, Back, Forward, Send, Stop, Copy, Share, Settings, Server, Search,
     Check, Close, Refresh, Trash, SignOut, Link, Code, Expand, Write, More, Chat, ChatPlus, Unread, File, Image, Camera, Attach, Import,
     Pin, Archive, Unarchive, Folder, Sort, Clock, Fork, Mic, Muted, Wave, Speaker, Pause, Play, End,
@@ -73,6 +74,23 @@ internal fun AppIcon(
             else drawCircle(color, radius.toFloat() * unit, point(x, y), style = Stroke(stroke))
         }
         when (glyph) {
+            Glyph.Globe -> {
+                circle(12, 12, 9)
+                drawOval(color, point(8, 3), Size(8 * unit, 18 * unit), style = Stroke(stroke))
+                line(3, 12, 21, 12)
+            }
+            Glyph.Sliders -> {
+                line(3, 7, 6, 7); circle(9, 7, 2.5); line(12, 7, 21, 7)
+                line(3, 17, 12, 17); circle(15, 17, 2.5); line(18, 17, 21, 17)
+            }
+            Glyph.Temporary -> {
+                for (i in 0..7) {
+                    if (i == 2) continue
+                    drawArc(color, 45f * i + 6f, 30f, false, point(3, 3), Size(18 * unit, 18 * unit),
+                        style = Stroke(stroke, cap = StrokeCap.Round))
+                }
+                poly(5, 18, 4, 21, 9, 20)
+            }
             Glyph.Mic, Glyph.Muted -> {
                 rect(9, 3, 6, 12)
                 poly(5, 11, 5, 13, 7, 16, 10, 18, 14, 18, 17, 16, 19, 13, 19, 11)

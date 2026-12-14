@@ -6,6 +6,10 @@ Beta 1 focuses on connecting a server and completing a text conversation. The [t
 
 Android remains the release baseline. On iPhone, [reviewing concurrent edits](docs/PLATFORMS.md#iphone-conflict-review) now keeps the unsent draft in both themes. [Model choices and drafts](docs/PLATFORMS.md#iphone-editor-switching) survive chat switching within a session. The virtual iPhone can create, reopen, search, rename, pin, archive and restore conversations. [Code blocks and copying](docs/PLATFORMS.md#iphone-code-blocks) passed a Kotlin example in both themes. A [draft storage test](docs/PLATFORMS.md#iphone-draft-storage) passed across two virtual iPhone processes. Next verify HTTPS sign-in, Keychain and editor restoration on a signed device and protect interrupted saves. Attachments, appearance and voice remain open. See the [platform checklist](docs/PLATFORMS.md).
 
+## Android chat options
+
+Temporary conversations, active-branch export, memory management and per-message options are in development builds. Next checks include search providers, interactive tool approvals and document-provider exports. See the [test record](docs/GOAL_PROGRESS.md#android-chat-options).
+
 ## Core beta priorities
 
 The next milestone focuses on reliable sign-in, chat, attachments, voice and appearance. Advanced workspace, administration, collaboration and full upstream parity remain longer-term work. Counts distinguish implemented behavior from verified journeys.
@@ -70,14 +74,14 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 172/632 | 27.22% |
-| Verified feature parity | 88/632 | 13.92% |
+| Functional implementation | 188/632 | 29.75% |
+| Verified feature parity | 94/632 | 14.87% |
 | UI completion | 84/632 | 13.29% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 109/632 | 17.25% |
-| Multiplatform portability | 52/632 | 8.23% |
+| Automated test coverage | 126/632 | 19.94% |
+| Multiplatform portability | 69/632 | 10.92% |
 
-88 VERIFIED · 84 IMPLEMENTED · 21 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+94 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 420 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -151,7 +155,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Core chat and conversation management (35/102 verified)</summary>
+<details><summary>Core chat and conversation management (36/102 verified)</summary>
 
 - [x] Create saved conversation · CHAT-01.01 · verified
 - [x] Reopen saved conversation · CHAT-01.02 · verified
@@ -197,10 +201,10 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Repeat identical model in different slots · CHAT-10.02 · missing
 - [ ] Compare responses · CHAT-10.03 · missing
 - [ ] Merge responses · CHAT-10.04 · missing
-- [ ] Start temporary conversation · CHAT-11.01 · missing
+- [x] Start temporary conversation · CHAT-11.01 · verified
 - [ ] Recover temporary generation · CHAT-11.02 · missing
-- [ ] Prevent temporary memory writes · CHAT-11.03 · missing
-- [ ] Prevent temporary memory retrieval · CHAT-11.04 · missing
+- [ ] Prevent temporary memory writes · CHAT-11.03 · implemented
+- [ ] Prevent temporary memory retrieval · CHAT-11.04 · implemented
 - [x] Filter loaded chat titles · CHAT-12.01 · verified
 - [ ] Match by folder name · CHAT-12.02 · implemented
 - [x] Full-text server search · CHAT-12.03 · verified
@@ -231,8 +235,8 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Mention user · CHAT-17.05 · missing
 - [ ] Import conversation history · CHAT-18.01 · missing
 - [ ] Export history JSON · CHAT-18.02 · missing
-- [ ] Export Markdown · CHAT-18.03 · missing
-- [ ] Export plain text · CHAT-18.04 · missing
+- [ ] Export Markdown · CHAT-18.03 · implemented
+- [ ] Export plain text · CHAT-18.04 · implemented
 - [ ] Assign tag · CHAT-19.01 · missing
 - [ ] Remove tag · CHAT-19.02 · missing
 - [ ] Change tag color · CHAT-19.03 · missing
@@ -279,16 +283,16 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Edit access · MODEL-04.05 · missing
 - [ ] Save preset · MODEL-04.06 · missing
 - [ ] System prompt · MODEL-05.01 · missing
-- [ ] Temperature · MODEL-05.02 · missing
-- [ ] Top P · MODEL-05.03 · missing
+- [ ] Temperature · MODEL-05.02 · implemented
+- [ ] Top P · MODEL-05.03 · implemented
 - [ ] Top K · MODEL-05.04 · missing
 - [ ] Context window · MODEL-05.05 · missing
-- [ ] Maximum tokens · MODEL-05.06 · missing
+- [ ] Maximum tokens · MODEL-05.06 · implemented
 - [ ] Reasoning effort · MODEL-05.07 · missing
 - [ ] Router model selection · MODEL-05.08 · missing
 - [ ] Variable precedence · MODEL-05.09 · missing
 - [ ] Stop sequences · MODEL-05.10 · missing
-- [ ] Seed · MODEL-05.11 · missing
+- [ ] Seed · MODEL-05.11 · implemented
 - [ ] Bind knowledge · MODEL-06.01 · missing
 - [ ] Bind tools · MODEL-06.02 · missing
 - [ ] Bind skills · MODEL-06.03 · missing
@@ -491,16 +495,16 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Web search, RAG, MCP and tool execution (0/39 verified)</summary>
+<details><summary>Web search, RAG, MCP and tool execution (1/39 verified)</summary>
 
-- [ ] Select chat tools · EXT-01.01 · missing
+- [ ] Select chat tools · EXT-01.01 · implemented
 - [ ] Choose built-in categories · EXT-01.02 · missing
 - [ ] Enable skills · EXT-01.03 · missing
-- [ ] Request web search · EXT-02.01 · missing
+- [ ] Request web search · EXT-02.01 · implemented
 - [ ] Show search progress · EXT-02.02 · missing
 - [ ] Render search results · EXT-02.03 · missing
 - [ ] Open web search sources · EXT-02.04 · missing
-- [ ] Attach knowledge base · EXT-03.01 · missing
+- [x] Attach knowledge base · EXT-03.01 · verified
 - [ ] Invoke memory tool · EXT-03.02 · missing
 - [ ] Connect MCP · EXT-04.01 · missing
 - [ ] Connect OpenAPI · EXT-04.02 · missing
@@ -621,7 +625,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Accounts, memory and personalization (0/31 verified)</summary>
+<details><summary>Accounts, memory and personalization (4/31 verified)</summary>
 
 - [ ] Edit display name · ACCT-01.01 · missing
 - [ ] Upload profile photo · ACCT-01.02 · missing
@@ -638,11 +642,11 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Select locale · ACCT-03.05 · missing
 - [ ] Personalized suggestions · ACCT-03.06 · missing
 - [ ] Enable persistent memory · ACCT-04.01 · missing
-- [ ] View memories · ACCT-04.02 · missing
-- [ ] Create memory · ACCT-04.03 · missing
-- [ ] Edit memory · ACCT-04.04 · missing
-- [ ] Delete memory · ACCT-04.05 · missing
-- [ ] Search memory · ACCT-04.06 · missing
+- [x] View memories · ACCT-04.02 · verified
+- [x] Create memory · ACCT-04.03 · verified
+- [x] Edit memory · ACCT-04.04 · verified
+- [x] Delete memory · ACCT-04.05 · verified
+- [ ] Search memory · ACCT-04.06 · partial
 - [ ] Reset memory · ACCT-04.07 · missing
 - [ ] Export memory · ACCT-04.08 · missing
 - [ ] Sync memory · ACCT-04.09 · missing

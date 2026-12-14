@@ -71,8 +71,11 @@ class MainActivity : ComponentActivity() {
             }
             com.maticcm.openwebuiclient.ui.VoiceHost(state, model) {
                 val search = remember(state.activeProfile?.id, state.accountName, state.sessionGeneration) { model.conversationSearch() }
+                val memories = remember(state.sessionGeneration, state.activeProfile, state.accountName) { model.memoryRepository() }
                 val prompts = remember(state.sessionGeneration, state.workspacePrompts) { model.promptLibrary() }
                 CompositionLocalProvider(
+                    com.maticcm.openwebuiclient.ui.LocalMemoryRepository provides memories,
+                    com.maticcm.openwebuiclient.ui.LocalChatExportCheck provides model::canExportChat,
                     LocalConversationSearch provides search,
                     com.maticcm.openwebuiclient.ui.LocalPromptEditor provides model.promptEditor,
                     com.maticcm.openwebuiclient.ui.LocalPromptLibrary provides prompts,

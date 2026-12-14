@@ -60,6 +60,9 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
     var pendingOwner by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingConversation by rememberSaveable { mutableStateOf<String?>(null) }
     var open by rememberSaveable { mutableStateOf(false) }
+    var extensions by rememberSaveable(state.sessionGeneration, state.conversation?.id, state.selectedModel?.id) {
+        mutableStateOf(false)
+    }
     var unavailable by rememberSaveable { mutableStateOf(false) }
     val camera = LocalCameraCapture.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
@@ -95,15 +98,15 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
         }
     }
 
-    if (state.canAttachFiles) Box {
-        IconAction(Glyph.Plus, "Attach files", {
+    if (state.canAttachFiles || state.selectedModel != null) Box {
+        IconAction(Glyph.Plus, if (state.canAttachFiles) "Attach files" else "Chat tools", {
             focus.clearFocus()
             keyboard?.hide()
             open = true
         }, enabled = !state.isBusy, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         InkMenu(open, { open = false }) {
-            MenuAction("Upload Files", { launch(DocumentTypes) }, Glyph.Attach)
-            if (state.canAttachImages) {
+            if (state.canAttachFiles) MenuAction("Upload Files", { launch(DocumentTypes) }, Glyph.Attach)
+            if (state.canAttachFiles && state.canAttachImages) {
                 MenuAction("Choose images", { launch(arrayOf("image/*")) }, Glyph.Image)
                 MenuAction("Take photo", {
                     open = false
@@ -112,10 +115,16 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
                     camera?.invoke()
                 }, Glyph.Camera, enabled = camera != null)
             }
-            Text("Files upload to your Open WebUI server.", Modifier.width(272.dp).padding(start = 38.dp, end = 12.dp, bottom = 8.dp),
+            if (state.selectedModel != null) MenuAction("Search & tools", {
+                open = false
+                extensions = true
+                onAction(ClientAction.LoadChatExtensions)
+            }, Glyph.Sliders, enabled = !state.isBusy && !state.pendingUserSave)
+            if (state.canAttachFiles) Text("Files upload to your Open WebUI server.", Modifier.width(272.dp).padding(start = 38.dp, end = 12.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+    if (extensions) ChatExtensionsSheet(state, onAction) { extensions = false }
     if (unavailable) {
         InkDialog("Picker unavailable", { unavailable = false }, "OK", { unavailable = false }) {
             Text("Android could not open the requested camera or file picker.")

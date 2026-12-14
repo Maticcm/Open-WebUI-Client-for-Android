@@ -134,7 +134,7 @@ internal fun ChatScreen(
     }
     var revisionId by rememberSaveable(chat?.id, state.sessionGeneration, state.savedEditCount) { mutableStateOf<String?>(null) }
     var deletingId by rememberSaveable(chat?.id) { mutableStateOf<String?>(null) }
-    val canEdit = state.chatEditAllowed && chat?.supportsBranchEdits == true && !state.staleConversation &&
+    val canEdit = !state.isTemporary && state.chatEditAllowed && chat?.supportsBranchEdits == true && !state.staleConversation &&
         voice?.recording != true && voice?.transcribing != true && (state.activeServerRuns ?: 0) == 0 && state.selectedModel != null
     if (chat != null && revisionId != null) {
         val id = checkNotNull(revisionId)
@@ -170,7 +170,7 @@ internal fun ChatScreen(
     val emptyDraft = state.draft.isBlank() && state.draftAttachments.isEmpty()
     val resting = welcome && emptyDraft && !(editorActive && keyboardVisible)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        ChatBar(state, onHistory, onNew = { onAction(ClientAction.NewChat) })
+        ChatBar(state, onHistory, onAction)
         if (state.pendingUserSave && !state.isSending) {
             Column(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text("The server may have saved your message. Check history before trying again to avoid a duplicate.",
@@ -222,7 +222,16 @@ internal fun ChatScreen(
             contentAlignment = Alignment.Center,
         ) {
             if (welcome) {
-                if (resting) {
+                if (resting && state.isTemporary) {
+                    Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 26.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppIcon(Glyph.Temporary, size = 32.dp)
+                        Text("Temporary chat", style = MaterialTheme.typography.headlineSmall)
+                        Text("This chat won’t appear in your history. Your server and model provider still receive your messages.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                } else if (resting) {
                     val firstName = state.accountName.orEmpty().trim().substringBefore(' ')
                     val greeting = when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
                         in 5..11 -> "Good morning"
@@ -264,7 +273,7 @@ internal fun ChatScreen(
                         replyRuns = state.activeServerRuns.takeUnless { state.staleConversation },
                         reading = state.reading, busy = state.isBusy,
                         onEdit = if (canEdit) ({ revisionId = it }) else null,
-                        onSelectBranch = if (state.staleConversation || state.isBusy || (state.activeServerRuns ?: 0) > 0 ||
+                        onSelectBranch = if (state.isTemporary || state.staleConversation || state.isBusy || (state.activeServerRuns ?: 0) > 0 ||
                             voice?.recording == true || voice?.transcribing == true) null else { from, to ->
                             state.conversation?.let { chat ->
                                 voice?.stopPlayback()
@@ -273,25 +282,25 @@ internal fun ChatScreen(
                             }
                         },
                         onFork = state.conversation?.id?.takeIf {
-                            it.isNotBlank() && state.chatImportAllowed && !state.staleConversation
+                            !state.isTemporary && it.isNotBlank() && state.chatImportAllowed && !state.staleConversation
                         }?.let { chatId ->
                             { messageId -> onAction(ClientAction.ForkConversation(chatId, messageId)) }
                         },
-                        onDelete = if ((state.chatDeleteMessageAllowed || state.chatDeleteResponseAllowed) && chat?.supportsBranchEdits == true &&
+                        onDelete = if (!state.isTemporary && (state.chatDeleteMessageAllowed || state.chatDeleteResponseAllowed) && chat?.supportsBranchEdits == true &&
                             !state.staleConversation && !state.pendingUserSave && !state.isBusy && !state.isStreaming && (state.activeServerRuns ?: 0) == 0 &&
                             chat.unconfirmedReply.not() && voice?.recording != true && voice?.transcribing != true) {
                             { messageId -> deletingId = messageId }
                         } else null,
                         deleteUserMessages = state.chatDeleteMessageAllowed,
                         deleteResponses = state.chatDeleteResponseAllowed,
-                        onRegenerate = if (!state.staleConversation && (state.activeServerRuns ?: 0) == 0 && state.selectedModel != null) {
+                        onRegenerate = if (!state.isTemporary && !state.staleConversation && (state.activeServerRuns ?: 0) == 0 && state.selectedModel != null) {
                             { onAction(ClientAction.Regenerate) }
                         } else null,
                     )
                 }
             }
         }
-        if (chat == null && state.alternateDrafts.isNotEmpty() && !state.pendingUserSave) {
+        if (!state.isTemporary && chat == null && state.alternateDrafts.isNotEmpty() && !state.pendingUserSave) {
             Row(Modifier.widthIn(max = Layout.contentWidth).fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("Another draft is available", Modifier.weight(1f),
@@ -300,13 +309,15 @@ internal fun ChatScreen(
                     enabled = !state.isBusy && voice?.recording != true && voice?.transcribing != true)
             }
         }
-        if (chat != null && (state.queuedTurns.isNotEmpty() || chat.pendingTurns.isNotEmpty() || state.isStreaming || state.canQueueOnServer())) {
+        if (!state.isTemporary && chat != null && (state.queuedTurns.isNotEmpty() || chat.pendingTurns.isNotEmpty() || state.isStreaming || state.canQueueOnServer())) {
             FollowUpQueue(state, onAction)
         }
         Composer(
             placeholder = if (messages.isEmpty()) "How can I help you today?" else "Send a Message",
             modelMenu = { ModelMenu(state, onAction) },
             attachmentMenu = { AttachmentMenu(state, onAction) },
+            temporary = state.isTemporary, optionsSelected = !state.extensions.isEmpty,
+            activeExtensions = { ActiveExtensions(state, onAction) },
             draft = state.draft,
             onDraft = { onAction(ClientAction.Draft(it)) },
             onSend = {
@@ -339,7 +350,7 @@ internal fun ChatScreen(
                 editorActive = editorActive,
                 animate = state.reading.animateComposer && !keyboardVisible,
             ) {
-                if (resting && state.reading.starterIdeas) {
+                if (resting && !state.isTemporary && state.reading.starterIdeas) {
                     val recent = state.history.take(3)
                     Text(if (recent.isEmpty()) "Suggestions" else "Recent chats",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -409,14 +420,35 @@ private fun StartRow(label: String, icon: Glyph, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ChatBar(state: ClientState, onHistory: (() -> Unit)?, onNew: () -> Unit) {
+private fun ChatBar(state: ClientState, onHistory: (() -> Unit)?, onAction: (ClientAction) -> Unit) {
+    val voice = LocalVoice.current
+    val idle = !state.isBusy && !state.pendingUserSave && voice?.recording != true &&
+        voice?.transcribing != true && voice?.call != true
+    val exportChat = rememberConversationExport(state)
+    var menu by remember(state.sessionGeneration, state.conversation?.id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget), verticalAlignment = Alignment.CenterVertically) {
         if (onHistory != null) IconAction(Glyph.Menu, "Conversations", onHistory,
             tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        state.conversation?.let { conversation ->
-            Text(conversation.title, Modifier.weight(1f).padding(horizontal = 8.dp).semantics { heading() },
+        val title = if (state.isTemporary) "Temporary chat" else state.conversation?.title
+        if (title != null) {
+            Text(title, Modifier.weight(1f).padding(horizontal = 8.dp).semantics { heading() },
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-            IconAction(Glyph.Write, "New chat", onNew, enabled = !state.isBusy)
+            if (!state.isTemporary && (exportChat != null || state.temporaryChatAllowed)) Box {
+                IconAction(Glyph.More, "Chat options", { menu = true }, enabled = idle)
+                InkMenu(menu, { menu = false }) {
+                    if (state.temporaryChatAllowed) MenuAction("Temporary chat", {
+                        menu = false
+                        onAction(ClientAction.NewTemporaryChat)
+                    }, Glyph.Temporary)
+                    if (exportChat != null) MenuAction("Export chat", { menu = false; exportChat() }, Glyph.Share)
+                }
+            }
+            if (!state.isTemporary || state.temporaryChatEnforced)
+                IconAction(Glyph.Write, "New chat", { onAction(ClientAction.NewChat) }, enabled = idle)
+            else IconAction(Glyph.Close, "Leave temporary chat", { onAction(ClientAction.NewChat) }, enabled = idle)
+        } else if (state.temporaryChatAllowed) {
+            Spacer(Modifier.weight(1f))
+            IconAction(Glyph.Temporary, "Temporary chat", { onAction(ClientAction.NewTemporaryChat) }, enabled = idle)
         }
     }
 }
@@ -884,7 +916,7 @@ private fun FollowUpQueue(state: ClientState, dispatch: (ClientAction) -> Unit) 
     var removing by remember(state.sessionGeneration, state.conversation?.id) { mutableStateOf<PendingTurn?>(null) }
     val canRemove = state.chatDeleteMessageAllowed && !state.staleConversation && !state.pendingUserSave &&
         !state.isBusy && !state.isStreaming && state.conversation?.unconfirmedReply == false
-    val serverQueue = state.canQueueOnServer()
+    val serverQueue = state.extensions.isEmpty && state.canQueueOnServer()
     val canAdd = serverQueue || (state.isStreaming && state.draft.isNotBlank() && state.draftAttachments.isEmpty())
     var open by remember(state.sessionGeneration, state.conversation?.id) { mutableStateOf(false) }
     if (count == 0) LaunchedEffect(Unit) { open = false; removing = null }
@@ -988,6 +1020,9 @@ private fun Composer(
     onEditorFocus: (Boolean) -> Unit,
     modelMenu: @Composable () -> Unit,
     attachmentMenu: @Composable () -> Unit,
+    temporary: Boolean,
+    optionsSelected: Boolean,
+    activeExtensions: @Composable () -> Unit,
     canAttach: Boolean,
     attachments: List<ChatAttachment>,
     onRemove: (String) -> Unit,
@@ -1012,6 +1047,7 @@ private fun Composer(
             modifier = (if (animate) Modifier.animateContentSize(UiMotion.composerSize()) else Modifier)
                 .padding(horizontal = 2.dp),
         ) {
+            if (!temporary) activeExtensions()
             if (attachments.isNotEmpty()) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 4.dp, top = 4.dp, end = 4.dp),
@@ -1069,7 +1105,7 @@ private fun Composer(
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 VoiceToolbar(draft.isBlank() && attachments.isEmpty() && !streaming, canSend,
-                    attachmentMenu, modelMenu) {
+                    attachmentMenu, modelMenu, temporary = temporary, optionsSelected = optionsSelected) {
                     SendAction(enabled, streaming, animate, onSend, onStop)
                 }
             }

@@ -153,6 +153,7 @@ internal fun SettingsScreen(state: ClientState, onAction: (ClientAction) -> Unit
                 Text("Aa", style = MaterialTheme.typography.labelLarge)
             }) { onAction(ClientAction.OpenTypography) }
             VoiceSettings(state, onAction)
+            if (state.accountName != null) MemorySettings()
         }
         Hairline(Modifier.padding(vertical = 8.dp))
         ReadingSettings(state.reading) { onAction(ClientAction.SetReading(it)) }

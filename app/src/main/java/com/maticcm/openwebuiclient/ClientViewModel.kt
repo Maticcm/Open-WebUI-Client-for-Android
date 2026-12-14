@@ -25,7 +25,11 @@ import com.maticcm.openwebuiclient.core.AttachmentProgress
 import com.maticcm.openwebuiclient.core.AttachmentStage
 import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.ChatMessage
+import com.maticcm.openwebuiclient.core.beginTemporaryChat
+import com.maticcm.openwebuiclient.core.forEachRecoverableDraft
 import com.maticcm.openwebuiclient.core.ChatPermissions
+import com.maticcm.openwebuiclient.core.ChatExtensionSelection
+import com.maticcm.openwebuiclient.core.ChatExtensionsGateway
 import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
@@ -65,6 +69,7 @@ import java.net.UnknownHostException
 import java.util.UUID
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import com.maticcm.openwebuiclient.data.local.UnsentText
 import com.maticcm.openwebuiclient.data.network.BrowserSessionRepository
@@ -148,6 +153,26 @@ internal class ClientViewModel(
         }
     }
 
+    internal suspend fun canExportChat(snapshot: ClientState): Boolean {
+        val owner = account ?: return false
+        val server = snapshot.activeProfile?.endpoint ?: return false
+        val chat = snapshot.conversation ?: return false
+        fun matches() = owner === account && snapshot.sessionGeneration == current.sessionGeneration &&
+            snapshot.activeProfile == current.activeProfile && current.conversation === chat &&
+            !snapshot.isTemporary && !current.isTemporary && snapshot.chatExportAllowed && current.chatExportAllowed &&
+            !current.isStreaming && !current.staleConversation && !chat.unconfirmedReply
+        return matches() && sessionRequest(owner) { gateway.getChatPermissions(server, owner.token).exportChats } && matches()
+    }
+
+    internal fun memoryRepository(): com.maticcm.openwebuiclient.core.MemoryRepository? {
+        val owner = account ?: return null
+        val api = gateway as? com.maticcm.openwebuiclient.data.network.OpenWebUiApi ?: return null
+        val server = current.activeProfile?.endpoint ?: return null
+        return com.maticcm.openwebuiclient.core.MemoryRepository { path, body, delete ->
+            sessionRequest(owner) { api.request(server, path, owner.token, body = body, delete = delete) }
+        }
+    }
+
     fun promptLibrary(): PromptLibrary? {
         val owner = account ?: return null
         if (!current.workspacePrompts) return null
@@ -219,7 +244,7 @@ internal class ClientViewModel(
     }
 
     fun saveVoiceTurn(prompt: String, response: String, model: String) {
-        if (account == null) return
+        if (account == null || current.isTemporary) return
         if (!voiceTurns.enqueue(current, prompt, response, model)) {
             update { it.copy(notice = "This voice reply could not be added to the current chat.") }
             return
@@ -272,13 +297,70 @@ internal class ClientViewModel(
         }
     }
 
+    private fun startTemporaryChat() {
+        if (account == null || voiceTurns.pending > 0) return
+        val next = drafts.beginTemporaryChat(current, identifier()) ?: return
+        update { next }
+    }
+
+    private var catalogJob: Job? = null
+
+    private fun loadChatExtensions() {
+        val owner = account ?: return
+        val snapshot = current
+        val model = snapshot.selectedModel?.id ?: return
+        val endpoint = snapshot.activeProfile?.endpoint ?: return
+        if (snapshot.isTemporary || snapshot.isBusy || snapshot.pendingUserSave) return
+        catalogJob?.cancel()
+        update { it.copy(extensionsLoading = true, extensionError = null) }
+        catalogJob = viewModelScope.launch {
+            try {
+                val catalog = sessionRequest(owner) {
+                    (gateway as? ChatExtensionsGateway)?.chatExtensions(endpoint, owner.token, model)
+                        ?: throw ApiException(null, "Chat options unavailable")
+                }
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                update { it.copy(extensionCatalog = catalog, extensionsLoading = false) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                update { it.copy(extensionsLoading = false, extensionError = "Couldn’t load chat options. Check your connection and try again.") }
+            }
+        }
+    }
+
+    private fun ClientState.sameEditor(other: ClientState) =
+        sessionGeneration == other.sessionGeneration && activeProfile == other.activeProfile &&
+            selectedModel?.id == other.selectedModel?.id && conversation?.id == other.conversation?.id &&
+            isTemporary == other.isTemporary
+
+    private fun ClientState.clearOptions() = copy(extensions = ChatExtensionSelection(),
+        extensionCatalog = null, extensionsLoading = false, extensionError = null)
+
     fun dispatch(action: ClientAction) {
+        if (current.isTemporary) when (action) {
+            ClientAction.SwitchDraft, ClientAction.QueueDraft, ClientAction.Regenerate,
+            ClientAction.RetryRecording, is ClientAction.RestoreCameraDraft, is ClientAction.AttachFiles,
+            is ClientAction.QueueOnServer, is ClientAction.RefreshConversation, is ClientAction.EditTurn,
+            is ClientAction.DeleteMessage, is ClientAction.SelectBranch, is ClientAction.ForkConversation -> return
+            else -> Unit
+        }
         when (action) {
-            ClientAction.SwitchDraft -> update { it.switchDraft() }
+            ClientAction.SwitchDraft -> update { it.switchDraft().clearOptions() }
+            ClientAction.LoadChatExtensions -> loadChatExtensions()
+            is ClientAction.SelectChatExtensions -> if (!current.isTemporary && !current.isBusy &&
+                !action.selection.temporary && (action.selection.isEmpty || current.extensionCatalog != null)) {
+                update { it.copy(extensions = action.selection) }
+            }
+            ClientAction.NewTemporaryChat -> if (!current.isBusy) startTemporaryChat()
             ClientAction.NewChat -> if (!current.isBusy) {
-                val editor = drafts.switch(current, null)
+                catalogJob?.cancel()
+                update { it.clearOptions() }
+                if (current.temporaryChatEnforced) return startTemporaryChat()
+                val editor = drafts.switch(current, null, fromTemporary = current.isTemporary)
                 update {
-                    it.copy(conversation = null, staleConversation = false, serverRuns = null, draft = editor.text, draftAttachments = editor.files,
+                    it.copy(isTemporary = false, conversation = null, staleConversation = false, serverRuns = null, draft = editor.text, draftAttachments = editor.files,
                         attachmentError = null, notice = null,
                         selectedModel = it.models.find { model -> model.id == (editor.modelId ?: it.activeProfile?.defaultModelId) } ?: it.selectedModel)
                 }
@@ -382,10 +464,10 @@ internal class ClientViewModel(
             is ClientAction.SelectModel -> if (!current.isBusy) {
                 current.models.find { it.id == action.id }?.let { model ->
                     val unchanged = current.selectedModel?.id == model.id
-                    drafts.select(current.conversation, model.id)
+                    if (!current.isTemporary) drafts.select(current.conversation, model.id)
                     update { it.copy(selectedModel = model) }
                     // The picker can confirm the already displayed fallback.
-                    if (unchanged && current.conversation != null) queueDraftWrite(immediate = true)
+                    if (!current.isTemporary && unchanged && current.conversation != null) queueDraftWrite(immediate = true)
                 }
             }
             is ClientAction.SetDefaultModel -> setDefaultModel(action.id)
@@ -512,7 +594,9 @@ internal class ClientViewModel(
             it.copy(
                 activeProfile = profile, accountName = null, signInCapabilities = SignInCapabilities(), pendingUserSave = false, alternateDrafts = emptyList(), sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(),
                 selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, serverRuns = null,
-                draft = if (switchingServers) "" else it.draft,
+                draft = if (switchingServers || it.isTemporary) "" else it.draft,
+                isTemporary = false, temporaryChatAllowed = false, temporaryChatEnforced = false, chatExportAllowed = false,
+                extensionCatalog = null, extensions = ChatExtensionSelection(), extensionsLoading = false, extensionError = null,
                 workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
                 draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
                 attachmentError = null,
@@ -584,6 +668,7 @@ internal class ClientViewModel(
             }
         }
         restorePendingUserSave(profile, session)
+        if (current.temporaryChatEnforced && current.conversation == null) startTemporaryChat()
         draftsReady = true
     }
 
@@ -675,7 +760,10 @@ internal class ClientViewModel(
         }
         if (!permissions.workspacePrompts) promptEditor.value = null
         update { it.copy(fileUploadAllowed = permissions.uploadFiles, chatEditAllowed = permissions.editChats, chatDeleteMessageAllowed = permissions.deleteMessages, chatDeleteResponseAllowed = permissions.deleteResponses,
+            temporaryChatAllowed = permissions.temporaryChatAllowed, temporaryChatEnforced = permissions.temporaryChatEnforced,
+            chatExportAllowed = permissions.exportChats,
             workspacePrompts = permissions.workspacePrompts, chatImportAllowed = permissions.importChats) }
+        if (!opening && current.temporaryChatEnforced && current.conversation == null) startTemporaryChat()
     }
 
     private fun refresh() = authenticated { profile, session -> loadCatalog(profile, session) }
@@ -736,7 +824,7 @@ internal class ClientViewModel(
     }
 
     private fun ClientState.visibleChat(): Conversation? = conversation?.takeIf {
-        destination == Destination.CHAT && !isBusy && !isStreaming && !pendingUserSave &&
+        !isTemporary && destination == Destination.CHAT && !isBusy && !isStreaming && !pendingUserSave &&
             !staleConversation && !it.unconfirmedReply && it.id.isNotBlank()
     }
 
@@ -785,7 +873,7 @@ internal class ClientViewModel(
                 if (source != null) {
                     launch {
                         val room = state.map {
-                            if (it.destination == Destination.CHAT && it.sessionGeneration == generationId)
+                            if (!it.isTemporary && it.destination == Destination.CHAT && it.sessionGeneration == generationId)
                                 it.conversation?.id?.takeIf(String::isNotBlank) else null
                         }.distinctUntilChanged()
                         session.access.collectLatest { token ->
@@ -954,10 +1042,10 @@ internal class ClientViewModel(
                     record.replyId == discardId || record.restore(conversation) == null
                 }?.restore(conversation)
             }
-            val editor = drafts.switch(current, conversation)
+            val editor = drafts.switch(current, conversation, fromTemporary = current.isTemporary)
             update {
                 it.copy(
-                    conversation = recovered ?: conversation,
+                    isTemporary = false, conversation = recovered ?: conversation,
                     staleConversation = stale || recovered != null,
                     notice = if (recovered != null) "Recovered an interrupted reply. Reload to discard the local copy." else it.notice,
                     serverRuns = (runs ?: it.serverRuns?.takeIf { previous ->
@@ -1104,11 +1192,11 @@ internal class ClientViewModel(
             cache.put(copy, android.os.SystemClock.elapsedRealtime())
             val entry = ConversationSummary(copy.id, copy.title, copy.pinned, copy.archived, copy.folderId, copy.updatedAt)
             val switch = current.destination == Destination.CHAT
-            if (switch) drafts.switch(current, copy)
+            if (switch) drafts.switch(current, copy, fromTemporary = current.isTemporary)
             update { previous ->
                 val listed = previous.withConversationSummary(entry)
                 if (!switch) listed else listed.copy(
-                    conversation = copy, draft = "", draftAttachments = emptyList(),
+                    isTemporary = false, conversation = copy, draft = "", draftAttachments = emptyList(),
                     staleConversation = false, attachmentError = null,
                     selectedModel = listed.models.find { it.id == copy.modelId } ?: listed.selectedModel,
                 )
@@ -1236,6 +1324,8 @@ internal class ClientViewModel(
 
     private fun send(queue: ClientAction.QueueOnServer? = null) {
         if (current.staleConversation || current.pendingUserSave || (queue == null && (current.activeServerRuns ?: 0) > 0)) return
+        val options = current.extensions
+        if (queue != null && !options.isEmpty) return
         val prompt = current.draft.trim()
         val files = current.draftAttachments
         val model = current.selectedModel ?: return
@@ -1252,6 +1342,19 @@ internal class ClientViewModel(
                 folderId = previous?.folderId,
                 updatedAt = previous?.updatedAt,
             )
+            if (current.isTemporary) {
+                if (previous == null || files.isNotEmpty() || queue != null) return@authenticated
+                val permissions = gateway.getChatPermissions(profile.endpoint, session.token)
+                if (!permissions.temporaryChatAllowed && !permissions.temporaryChatEnforced)
+                    throw ApiException(null, "Temporary chats are unavailable. Refresh your account permissions.")
+                if (current.conversation !== previous || current.draft.trim() != prompt) return@authenticated
+                update { it.copy(draft = "") }
+                generate(profile, session, requested, previous)
+                return@authenticated
+            }
+            if (current.temporaryChatEnforced && previous == null) {
+                throw ApiException(null, "This account requires a temporary chat. Start a new chat to continue.")
+            }
             val pending = PendingUserSave(profile.id, session, previous?.id, user, model.id, current.draft, files)
             val submit = if (queue == null) null else {
                 val service = gateway as? ServerTurnQueue ?: throw ApiException(null, "Server queue unavailable.")
@@ -1326,7 +1429,11 @@ internal class ClientViewModel(
                 it.copy(isSending = false, pendingUserSave = false, draft = it.draft.takeUnless { draft -> draft.trim() == prompt }.orEmpty(),
                     draftAttachments = it.draftAttachments.filterNot(files::contains), attachmentError = null)
             }
-            if (submit == null) generate(profile, session, saved, saved)
+            if (submit == null) {
+                catalogJob?.cancel()
+                update { it.clearOptions() }
+                generate(profile, session, saved, saved, options)
+            }
         }
     }
 
@@ -1449,13 +1556,15 @@ internal class ClientViewModel(
         null
     }
 
-    private suspend fun generate(profile: ServerProfile, session: Account, branch: Conversation, previous: Conversation) {
+    private suspend fun generate(profile: ServerProfile, session: Account, branch: Conversation, previous: Conversation,
+        options: ChatExtensionSelection = ChatExtensionSelection()) {
         val model = requireNotNull(branch.modelId)
         val reply = ChatMessage(identifier(), Role.ASSISTANT, "", modelId = model)
         val response = StringBuilder()
         val reasoning = StringBuilder()
         val citations = linkedSetOf<Citation>()
-        val recoverable = previous.messages.lastOrNull()?.role == Role.USER
+        val temporary = current.isTemporary
+        val recoverable = !temporary && previous.messages.lastOrNull()?.role == Role.USER
         var checkpointAttempted = false
         suspend fun clearCheckpoint() {
             if (checkpointAttempted) recoveryOrNull {
@@ -1464,6 +1573,13 @@ internal class ClientViewModel(
         }
         var awaitingSave = false
         fun message() = reply.copy(text = response.toString(), reasoning = reasoning.toString(), citations = citations.toList())
+        fun restoreTemporaryTurn() {
+            if (response.isEmpty() && reasoning.isEmpty() && citations.isEmpty()) update {
+                // Keep a new draft typed during streaming, even when the previous turn failed.
+                if (it.draft.isEmpty()) it.copy(conversation = previous, draft = branch.messages.last().text)
+                else it.copy(conversation = branch)
+            }
+        }
         update { it.copy(isStreaming = true, conversation = branch.withReply(reply)) }
         try {
             kotlinx.coroutines.coroutineScope {
@@ -1487,7 +1603,12 @@ internal class ClientViewModel(
                     }
                 } else null
                 try {
-                    gateway.streamReply(profile.endpoint, session.token, model, branch.messages).collect { event ->
+                    val requestOptions = if (temporary) ChatExtensionSelection(temporary = true) else options
+                    val stream = if (!requestOptions.isEmpty)
+                        (gateway as? ChatExtensionsGateway ?: throw ApiException(null, "Chat options unavailable."))
+                            .streamReply(profile.endpoint, session.token, model, branch.messages, requestOptions)
+                    else gateway.streamReply(profile.endpoint, session.token, model, branch.messages)
+                    stream.collect { event ->
                         when (event) {
                             is ReplyEvent.Text -> response.append(event.delta)
                             is ReplyEvent.Reasoning -> if (reasoning.length < MAX_REASONING_LENGTH) {
@@ -1504,6 +1625,7 @@ internal class ClientViewModel(
             }
             if (response.isEmpty()) throw ApiException(null, "The model returned an empty response.")
             update { it.copy(isStreaming = false) }
+            if (temporary) return
             awaitingSave = true
             val final = gateway.saveConversation(
                 profile.endpoint, session.token, branch.withReply(message()),
@@ -1524,6 +1646,12 @@ internal class ClientViewModel(
             }
         } catch (cancelled: CancellationException) {
             update { it.copy(isStreaming = false) }
+            if (temporary) {
+                restoreTemporaryTurn()
+                stopRequested = false
+                update { it.copy(notice = "Generation stopped.") }
+                throw cancelled
+            }
             if (stopRequested && (response.isNotEmpty() || reasoning.isNotEmpty() || citations.isNotEmpty())) {
                 // The direct streaming API has no server-side message to restore. Persist the
                 // displayed prefix once, after cancelling the response body. Never retry a
@@ -1549,6 +1677,10 @@ internal class ClientViewModel(
             stopRequested = false
             throw cancelled
         } catch (error: Exception) {
+            if (temporary) {
+                restoreTemporaryTurn()
+                throw error
+            }
             val interrupted = !awaitingSave && (response.isNotEmpty() || reasoning.isNotEmpty())
             if ((awaitingSave || interrupted) && error is ApiException && error.status !in listOf(401, 403, 404)) {
                 update { it.copy(isStreaming = false) }
@@ -1667,6 +1799,8 @@ internal class ClientViewModel(
         update {
             it.copy(accountName = null, pendingUserSave = false, alternateDrafts = emptyList(), sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(), selectedModel = null,
                 history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, serverRuns = null, draft = "",
+                isTemporary = false, temporaryChatAllowed = false, temporaryChatEnforced = false, chatExportAllowed = false,
+                extensionCatalog = null, extensions = ChatExtensionSelection(), extensionsLoading = false, extensionError = null,
                 workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)
         }
@@ -1730,15 +1864,10 @@ internal class ClientViewModel(
     private fun identifier() = UUID.randomUUID().toString()
     private fun ServerProfile.requiresHttpConsent() = endpoint.baseUrl.startsWith("http://") && !endpoint.allowInsecure
     private fun unsentSnapshot(): List<UnsentText> = buildList {
-        val active = current.conversation?.id
-        fun retain(id: String?, editor: EditorDraft) {
-            if (editor.text.isBlank() && editor.files.isEmpty() && (id == null || editor.modelId == null)) return
+        drafts.forEachRecoverableDraft(current) { id, editor ->
             add(UnsentText(id, editor.text, editor.files.map { PendingAttachment(it.id, it.name, it.contentType) },
                 editor.modelId))
         }
-        for ((id, editor) in drafts.inactive) if (id != active) retain(id, editor)
-        retain(active, drafts.active(current))
-        current.alternateDrafts.forEach { retain(null, it) }
     }
 
     fun flushDrafts() {
@@ -1770,17 +1899,20 @@ internal class ClientViewModel(
     private inline fun update(transform: (ClientState) -> ClientState) {
         val before = current
         mutableState.update { state ->
-            val changed = transform(state)
+            val transformed = transform(state)
+            val changed = if (state.sameEditor(transformed)) transformed else transformed.clearOptions()
             val next = if (changed.sessionGeneration != state.sessionGeneration) changed.copy(queuedTurns = emptyList())
                 else changed
             if (next.recordingUploadFailed && (next.attachmentError == null || recordingRetry?.matches(next) != true))
                 next.copy(recordingUploadFailed = false, attachmentError = null)
             else next
         }
+        if (!before.sameEditor(current)) catalogJob?.cancel()
         if (!current.recordingUploadFailed) {
             recordingRetry?.dispose()
             recordingRetry = null
         }
+        if (before.isTemporary && current.isTemporary) return
         drafts.saved(current.conversation)
         if (before.draft != current.draft || before.draftAttachments != current.draftAttachments ||
             before.conversation?.id != current.conversation?.id || before.alternateDrafts != current.alternateDrafts ||
