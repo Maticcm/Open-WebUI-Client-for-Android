@@ -1,5 +1,23 @@
 package com.maticcm.openwebuiclient.core
 
+interface ServerTurnQueue {
+    /** Read-only checks precede recording a pending write. Invoke the returned submission once. */
+    suspend fun prepareQueuedTurn(
+        server: ServerEndpoint, token: String, chatId: String, parentId: String,
+        model: String, user: ChatMessage, answerId: String,
+    ): suspend () -> Unit
+}
+
+fun ClientState.canQueueOnServer(): Boolean {
+    val chat = conversation ?: return false
+    val runs = serverRuns ?: return false
+    val tail = chat.messages.lastOrNull() ?: return false
+    return destination == Destination.CHAT && !isBusy && !isStreaming && !pendingUserSave && !staleConversation &&
+        !chat.unconfirmedReply && chat.supportsBranchEdits && runs.protocol == RunProtocol.RUNS &&
+        runs.chatId == chat.id && runs.ids.isNotEmpty() && tail.role == Role.ASSISTANT && tail.serverDone == false &&
+        selectedModel != null && attachmentsSupported && (draft.isNotBlank() || draftAttachments.isNotEmpty())
+}
+
 /** Server queue entries are children of the visible leaf, never part of the current prompt. */
 data class PendingTurn(val chatId: String, val parentId: String, val id: String, val text: String,
     val files: List<ChatAttachment> = emptyList())

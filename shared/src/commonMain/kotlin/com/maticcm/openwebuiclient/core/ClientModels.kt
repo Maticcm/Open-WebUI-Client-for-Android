@@ -187,6 +187,7 @@ sealed interface ClientAction {
     data object DismissNotice : ClientAction
     data object CancelUpload : ClientAction
     data class RemovePendingTurn(val turn: PendingTurn, val generation: Long) : ClientAction
+    data class QueueOnServer(val chatId: String, val parentId: String, val generation: Long) : ClientAction
     data object QueueDraft : ClientAction
     data class MoveQueuedEarlier(val id: String) : ClientAction
     data class RemoveQueued(val id: String) : ClientAction
