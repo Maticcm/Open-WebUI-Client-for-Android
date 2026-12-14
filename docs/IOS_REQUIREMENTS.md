@@ -13,7 +13,8 @@ Use the IDs in [Native requirements](NATIVE_REQUIREMENTS.md). Missing rows are u
 | CHAT-03.01 | I | P | - | - | - | DarwinChat.readReplies. Incremental delivery needs device evidence. |
 | CHAT-01.01 | V | P | - | V | - | [Run 20261214-090300](PLATFORMS.md), second.jpg and verify_history.py with a fresh server session. Four unique linked nodes. |
 | CHAT-01.02 | V | P | - | - | - | Run 20261214-090300 restart.jpg and reopened.jpg after process termination and fresh sign-in. |
-| CHAT-01.03 | V | P | - | - | - | Run 20261214-090300 draft.jpg, temporary.jpg and back.jpg. In-memory switching only. |
+| CHAT-01.03 | V | P | - | - | - | [iPhone editor switching](PLATFORMS.md#iphone-editor-switching) preserved separate welcome and saved drafts and discarded temporary text. In-memory switching only. |
+| CHAT-01.05 | V | P | - | V | - | [iPhone editor switching](PLATFORMS.md#iphone-editor-switching) retained an unsent selection in-session and restored the last submitted model after relaunch. verify_history.py checked both model IDs on each turn. |
 | CHAT-02.02 | I | P | - | - | - | DarwinChat.history and Load more use incremental pages. Large histories still need a device run. |
 | CHAT-02.06 | V | P | - | V | - | [iPhone conflict review](PLATFORMS.md#iphone-conflict-review) on vphone with independent Windows edits. First Send preserved the draft and showed the updated same-ID reply. Reviewed Send produced exactly four linked nodes. |
 | CHAT-12.01 | I | P | - | - | - | Transcript filters the loaded catalog while waiting for the server. |

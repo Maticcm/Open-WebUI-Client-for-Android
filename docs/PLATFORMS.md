@@ -7,6 +7,16 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## iPhone editor switching
+
+The [iPhone client](https://github.com/Maticcm/OpenWebUI-Mobile/commit/99c0e5b) and Android use ChatEditors from main b224cb2. The [sync workflow](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49334237997) produced the identical source tree used for the preview. On vphone run 20261214-172921 with Open WebUI 0.14.0, switching to a new chat and back kept the draft and the new model. A temporary chat discarded its text without changing the new-chat draft.
+
+<img src="images/iphone-editor-restored.jpg" width="230" alt="The second model and unsent prompt restored after switching chats"> <img src="images/iphone-editor-reopened.jpg" width="230" alt="The reopened conversation shows both turns and the last submitted model">
+
+The [per-turn check](https://github.com/Maticcm/OpenWebUI-Mobile/blob/99c0e5b/iosApp/tools/README.md#switch-models-with-an-unsent-draft) confirmed four linked nodes and the saved model in a separate login. Reversing the expected models failed. Selecting another model without typing survived navigation and left server history unchanged. After restart (PID 350 to 973) and fresh sign-in, the chat reopened with the last submitted model. Unsent overrides and text remain memory-only on iPhone.
+
+Local evidence in editor-1214 includes restored.jpg, modelonly.jpg, private.jpg, returned.jpg and reopened.jpg. The isolated test IPA SHA-256 was 4c14e7e75e36621924f42b3361109042d088c6d240f1d20074c957fbcb71d29c. All 28 offline tool tests passed. Physical iPhone and Keychain checks remain open.
+
 ## iPhone conflict review
 
 On iOS [2820b93](https://github.com/Maticcm/OpenWebUI-Mobile/commit/2820b93), the [synchronized core](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49327273713) matched the test build at main c083c42. In both appearances a second session on Windows renamed the chat and changed the assistant reply without changing its ID. Send refreshed the title and reply, preserved the draft and left the server graph at two messages. Sending again after review produced exactly four linked messages.
@@ -117,12 +127,12 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 23/632 | 3.64% |
-| Runtime verified | 17/632 | 2.69% |
+| Implementation | 24/632 | 3.80% |
+| Runtime verified | 18/632 | 2.85% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
-| Automated coverage | 6/632 | 0.95% |
-| Verified against implemented Android features | 17/171 | 9.94% |
+| Automated coverage | 7/632 | 1.11% |
+| Verified against implemented Android features | 18/171 | 10.53% |
 | Matched cross-platform comparisons | 0/171 | 0.00% |
 <!-- ios-coverage:end -->
 
