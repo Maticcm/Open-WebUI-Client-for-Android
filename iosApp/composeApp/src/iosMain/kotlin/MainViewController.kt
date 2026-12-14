@@ -48,7 +48,15 @@ import platform.UIKit.*
 
 fun MainViewController(): UIViewController = ComposeUIViewController {
     val chat = remember { DarwinChat() }
-    DisposableEffect(chat) { onDispose { chat.close() } }
+    DisposableEffect(chat) {
+        val center = platform.Foundation.NSNotificationCenter.defaultCenter
+        val observer = center.addObserverForName(UIApplicationWillResignActiveNotification,
+            null, platform.Foundation.NSOperationQueue.mainQueue) { chat.checkpoint() }
+        onDispose {
+            center.removeObserver(observer)
+            chat.close()
+        }
+    }
     LaunchedEffect(chat) { chat.restore() }
     val state by chat.state.collectAsState()
     PhoneSurface(state) {

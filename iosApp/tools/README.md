@@ -76,6 +76,12 @@ For a long press, use `python -B iosApp/tools/vphone.py hold 0.3 0.25` after con
 
 After renaming, add `--title "current title"` to the history check. Use `--collection pinned` or `--collection archived` to verify membership in the corresponding server collection and confirm both turns survived the operation.
 
+## Draft storage
+
+Build with `build-phone.ps1 -LocalTest` on a disposable phone. Before signing in, tap **Test draft storage**. After **Saved. Restart to verify**, run `python -B iosApp/tools/vphone.py --local-test restart-test`. Tap the same button again and expect **Restored and cleared**. A third run starts over. The probe uses dedicated fixture identifiers, checks Unicode text and a model-only choice, excludes temporary text and checks that another session sees nothing. It never writes the lab login or real chat data. This tests file operations independently of Keychain.
+
+On a signed device, use a test account on HTTPS. Type different drafts on the welcome screen and in a saved chat. Set a model-only override in a second chat and make a temporary draft. Background the app, terminate it, relaunch and verify the first three editors after session restoration. Confirm temporary text is absent. Sign out, switch accounts and then sign in again to check cleanup. Record the OS, signing method, storage warnings, bundle ID and test result without sharing credentials or private drafts.
+
 ## Switch models with an unsent draft
 
 Use the isolated lab bundle and a unique title in place of the sample below.

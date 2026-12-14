@@ -42,6 +42,8 @@ Normal conversations use server history. Tap the sidebar symbol to browse Chats 
 
 Tap the model name above the conversation to search or refresh models. Both sheets support swipe-down dismissal and a close button. Tap the copy symbol under an answer to copy its source.
 
-In-memory drafts survive navigation between saved chats until logout or process termination. A missing Keychain entitlement means signing in again after relaunch.
+Saved HTTPS sessions checkpoint draft text and model choices in Application Support. Each login has a random storage identifier in its device-only Keychain record. The app requests complete file protection, excludes the draft folder from backups and removes the current file at logout. Files contain no login credentials. Restoration requires a successful authenticated model request. The last edits can be lost if the process dies before the write completes. The serialized snapshot has a 2 MB limit.
+
+Temporary conversations never enter the snapshot. HTTP and session-only sign-ins keep drafts in memory. A missing Keychain entitlement means signing in again after relaunch. Check [draft recovery](tools/README.md#draft-storage) separately on signed hardware.
 
 The server receives the prompt before generation and the final reply after streaming. The client checks the selected branch before each write. This check is not an atomic lock. If a request is interrupted, check the server before resubmitting. Automatic recovery, remote cancellation and simultaneous edits still need testing. See the [two-turn test](tools/README.md#two-turn-persistence-check).

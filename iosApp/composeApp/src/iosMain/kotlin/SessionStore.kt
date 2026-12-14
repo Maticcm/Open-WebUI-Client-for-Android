@@ -9,7 +9,7 @@ import platform.Security.*
 internal class KeychainEntitlementUnavailable : Exception()
 
 @Serializable
-internal class PhoneSession(val server: String, val token: String, val name: String)
+internal class PhoneSession(val server: String, val token: String, val name: String, val draftsId: String? = null)
 
 /** No access group, syncing, or migration to other devices. */
 internal object SessionStore {
@@ -41,6 +41,22 @@ internal object SessionStore {
         CFRelease(data)
         CFDictionarySetValue(fields, kSecAttrAccessible, kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
         SecItemAdd(fields, null) == errSecSuccess
+    }
+
+    /** Add a storage scope to sessions created before draft recovery shipped. */
+    fun upgrade(session: PhoneSession): Boolean = query { fields ->
+        val changes = checkNotNull(CFDictionaryCreateMutable(
+            null, 0, kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr
+        ))
+        try {
+            val bytes = Json.encodeToString(PhoneSession.serializer(), session).encodeToByteArray()
+            val data = checkNotNull(bytes.usePinned { CFDataCreate(null, it.addressOf(0).reinterpret(), bytes.size.toLong()) })
+            CFDictionarySetValue(changes, kSecValueData, data)
+            CFRelease(data)
+            SecItemUpdate(fields, changes) == errSecSuccess
+        } finally {
+            CFRelease(changes)
+        }
     }
 
     fun load(): PhoneSession? = query { fields ->

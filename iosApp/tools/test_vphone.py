@@ -129,6 +129,9 @@ class VphoneTest(unittest.TestCase):
             self.assertIn("DarwinChat(persist = false)", ui)
             self.assertIn('Action("Use HTTP test server"', ui)
             self.assertIn("Sign in over HTTP", ui)
+            self.assertIn("probeDraftStorage()", ui)
+            self.assertTrue((root / kotlin / "DraftProbe.kt").is_file())
+            self.assertFalse((source / kotlin / "DraftProbe.kt").exists())
             with self.assertRaises(FileExistsError):
                 stage(source, root)
             with self.assertRaises(ValueError):

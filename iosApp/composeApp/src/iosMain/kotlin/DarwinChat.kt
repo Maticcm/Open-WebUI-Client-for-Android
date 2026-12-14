@@ -88,11 +88,23 @@ internal class DarwinChat(persist: Boolean = true) {
 
     private var replyJob: Job? = null
 
+    private var writer: PhoneDraftWriter? = null
+
+    fun checkpoint(flush: Boolean = true) {
+        val target = writer ?: return
+        val rows = drafts.snapshot(current.value, privateChat.value)
+        target.enqueue(rows, flush)
+    }
+
     fun close() {
+        checkpoint()
         stop()
         http.close()
     }
-    fun draft(text: String) = current.update { it.copy(draft = text) }
+    fun draft(text: String) {
+        current.update { it.copy(draft = text) }
+        if (!privateChat.value) checkpoint(flush = text.isEmpty())
+    }
     private val drafts = ChatEditors()
 
     fun select(model: ChatModel) {
@@ -100,6 +112,7 @@ internal class DarwinChat(persist: Boolean = true) {
         if (state.isBusy || model !in state.models) return
         if (!privateChat.value) drafts.select(state.conversation, model.id)
         current.update { it.copy(selectedModel = model) }
+        if (!privateChat.value) checkpoint()
     }
     private val privateChat = MutableStateFlow(false)
     val temporary = privateChat.asStateFlow()
@@ -115,6 +128,7 @@ internal class DarwinChat(persist: Boolean = true) {
             state.copy(conversation = conversation, notice = null, selectedModel = selected,
                 draft = editor.text, draftAttachments = editor.files)
         }
+        checkpoint()
     }
 
     fun newChat(temporary: Boolean = false) {
@@ -201,8 +215,26 @@ internal class DarwinChat(persist: Boolean = true) {
             conversations.append(base, message, model, Clock.System.now().toEpochMilliseconds())
         }
 
+    private suspend fun clearSavedSession(stored: String?) {
+        val active = writer
+        writer = null
+        try {
+            if (active != null) active.erase()
+            else stored?.let { id -> withContext(Dispatchers.Default) { PhoneDraftStore(id).write(emptyList()) } }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            writer = active
+            throw ApiException(null, "Unlock your phone to remove saved drafts and sign out.")
+        }
+        if (!SessionStore.clear()) throw ApiException(null, "Unlock your phone and try signing out again.")
+    }
+
     suspend fun disconnect() = request {
-        if (current.value.activeProfile?.endpoint?.allowInsecure != true && !ephemeral.value && !SessionStore.clear()) throw ApiException(null, "Unlock your phone and try signing out again.")
+        if (current.value.activeProfile?.endpoint?.allowInsecure != true && !ephemeral.value) {
+            val stored = if (writer == null) SessionStore.load()?.draftsId else null
+            clearSavedSession(stored)
+        }
         val user = account
         val server = current.value.activeProfile?.endpoint
         drafts.clear()
@@ -247,9 +279,13 @@ internal class DarwinChat(persist: Boolean = true) {
         }
         if (saved != null) {
             try {
-                open(authorizedEndpoint(saved.server), Account(saved.token, saved.name), remember = false)
+                open(authorizedEndpoint(saved.server), Account(saved.token, saved.name), remember = false, restored = saved)
             } catch (failure: ApiException) {
-                if (failure.status != 401 || !SessionStore.clear()) throw failure
+                if (failure.status != 401) throw failure
+                clearSavedSession(saved.draftsId)
+                drafts.clear()
+                account = null
+                current.value = ClientState(isBusy = true)
                 current.update { it.copy(notice = "Your session expired. Sign in again.") }
             }
         }
@@ -283,17 +319,38 @@ internal class DarwinChat(persist: Boolean = true) {
         open(server, user, remember = !server.allowInsecure && !ephemeral.value)
     }
 
-    private suspend fun open(server: ServerEndpoint, user: Account, remember: Boolean) {
+    private suspend fun open(server: ServerEndpoint, user: Account, remember: Boolean, restored: PhoneSession? = null) {
         val list = http.get(server.baseUrl + "/api/models") { bearerAuth(user.token) }.payload()
         val models = parseChatModels(list.getValue("data").jsonArray)
-        if (remember && !SessionStore.save(PhoneSession(server.baseUrl, user.token, user.displayName))) {
-            throw ApiException(null, "Unable to save the session in Keychain. Unlock your iPhone and retry.")
-        }
         drafts.clear()
+        if (remember || restored != null) {
+            val scope = restored?.draftsId ?: NSUUID().UUIDString
+            val session = PhoneSession(server.baseUrl, user.token, user.displayName, scope)
+            if (remember && !SessionStore.save(session)) {
+                throw ApiException(null, "Unable to save the session in Keychain. Unlock your iPhone and retry.")
+            }
+            if (restored != null && restored.draftsId == null && !SessionStore.upgrade(session)) {
+                throw ApiException(null, "Unlock your iPhone to enable draft recovery.")
+            }
+            val store = PhoneDraftStore(scope)
+            val rows = if (restored?.draftsId == null) emptyList() else try {
+                withContext(Dispatchers.Default) { store.read() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                throw ApiException(null, "Couldn’t open saved drafts. Unlock your iPhone and retry.")
+            }
+            rows.forEach { drafts.retain(it.chat, EditorDraft(it.text, modelId = it.model)) }
+            writer = PhoneDraftWriter(store) {
+                if (account === user) current.update { it.copy(notice = "Couldn’t save drafts on this iPhone. Keep the app open.") }
+            }
+        }
+        val welcome = drafts.take(null) ?: EditorDraft()
         account = user
         current.update {
             it.copy(activeProfile = ServerProfile(server.baseUrl, Url(server.baseUrl).host, server),
-                accountName = user.displayName, models = models, selectedModel = models.firstOrNull(),
+                accountName = user.displayName, models = models, draft = welcome.text,
+                selectedModel = welcome.resolveModel(models, null) ?: models.firstOrNull(),
                 destination = Destination.CHAT, restoringSession = false)
         }
         history(1)
@@ -353,6 +410,7 @@ internal class DarwinChat(persist: Boolean = true) {
         replyJob = currentCoroutineContext().job
         current.update { it.copy(isStreaming = true, conversation = turn(true),
             draft = if (it.draft == snapshot.draft) "" else it.draft) }
+        if (!temporary) checkpoint()
         try {
             withContext(Dispatchers.Default) {
                 var lastFrame: TimeMark? = null

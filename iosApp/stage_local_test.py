@@ -47,8 +47,18 @@ def stage(source, destination):
     ])
 
     kotlin = app / "composeApp/src/iosMain/kotlin"
+    shutil.copyfile(source / "iosApp/tools/DraftProbe.kt", kotlin / "DraftProbe.kt")
     replace(kotlin / "MainViewController.kt", [
-        ('Label("Connect to your server", 32, strong = true)', 'Label("Local test only", 32, strong = true)'),
+        ('Label("Connect to your server", 32, strong = true)', '''Label("Local test only", 32, strong = true)
+        var probe by remember { mutableStateOf("Test draft storage") }
+        Action(probe, full, enabled = idle && probe == "Test draft storage") {
+            probe = "Checking drafts..."
+            scope.launch {
+                probe = try { probeDraftStorage() }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { "Draft check failed" }
+            }
+        }'''),
         ("remember { DarwinChat() }", "remember { DarwinChat(persist = false) }"),
         ("Sign in for this session only. Keychain is unavailable, so reopening the app will require sign-in.",
          f"HTTP to {ENDPOINT} is unencrypted. Use a disposable account only. The HTTP session is never saved."),
