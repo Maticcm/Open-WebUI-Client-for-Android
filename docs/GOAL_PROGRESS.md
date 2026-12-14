@@ -21,6 +21,8 @@ Run `python docs/check_parity.py --write` after reviewing evidence. The denomina
 
 ## Active work
 
+- Shared direct append now checks the active branch after a lost response on an existing chat. ChatBetaLabTest.directAppendReadsBackLostReceiptsWithoutReposting passed on the disposable Pixel 10 API 37.2 against Open WebUI 0.14.0. Three real writes lost their responses in the test transport. A fresh read returned the four expected IDs and texts in order. Evidence is in receipt-20261214/direct.log. This does not establish iOS runtime recovery, recovery after relaunch or recovery for an unknown new chat ID.
+
 - [iOS CHAT-02.06](PLATFORMS.md#iphone-conflict-review) passed on vphone in both appearances against an independent Windows edit. Next test an interrupted save and recovery across relaunch.
 
 - Android cc098a0 verified draft recovery on Open WebUI 0.14.0 across three processes. Run ChatProcessKillLabTest.stage1CommitThenKillBeforeAcknowledgement, checkpointAnotherDraftWhileSaveIsUncertain, force-stop the disposable target, then run stage2RestoreWithoutReplayAndCleanUp with chatBetaLab=true. The first process terminates deliberately after server commit. The final process recovered the unrelated draft and confirmed the original message once without replay. PendingUserSaveRaceTest and four live tests passed in receipt-20261214/receipt.log. Unflushed changes and interrupted attachment transfers remain open.

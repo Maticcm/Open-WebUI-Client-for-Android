@@ -1136,6 +1136,45 @@ class ChatBetaLabTest {
         }
     }
 
+    @Test fun directAppendReadsBackLostReceiptsWithoutReposting() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        runBlocking(Dispatchers.Main) {
+            val profiles = store.load()
+            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            val server = profile.endpoint
+            check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val token = checkNotNull(store.loadSession(profile)).token
+            val api = OpenWebUiApi()
+            fun node(role: Role, text: String) = ChatMessage(java.util.UUID.randomUUID().toString(), role, text)
+            val first = node(Role.USER, "First turn")
+            val initial = api.saveConversation(server, token,
+                Conversation("", "Receipt lab", listOf(first), modelId = fixtureId))
+            try {
+                var writes = 0
+                val repo = ConversationRepository(ConversationTransport { path, body, delete ->
+                    check(path == listOf(initial.id) && !delete)
+                    val result = api.request(server, listOf("api", "v1", "chats") + path, token, body = body)
+                    if (body != null) {
+                        writes++
+                        throw ApiException(null, "Simulated dropped receipt")
+                    }
+                    result
+                }) { null }
+                var chat = initial
+                val turns = listOf(node(Role.ASSISTANT, "One"), node(Role.USER, "Next"), node(Role.ASSISTANT, "Two"))
+                for (turn in turns) chat = repo.append(chat, turn, fixtureId, System.currentTimeMillis())
+                check(writes == turns.size)
+                val actual = repo.load(initial.id).messages
+                check(actual.map { it.id } == (listOf(first) + turns).map { it.id })
+                check(actual.map { it.text } == listOf("First turn", "One", "Next", "Two"))
+            } finally {
+                api.deleteConversation(server, token, initial.id)
+            }
+        }
+    }
+
     @Test fun lostInitialSaveAcknowledgementFindsNewChatWithoutResending() = lostUserSave(false)
 
     @Test fun lostUserSaveAcknowledgementFindsExistingChatWithoutResending() = lostUserSave(true)
