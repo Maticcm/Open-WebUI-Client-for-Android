@@ -8,7 +8,7 @@ Android remains the release baseline. On iPhone, [reviewing concurrent edits](do
 
 ## Android chat options
 
-Temporary conversations, active-branch export, memory management and per-message options are in development builds. Next checks include search providers, interactive tool approvals and document-provider exports. See the [test record](docs/GOAL_PROGRESS.md#android-chat-options).
+Temporary conversations, [snapshot links](docs/GOAL_PROGRESS.md#android-snapshot-links), active-branch export, memory management and per-message options are in development builds. Next checks include search providers, interactive tool approvals and document-provider exports. See the [test record](docs/GOAL_PROGRESS.md#android-chat-options).
 
 ## Core beta priorities
 
@@ -74,14 +74,14 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 188/632 | 29.75% |
-| Verified feature parity | 97/632 | 15.35% |
-| UI completion | 87/632 | 13.77% |
+| Functional implementation | 191/632 | 30.22% |
+| Verified feature parity | 100/632 | 15.82% |
+| UI completion | 90/632 | 14.24% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 126/632 | 19.94% |
-| Multiplatform portability | 69/632 | 10.92% |
+| Automated test coverage | 131/632 | 20.73% |
+| Multiplatform portability | 74/632 | 11.71% |
 
-97 VERIFIED · 91 IMPLEMENTED · 22 PARTIAL · 420 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+100 VERIFIED · 91 IMPLEMENTED · 24 PARTIAL · 415 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -155,7 +155,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Core chat and conversation management (39/102 verified)</summary>
+<details><summary>Core chat and conversation management (42/102 verified)</summary>
 
 - [x] Create saved conversation · CHAT-01.01 · verified
 - [x] Reopen saved conversation · CHAT-01.02 · verified
@@ -223,11 +223,11 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Archive all · CHAT-15.08 · missing
 - [ ] Unarchive all · CHAT-15.09 · missing
 - [x] Duplicate conversation · CHAT-16.01 · verified
-- [ ] Publish snapshot · CHAT-16.02 · missing
-- [ ] Copy shared link · CHAT-16.03 · missing
-- [ ] Open shared link · CHAT-16.04 · missing
-- [ ] Revoke snapshot · CHAT-16.05 · missing
-- [ ] Update sharing ACL · CHAT-16.06 · missing
+- [x] Publish snapshot · CHAT-16.02 · verified
+- [x] Copy shared link · CHAT-16.03 · verified
+- [ ] Open shared link · CHAT-16.04 · partial
+- [x] Revoke snapshot · CHAT-16.05 · verified
+- [ ] Update sharing ACL · CHAT-16.06 · partial
 - [ ] Open comments · CHAT-17.01 · missing
 - [ ] Add comment · CHAT-17.02 · missing
 - [ ] Reply to comment · CHAT-17.03 · missing

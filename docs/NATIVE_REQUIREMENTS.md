@@ -120,11 +120,11 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-15.08 | Archive all | M | M | - | - | - | No native flow |
 | CHAT-15.09 | Unarchive all | M | M | - | - | - | No native flow |
 | CHAT-16.01 | Duplicate conversation | V | V | P | API | - | clone-native.mp4 and copy-api-labs.json |
-| CHAT-16.02 | Publish snapshot | M | M | - | - | - | No native flow |
-| CHAT-16.03 | Copy shared link | M | M | - | - | - | No native flow |
-| CHAT-16.04 | Open shared link | M | M | - | - | - | No native flow |
-| CHAT-16.05 | Revoke snapshot | M | M | - | - | - | No native flow |
-| CHAT-16.06 | Update sharing ACL | M | M | - | - | - | No native flow |
+| CHAT-16.02 | Publish snapshot | V | V | - | ChatBeta | K | manageSnapshotFromChatMenu. Restricted snapshot creation and refresh on Open WebUI 0.14.0. |
+| CHAT-16.03 | Copy shared link | V | V | - | ChatBeta | K | manageSnapshotFromChatMenu. Clipboard text matched the server link on API 37. |
+| CHAT-16.04 | Open shared link | P | P | - | ChatBeta | K | manageSnapshotFromChatMenu. Read-only native preview of the owner’s server snapshot. Incoming app links remain open. |
+| CHAT-16.05 | Revoke snapshot | V | V | - | ChatBeta | K | manageSnapshotFromChatMenu. Revoked URL failed to resolve. Original conversation remained readable. |
+| CHAT-16.06 | Update sharing ACL | P | P | - | ChatBeta | K | manageSnapshotFromChatMenu. Restricted and server member grants tested. Anonymous access tested in shared code only. Individual and group editing remain open. |
 | CHAT-17.01 | Open comments | M | M | - | - | - | No native flow |
 | CHAT-17.02 | Add comment | M | M | - | - | - | No native flow |
 | CHAT-17.03 | Reply to comment | M | M | - | - | - | No native flow |

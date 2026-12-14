@@ -165,6 +165,15 @@ internal class ClientViewModel(
         return matches() && sessionRequest(owner) { gateway.getChatPermissions(server, owner.token).exportChats } && matches()
     }
 
+    internal fun chatSharing(): com.maticcm.openwebuiclient.core.ChatSharing? {
+        val owner = account ?: return null
+        val api = gateway as? com.maticcm.openwebuiclient.data.network.OpenWebUiApi ?: return null
+        val server = current.activeProfile?.endpoint ?: return null
+        return com.maticcm.openwebuiclient.core.ChatSharing(server) { path, body, delete ->
+            sessionRequest(owner) { api.sharingRequest(server, owner.token, path, body, delete) }
+        }
+    }
+
     internal fun memoryRepository(): com.maticcm.openwebuiclient.core.MemoryRepository? {
         val owner = account ?: return null
         val api = gateway as? com.maticcm.openwebuiclient.data.network.OpenWebUiApi ?: return null
@@ -596,7 +605,7 @@ internal class ClientViewModel(
                 activeProfile = profile, accountName = null, signInCapabilities = SignInCapabilities(), pendingUserSave = false, alternateDrafts = emptyList(), sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(),
                 selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, serverRuns = null,
                 draft = if (switchingServers || it.isTemporary) "" else it.draft,
-                isTemporary = false, temporaryChatAllowed = false, temporaryChatEnforced = false, chatExportAllowed = false,
+                isTemporary = false, temporaryChatAllowed = false, temporaryChatEnforced = false, chatExportAllowed = false, chatSharingAllowed = false,
                 extensionCatalog = null, extensions = ChatExtensionSelection(), extensionsLoading = false, extensionError = null,
                 workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false,
                 draftAttachments = if (switchingServers) emptyList() else it.draftAttachments,
@@ -762,7 +771,7 @@ internal class ClientViewModel(
         if (!permissions.workspacePrompts) promptEditor.value = null
         update { it.copy(fileUploadAllowed = permissions.uploadFiles, chatEditAllowed = permissions.editChats, chatDeleteMessageAllowed = permissions.deleteMessages, chatDeleteResponseAllowed = permissions.deleteResponses,
             temporaryChatAllowed = permissions.temporaryChatAllowed, temporaryChatEnforced = permissions.temporaryChatEnforced,
-            chatExportAllowed = permissions.exportChats,
+            chatExportAllowed = permissions.exportChats, chatSharingAllowed = permissions.shareChats,
             workspacePrompts = permissions.workspacePrompts, chatImportAllowed = permissions.importChats) }
         if (!opening && current.temporaryChatEnforced && current.conversation == null) startTemporaryChat()
     }
@@ -1799,7 +1808,7 @@ internal class ClientViewModel(
         update {
             it.copy(accountName = null, pendingUserSave = false, alternateDrafts = emptyList(), sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(), selectedModel = null,
                 history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, serverRuns = null, draft = "",
-                isTemporary = false, temporaryChatAllowed = false, temporaryChatEnforced = false, chatExportAllowed = false,
+                isTemporary = false, temporaryChatAllowed = false, temporaryChatEnforced = false, chatExportAllowed = false, chatSharingAllowed = false,
                 extensionCatalog = null, extensions = ChatExtensionSelection(), extensionsLoading = false, extensionError = null,
                 workspacePrompts = false, chatEditAllowed = false, chatDeleteMessageAllowed = false, chatDeleteResponseAllowed = false, chatImportAllowed = false, fileUploadAllowed = false, draftAttachments = emptyList(), attachmentProgress = null,
                 attachmentError = null, destination = destination)

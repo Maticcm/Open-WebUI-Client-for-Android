@@ -350,7 +350,7 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
         if (role == "admin") return ChatPermissions(
             uploadFiles = true, importChats = true, editChats = true, workspacePrompts = true,
             exportPrompts = true, importPrompts = true, deleteMessages = true, deleteResponses = true,
-            temporaryChatAllowed = true, exportChats = true,
+            temporaryChatAllowed = true, exportChats = true, shareChats = true,
         )
         if (role != "user") return ChatPermissions()
         val chat = session.nested("permissions")?.nested("chat")
@@ -365,6 +365,7 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
             // Upstream defaults missing permission differently for user messages and responses.
             deleteResponses = chat?.containsKey("delete_message") != true || chat.boolean("delete_message") == true,
             importChats = chat?.containsKey("import") != true || chat.boolean("import") == true,
+            shareChats = chat?.boolean("share") == true,
             exportChats = chat?.containsKey("export") != true || chat.boolean("export") == true,
             temporaryChatAllowed = chat?.boolean("temporary") == true,
             temporaryChatEnforced = chat?.boolean("temporary") == true && chat.boolean("temporary_enforced") == true,
@@ -590,6 +591,11 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
 
     private fun JsonArray.conversationSummaries() = mapNotNull { item ->
         (item as? JsonObject)?.takeIf { !it.string("id").isNullOrBlank() }?.toConversationSummary()
+    }
+
+    internal suspend fun sharingRequest(server: ServerEndpoint, token: String, path: List<String>,
+        body: JsonObject?, delete: Boolean) = withChatAccess(server, token) {
+        request(server, path, token, body = body, delete = delete)
     }
 
     private fun conversations(server: ServerEndpoint, token: String) = ConversationRepository(

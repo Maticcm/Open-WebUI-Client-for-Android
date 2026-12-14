@@ -444,6 +444,15 @@ private fun ChatBar(state: ClientState, onHistory: (() -> Unit)?, onAction: (Cli
     val idle = !state.isBusy && !state.pendingUserSave && voice?.recording != true &&
         voice?.transcribing != true && voice?.call != true
     val exportChat = rememberConversationExport(state)
+    val sharing = LocalChatSharing.current
+    val ownerChat = state.conversation?.takeIf {
+        sharing != null && state.chatSharingAllowed && !state.isTemporary && !state.staleConversation &&
+            !it.unconfirmedReply && it.messages.isNotEmpty() && (state.activeServerRuns ?: 0) == 0
+    }
+    var showLink by remember(state.sessionGeneration, ownerChat?.id) { mutableStateOf(false) }
+    if (showLink && ownerChat != null && sharing != null && idle) {
+        ChatLinkSheet(sharing, ownerChat.id, state.reading) { showLink = false }
+    }
     var menu by remember(state.sessionGeneration, state.conversation?.id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = Layout.touchTarget), verticalAlignment = Alignment.CenterVertically) {
         if (onHistory != null) IconAction(Glyph.Menu, "Conversations", onHistory,
@@ -452,13 +461,14 @@ private fun ChatBar(state: ClientState, onHistory: (() -> Unit)?, onAction: (Cli
         if (title != null) {
             Text(title, Modifier.weight(1f).padding(horizontal = 8.dp).semantics { heading() },
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-            if (!state.isTemporary && (exportChat != null || state.temporaryChatAllowed)) Box {
+            if (!state.isTemporary && (ownerChat != null || exportChat != null || state.temporaryChatAllowed)) Box {
                 IconAction(Glyph.More, "Chat options", { menu = true }, enabled = idle)
                 InkMenu(menu, { menu = false }) {
                     if (state.temporaryChatAllowed) MenuAction("Temporary chat", {
                         menu = false
                         onAction(ClientAction.NewTemporaryChat)
                     }, Glyph.Temporary)
+                    if (ownerChat != null) MenuAction("Share chat", { menu = false; showLink = true }, Glyph.Link)
                     if (exportChat != null) MenuAction("Export chat", { menu = false; exportChat() }, Glyph.Share)
                 }
             }
@@ -497,7 +507,7 @@ private fun EmptyChat(state: ClientState, onAction: (ClientAction) -> Unit) {
 }
 
 @Composable
-private fun ConversationContent(
+internal fun ConversationContent(
     id: String?,
     messages: List<ChatMessage>,
     streaming: Boolean,

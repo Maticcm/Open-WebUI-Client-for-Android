@@ -308,7 +308,7 @@ class OpenWebUiApiTest {
         assertEquals(ChatPermissions(true, true, true, deleteResponses = true, exportChats = true), api.getChatPermissions(lab(), "test-session"))
         assertEquals(ChatPermissions(false, true, true, deleteResponses = true, exportChats = true), api.getChatPermissions(lab(), "test-session"))
         assertFalse(api.getChatPermissions(lab(), "test-session").importChats)
-        assertEquals(ChatPermissions(true, true, true, workspacePrompts = true, exportPrompts = true, importPrompts = true, deleteMessages = true, deleteResponses = true, temporaryChatAllowed = true, exportChats = true), api.getChatPermissions(lab(), "test-session"))
+        assertEquals(ChatPermissions(true, true, true, workspacePrompts = true, exportPrompts = true, importPrompts = true, deleteMessages = true, deleteResponses = true, temporaryChatAllowed = true, exportChats = true, shareChats = true), api.getChatPermissions(lab(), "test-session"))
         assertEquals(ChatPermissions(), api.getChatPermissions(lab(), "test-session"))
         assertFalse(api.getChatPermissions(lab(), "test-session").importChats)
         assertEquals("/webui/api/v1/auths/", backend.takeRequest().path)

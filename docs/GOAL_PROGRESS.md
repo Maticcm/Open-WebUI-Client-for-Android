@@ -7,17 +7,25 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 188/632 | 29.75% |
-| Verified feature parity | 97/632 | 15.35% |
-| UI completion | 87/632 | 13.77% |
+| Functional implementation | 191/632 | 30.22% |
+| Verified feature parity | 100/632 | 15.82% |
+| UI completion | 90/632 | 14.24% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 126/632 | 19.94% |
-| Multiplatform portability | 69/632 | 10.92% |
+| Automated test coverage | 131/632 | 20.73% |
+| Multiplatform portability | 74/632 | 11.71% |
 
-97 VERIFIED · 91 IMPLEMENTED · 22 PARTIAL · 420 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+100 VERIFIED · 91 IMPLEMENTED · 24 PARTIAL · 415 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
+
+## Android snapshot links
+
+ChatBetaLabTest.manageSnapshotFromChatMenu runs with shareLab=true on the disposable API 37 emulator against Open WebUI 0.14.0. Use historyTheme=light for the light pass. It creates a synthetic chat, publishes a restricted snapshot, checks the clipboard, opens the snapshot in the native reader, cancels and then confirms member access, restores restricted access, updates and revokes the link. It checks the original conversation before cleanup. Local evidence is in live-socket-1214/share-ui.log, share-light.log and share-*.png.
+
+The app marks copied URLs sensitive. The emulator replaced that metadata during host clipboard mirroring, so clipboard preview protection still needs a physical-device check. The test verifies both the outgoing flag and the exact returned URL.
+
+ChatSharingTest covers server URL prefixes, owner checks, malformed IDs, explicit anonymous access and changed group grants. The sharing API has no conditional update. The client checks current grants before writing and reads them again afterwards. Named users, group editing, invitation links and incoming URL handling remain open.
 
 ## Android stream controls
 

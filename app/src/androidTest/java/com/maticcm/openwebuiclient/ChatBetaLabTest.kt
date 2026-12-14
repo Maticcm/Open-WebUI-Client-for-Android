@@ -1120,6 +1120,117 @@ class ChatBetaLabTest {
         }
     }
 
+    @Test fun manageSnapshotFromChatMenu() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("shareLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = ClientStore(context)
+        val profiles = runBlocking { store.load() }
+        val server = profiles.profiles.single { it.id == profiles.activeId }.endpoint
+        check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+        val session = runBlocking { checkNotNull(store.loadSession(profiles.profiles.single { it.id == profiles.activeId })) }
+        val api = OpenWebUiApi()
+        val sharing = ChatSharing(server) { path, body, delete ->
+            api.sharingRequest(server, session.token, path, body, delete)
+        }
+        val seed = ChatMessage(java.util.UUID.randomUUID().toString(), Role.USER, "Synthetic snapshot test")
+        val chat = runBlocking { api.saveConversation(server, session.token,
+            Conversation("", "Sharing test", listOf(seed), modelId = fixtureId)) }
+        fun read() = runBlocking { sharing.read(chat.id) }
+        fun tap(label: String) = await(hasText(label) and hasClickAction()).performClick()
+        fun capture(stage: String) {
+            compose.waitForIdle()
+            android.os.SystemClock.sleep(350)
+            val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            File(context.cacheDir, "share-$stage.png").outputStream().use {
+                check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            }
+            bitmap.recycle()
+        }
+        try {
+            withChat { model ->
+                compose.runOnUiThread { model.dispatch(ClientAction.OpenConversation(chat.id)) }
+                compose.waitUntil(20_000) { !model.state.value.isBusy && model.state.value.conversation?.id == chat.id }
+                await(hasContentDescription("Chat options")).performClick()
+                tap("Share chat")
+                await(hasText("Create restricted link")).assertIsDisplayed()
+                capture("create")
+                tap("Create restricted link")
+                await(hasText("Copy link")).assertIsDisplayed()
+                val initial = read()
+                val link = checkNotNull(initial.link)
+                check(initial.audience == LinkAudience.RESTRICTED)
+                capture("manage")
+                val outgoing = com.maticcm.openwebuiclient.ui.chatLinkClip(link)
+                check(outgoing.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true)
+                tap("Copy link")
+                await(hasText("Link copied")).assertIsDisplayed()
+                compose.runOnUiThread {
+                    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                    val clip = checkNotNull(clipboard.primaryClip)
+                    check(clip.getItemAt(0)?.text?.toString() == link)
+                    // The emulator mirrors the host clipboard back as a new clip with different metadata.
+                    if (clip.description.label == outgoing.description.label) {
+                        check(clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true)
+                    } else {
+                        check(clip.description.extras?.getBoolean("com.android.systemui.SUPPRESS_CLIPBOARD_OVERLAY") == true)
+                        android.util.Log.i("ShareLab", "Host clipboard mirror replaced the app clip")
+                    }
+                    if (Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip()
+                }
+                tap("Open shared link")
+                await(hasText("Shared conversation")).assertIsDisplayed()
+                check(compose.onAllNodesWithText(seed.text).fetchSemanticsNodes().isNotEmpty())
+                capture("preview")
+                await(hasContentDescription("Back to sharing")).performClick()
+                tap("Everyone on this server")
+                await(hasText("Change access?")).assertIsDisplayed()
+                capture("confirm")
+                tap("Cancel")
+                check(read() == initial)
+                tap("Everyone on this server")
+                tap("Confirm")
+                await(hasText("Everyone on this server") and isSelected()).assertIsDisplayed()
+                check(read().audience == LinkAudience.MEMBERS)
+                tap("Restricted")
+                tap("Confirm")
+                await(hasText("Restricted") and isSelected()).assertIsDisplayed()
+                check(read().audience == LinkAudience.RESTRICTED)
+                tap("Update snapshot")
+                tap("Confirm")
+                await(hasText("Revoke link") and isEnabled()).assertIsDisplayed()
+                check(read().link == link)
+                val path = listOf("api", "v1", "chats", "share", link.substringAfterLast('/'))
+                val snapshot = runBlocking { api.request(server, path, session.token) }
+                check(snapshot.toString().contains(seed.text))
+                tap("Revoke link")
+                tap("Revoke")
+                await(hasText("Create restricted link")).assertIsDisplayed()
+                check(read().link == null)
+                val denied = runBlocking {
+                    try {
+                        api.request(server, path, session.token)
+                        false
+                    } catch (failure: ApiException) {
+                        failure.status in setOf(401, 403, 404)
+                    }
+                }
+                check(denied) { "Revoked snapshot still resolves" }
+                check(runBlocking { api.loadConversation(server, session.token, chat.id) }.messages.single().id == seed.id)
+            }
+        } finally {
+            runBlocking {
+                try {
+                    val current = sharing.read(chat.id)
+                    if (current.link != null) sharing.revoke(current)
+                } finally {
+                    api.deleteConversation(server, session.token, chat.id)
+                }
+            }
+        }
+    }
+
     @Test fun stopOllamaFromComposer() = composerInterruption(disconnect = false)
 
     @Test fun reloadTruncatedReplyFromComposer() = composerInterruption(disconnect = true)

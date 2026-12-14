@@ -157,6 +157,7 @@ data class ClientState(
     val reading: ReadingPreferences = ReadingPreferences(),
     val destination: Destination = Destination.SERVERS,
     val chatExportAllowed: Boolean = false,
+    val chatSharingAllowed: Boolean = false,
     val temporaryChatAllowed: Boolean = false,
     val temporaryChatEnforced: Boolean = false,
     val isTemporary: Boolean = false,
@@ -271,6 +272,7 @@ data class ChatPermissions(
     val temporaryChatAllowed: Boolean = false,
     val temporaryChatEnforced: Boolean = false,
     val exportChats: Boolean = false,
+    val shareChats: Boolean = false,
 )
 
 interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
