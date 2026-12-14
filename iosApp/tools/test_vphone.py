@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import vphone
-from verify_ipa import TEST_ATS
+from verify_ipa import LAN_ATS, TEST_ATS
 from stage_local_test import ENDPOINT, stage
 
 
@@ -111,12 +111,12 @@ class VphoneTest(unittest.TestCase):
             source = vphone.APP.parent
             stage(source, root)
             info = Path("iosApp/host/Info.plist")
-            self.assertNotIn("NSAppTransportSecurity", plistlib.loads((source / info).read_bytes()))
+            self.assertEqual(plistlib.loads((source / info).read_bytes())["NSAppTransportSecurity"], LAN_ATS)
             self.assertEqual(plistlib.loads((root / info).read_bytes())["NSAppTransportSecurity"], TEST_ATS)
             kotlin = Path("iosApp/composeApp/src/iosMain/kotlin")
             network = (root / kotlin / "DarwinChat.kt").read_text(encoding="utf-8")
-            self.assertIn(f'if (input == "{ENDPOINT}")', network)
-            self.assertIn("remember = !ephemeral.value", network)
+            self.assertEqual(network, (source / kotlin / "DarwinChat.kt").read_text(encoding="utf-8"))
+            self.assertIn("host.confirmLocalSignIn", (root / kotlin / "MainViewController.kt").read_text(encoding="utf-8"))
             self.assertNotIn(ENDPOINT, (source / kotlin / "DarwinChat.kt").read_text(encoding="utf-8"))
             ui = (root / kotlin / "MainViewController.kt").read_text(encoding="utf-8")
             self.assertIn("DarwinChat(persist = false)", ui)
@@ -168,6 +168,15 @@ class VphoneTest(unittest.TestCase):
             fixture()
             with self.assertRaises(ValueError):
                 vphone.cli(["install", str(path)])
+            info["NSAppTransportSecurity"] = LAN_ATS
+            fixture()
+            vphone.cli(["verify", str(path)])
+            for policy in (TEST_ATS, {"NSExceptionDomains": {"0.0.0.0/0": {"NSExceptionAllowsInsecureHTTPLoads": True}}},
+                           {**LAN_ATS, "NSAllowsArbitraryLoads": True}):
+                info["NSAppTransportSecurity"] = policy
+                fixture()
+                with self.assertRaises(ValueError):
+                    vphone.cli(["verify", str(path)])
             info.pop("NSAppTransportSecurity")
             fixture()
             with self.assertRaises(ValueError):

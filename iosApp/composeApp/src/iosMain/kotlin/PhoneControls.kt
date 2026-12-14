@@ -143,3 +143,19 @@ internal fun ConversationSummary.historySection(calendar: NSCalendar): String {
         else -> "Earlier"
     }
 }
+
+
+internal fun UIViewController.confirmLocalSignIn(authority: String, onConfirm: () -> Unit) {
+    if (presentedViewController != null) return
+    view.endEditing(true)
+    val prompt = UIAlertController.alertControllerWithTitle(
+        "Use unencrypted HTTP?",
+        "Only continue if you trust this network and $authority. People on the network could read your password, session token and chats. This session won’t be saved.",
+        UIAlertControllerStyleAlert
+    )
+    val cancel = UIAlertAction.actionWithTitle("Cancel", UIAlertActionStyleCancel, null)
+    prompt.addAction(cancel)
+    prompt.addAction(UIAlertAction.actionWithTitle("Use HTTP", UIAlertActionStyleDestructive) { onConfirm() })
+    prompt.preferredAction = cancel
+    presentViewController(prompt, !UIAccessibilityIsReduceMotionEnabled(), null)
+}

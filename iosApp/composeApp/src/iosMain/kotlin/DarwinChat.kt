@@ -16,18 +16,34 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.*
 
-private fun endpoint(input: String): ServerEndpoint {
-    val raw = input.trim().trimEnd('/')
-    val url = try { Url(raw) } catch (_: Exception) { null }
-    if (url == null || !raw.startsWith("https://", ignoreCase = true) ||
-        url.host.isBlank() || url.user != null || url.password != null ||
-        '?' in raw || '#' in raw || '\\' in raw || raw.any(Char::isWhitespace)
-    ) throw ApiException(null, "Enter your Open WebUI HTTPS address without a query or credentials.")
-    return ServerEndpoint(raw)
+internal fun phoneEndpoint(input: String): ServerEndpoint {
+    try {
+        val raw = ServerAddressPolicy.prepare(input).trimEnd('/')
+        val url = try { Url(raw) } catch (_: Exception) {
+            throw ApiException(null, "Check the server name and port.")
+        }
+        if (url.user != null || url.password != null || url.port !in 1..65535)
+            throw ApiException(null, "Enter a valid server address without credentials.")
+        ServerAddressPolicy.validateHost(url.host)
+        if (url.protocol == URLProtocol.HTTPS) return ServerEndpoint(raw)
+        if (url.protocol == URLProtocol.HTTP && ServerAddressPolicy.isPrivateHttp(raw, url.host))
+            return ServerEndpoint(raw, allowInsecure = true)
+        throw ApiException(null, "Use HTTPS or enter a private network IPv4 address for HTTP.")
+    } catch (invalid: IllegalArgumentException) {
+        throw ApiException(null, invalid.message ?: "Check the server address.")
+    }
+}
+
+internal fun authorizedEndpoint(input: String, approved: ServerEndpoint? = null): ServerEndpoint {
+    val server = phoneEndpoint(input)
+    if (server.allowInsecure && approved != server)
+        throw ApiException(null, "Confirm this unencrypted connection before signing in.")
+    return server
 }
 
 private suspend fun HttpResponse.jsonBody(): JsonElement {
     if (!status.isSuccess()) throw ApiException(status.value, when (status.value) {
+        in 300..399 -> "Enter the final Open WebUI address. Sign-in redirects are disabled."
         400, 401 -> "Check your sign-in details or reconnect to your server."
         403 -> "Your account doesn’t have access."
         404 -> "Check your Open WebUI server address."
@@ -184,7 +200,7 @@ internal class DarwinChat(persist: Boolean = true) {
         }
 
     suspend fun disconnect() = request {
-        if (!ephemeral.value && !SessionStore.clear()) throw ApiException(null, "Unlock your phone and try signing out again.")
+        if (current.value.activeProfile?.endpoint?.allowInsecure != true && !ephemeral.value && !SessionStore.clear()) throw ApiException(null, "Unlock your phone and try signing out again.")
         val user = account
         val server = current.value.activeProfile?.endpoint
         drafts.clear()
@@ -229,7 +245,7 @@ internal class DarwinChat(persist: Boolean = true) {
         }
         if (saved != null) {
             try {
-                open(endpoint(saved.server), Account(saved.token, saved.name), remember = false)
+                open(authorizedEndpoint(saved.server), Account(saved.token, saved.name), remember = false)
             } catch (failure: ApiException) {
                 if (failure.status != 401 || !SessionStore.clear()) throw failure
                 current.update { it.copy(notice = "Your session expired. Sign in again.") }
@@ -253,8 +269,8 @@ internal class DarwinChat(persist: Boolean = true) {
         }
     }
 
-    suspend fun connect(address: String, email: String, password: String) = request {
-        val server = endpoint(address)
+    suspend fun connect(address: String, email: String, password: String, approved: ServerEndpoint? = null) = request {
+        val server = authorizedEndpoint(address, approved)
         val auth = http.post(server.baseUrl + "/api/v1/auths/signin") {
             contentType(ContentType.Application.Json)
             setBody(passwordRequest(email, password).toString())
@@ -262,7 +278,7 @@ internal class DarwinChat(persist: Boolean = true) {
         val token = auth["token"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
             ?: throw ApiException(null, "This server did not return a session. Check password sign-in support.")
         val user = Account(token, auth["name"]?.jsonPrimitive?.contentOrNull ?: email.trim())
-        open(server, user, remember = !ephemeral.value)
+        open(server, user, remember = !server.allowInsecure && !ephemeral.value)
     }
 
     private suspend fun open(server: ServerEndpoint, user: Account, remember: Boolean) {

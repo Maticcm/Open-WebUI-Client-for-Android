@@ -47,12 +47,6 @@ def stage(source, destination):
     ])
 
     kotlin = app / "composeApp/src/iosMain/kotlin"
-    replace(kotlin / "DarwinChat.kt", [
-        ("    val raw = input.trim().trimEnd('/')",
-         f'    if (input == "{ENDPOINT}") return ServerEndpoint(input, allowInsecure = true)\n'
-         "    val raw = input.trim().trimEnd('/')"),
-
-    ])
     replace(kotlin / "MainViewController.kt", [
         ('Label("Connect to your server", 32, strong = true)', 'Label("Local test only", 32, strong = true)'),
         ("remember { DarwinChat() }", "remember { DarwinChat(persist = false) }"),

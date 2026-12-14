@@ -123,6 +123,7 @@ private fun Entry(value: String, hint: String, type: KeyboardType, enabled: Bool
 
 @Composable
 private fun Connect(state: ClientState, chat: DarwinChat) {
+    val host = LocalUIViewController.current
     val temporary by chat.temporarySession.collectAsState()
     var address by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -149,7 +150,9 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
             return@Column
         }
         Label("Connect to your server", 32, strong = true)
-        Label(if (temporary) "Sign in for this session only. Keychain is unavailable, so reopening the app will require sign-in."
+        val localHttp = address.trimStart().startsWith("http://", ignoreCase = true)
+        Label(if (localHttp) "HTTP is unencrypted. Use a private network address only. You’ll need to sign in again after closing the app."
+            else if (temporary) "Sign in for this session only. Keychain is unavailable, so reopening the app will require sign-in."
             else "Use your Open WebUI email and password. Your session is stored in this iPhone’s Keychain.",
             16, secondary = true, modifier = Modifier.padding(bottom = 16.dp))
         Column(full.background(Ink.current.copy(alpha = .06f), tile)) {
@@ -162,7 +165,15 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
         state.notice?.let { Label(it, 15, strong = true) }
         Action(if (idle) "Sign in" else "Connecting…", full.padding(top = 8.dp),
             idle && address.isNotBlank() && email.isNotBlank() && password.isNotEmpty(), filled = true) {
-            scope.launch { chat.connect(address, email, password) }
+            val target = try { phoneEndpoint(address) } catch (_: ApiException) { null }
+            if (target?.allowInsecure == true) {
+                val authority = target.baseUrl.substringAfter("://").substringBefore('/')
+                host.confirmLocalSignIn(authority) {
+                    scope.launch { chat.connect(address, email, password, approved = target) }
+                }
+            } else {
+                scope.launch { chat.connect(address, email, password) }
+            }
         }
         Label("Independent client for Open WebUI", 13, secondary = true,
             modifier = Modifier.align(Alignment.CenterHorizontally))

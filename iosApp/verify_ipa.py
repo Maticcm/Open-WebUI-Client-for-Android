@@ -12,6 +12,12 @@ from stage_local_test import APP_ID as TEST_BUNDLE, ATS as TEST_ATS, NAME as TES
 BUNDLE = "com.maticcm.openwebuiclient"
 
 
+LAN_ATS = {"NSExceptionDomains": {
+    network: {"NSExceptionAllowsInsecureHTTPLoads": True}
+    for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+}}
+
+
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
@@ -29,7 +35,7 @@ def inspect_ipa(path, *, local_test=False):
             require(info["CFBundleDisplayName"] == TEST_NAME, "Expected test-only display name")
             require(info.get("NSAppTransportSecurity") == TEST_ATS, "Unexpected test transport policy")
         else:
-            require("NSAppTransportSecurity" not in info, "Unexpected production transport exception")
+            require("NSAppTransportSecurity" not in info or info["NSAppTransportSecurity"] == LAN_ATS, "Unexpected production transport exception")
         require(info["CFBundlePackageType"] == "APPL", "Expected an application")
         require(info["CADisableMinimumFrameDurationOnPhone"], "Missing Compose frame rate support")
         require(not any("_CodeSignature/" in p or p.endswith("embedded.mobileprovision")
