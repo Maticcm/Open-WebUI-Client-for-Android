@@ -87,6 +87,8 @@ data class ConversationSummary(
     val folderId: String? = null,
     val updatedAt: Long? = null,
     val lastReadAt: Long? = null,
+    val generating: Boolean = false,
+    val pendingApproval: Boolean = false,
 )
 
 data class ChatFolder(
@@ -203,6 +205,7 @@ sealed interface ClientAction {
     data object DismissNotice : ClientAction
     data object CancelUpload : ClientAction
     data class RemovePendingTurn(val turn: PendingTurn, val generation: Long) : ClientAction
+    data class SendInBackground(val chatId: String?, val parentId: String?, val generation: Long) : ClientAction
     data class QueueOnServer(val chatId: String, val parentId: String, val generation: Long) : ClientAction
     data object QueueDraft : ClientAction
     data class MoveQueuedEarlier(val id: String) : ClientAction
