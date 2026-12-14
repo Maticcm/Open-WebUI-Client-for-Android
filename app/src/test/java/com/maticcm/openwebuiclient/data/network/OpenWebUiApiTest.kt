@@ -880,6 +880,22 @@ class OpenWebUiApiTest {
     }
 
     @Test
+    fun recoveryNeedsOnlyOnePageEvenWhenTheServerIgnoresLimit() = runBlocking {
+        val page = (1..60).joinToString(",", "[", "]") { """{"id":"chat-$it","title":"Identical title"}""" }
+        backend.enqueue(json(page))
+        assertEquals((1..40).map { "chat-$it" }, api.recoveryCandidates(lab(), "session"))
+        assertEquals(1, backend.requestCount)
+        val query = backend.takeRequest().requestUrl!!
+        assertEquals("/webui/api/v1/chats/", query.encodedPath)
+        assertEquals("1", query.queryParameter("page"))
+        assertEquals("40", query.queryParameter("limit"))
+        assertEquals("true", query.queryParameter("include_pinned"))
+        assertEquals("true", query.queryParameter("include_folders"))
+        assertEquals("updated_at", query.queryParameter("sort_by"))
+        assertEquals("desc", query.queryParameter("sort_dir"))
+    }
+
+    @Test
     fun historyListIncludesPinnedAndFolderChats() = runBlocking {
         backend.enqueue(json("""[{"id":"chat","title":"A chat"}]"""))
         backend.enqueue(json("""[{"id":"pinned","title":"Pinned chat"}]"""))

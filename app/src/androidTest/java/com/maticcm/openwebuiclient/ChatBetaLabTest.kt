@@ -1446,10 +1446,10 @@ class ChatBetaLabTest {
         val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
         runBlocking(Dispatchers.Main) {
             val profiles = store.load()
-            val profile = profiles.profiles.single { it.id == profiles.activeId }
+            val original = profiles.profiles.single { it.id == profiles.activeId }
+            val profile = original.copy(id = java.util.UUID.randomUUID().toString(), name = "Lost write lab")
             check(profile.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
-            val session = checkNotNull(store.loadSession(profile))
-            check(store.loadPendingUserSaveEnvelope(profile, session) == null) { "An existing recovery record must be resolved before running this fixture." }
+            var session = checkNotNull(store.loadSession(original))
             val api = OpenWebUiApi()
             var chatId: String? = null
             val originalDraft = "  $prompt  \n"
@@ -1469,17 +1469,21 @@ class ChatBetaLabTest {
                     chatId = saved.id
                     throw ApiException(null, "Response lost after commit", offline = true)
                 }
-                override suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary> {
+                override suspend fun recoveryCandidates(server: ServerEndpoint, token: String): List<String> {
                     if (blockHistory) throw ApiException(null, "History offline", offline = true)
-                    return api.getHistory(server, token)
+                    return api.recoveryCandidates(server, token)
                 }
                 override fun streamReply(server: ServerEndpoint, token: String, modelId: String, messages: List<ChatMessage>): Flow<ReplyEvent> = flow {
                     streams++
                     emit(ReplyEvent.Text("Unexpected generation"))
                 }
             }
-            var model = ClientViewModel(uncertain, store)
             try {
+                store.saveProfiles(profiles.profiles + profile, profile.id)
+                store.saveSession(profile, session)
+                session = checkNotNull(store.loadSession(profile))
+                check(store.loadPendingUserSaveEnvelope(profile, session) == null)
+                var model = ClientViewModel(uncertain, store)
                 withTimeout(60_000) {
                     model.state.first { !it.isBusy && it.models.isNotEmpty() }
                     if (existing) {
@@ -1544,9 +1548,10 @@ class ChatBetaLabTest {
                     check(returned.draft == "Unrelated draft")
                 }
             } finally {
+                store.saveProfiles(profiles.profiles, original.id)
+                store.saveSession(profile, null)
                 chatId?.let { api.deleteConversation(profile.endpoint, session.token, it) }
                 api.deleteConversation(profile.endpoint, session.token, other.id)
-                store.loadPendingUserSaveEnvelope(profile, session)?.let { store.clearPendingUserSave(profile, session, it) }
             }
         }
     }

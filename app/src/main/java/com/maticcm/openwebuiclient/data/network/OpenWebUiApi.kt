@@ -524,6 +524,16 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
         if (result["status"] != JsonPrimitive(true)) throw ApiException(null, "Stop was not confirmed. Refresh this chat.")
     }
 
+    override suspend fun recoveryCandidates(server: ServerEndpoint, token: String): List<String> {
+        // Keep the 20-second reconciliation budget for exact message reads. Pinned chats
+        // participate in the same chronological order instead of crowding out new chats.
+        val recent = request(server, CHAT_PATH + "", token, query = mapOf(
+            "page" to "1", "limit" to "40", "include_folders" to "true", "include_pinned" to "true",
+            "sort_by" to "updated_at", "sort_dir" to "desc",
+        )) as? JsonArray ?: throw invalidResponse()
+        return recent.conversationSummaries().map { it.id }.distinct().take(40)
+    }
+
     override suspend fun getHistory(server: ServerEndpoint, token: String): List<ConversationSummary> {
         val history = getChatPages(server, token, CHAT_PATH + "", mapOf("include_folders" to "true"))
         val pinned = (request(server, CHAT_PATH + "pinned", token) as? JsonArray ?: throw invalidResponse())

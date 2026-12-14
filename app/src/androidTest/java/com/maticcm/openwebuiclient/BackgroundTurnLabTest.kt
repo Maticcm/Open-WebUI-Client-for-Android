@@ -11,7 +11,8 @@ import com.maticcm.openwebuiclient.data.local.ClientStore
 import com.maticcm.openwebuiclient.data.network.OpenWebUiApi
 import java.io.File
 import java.util.UUID
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -20,6 +21,71 @@ import org.junit.Test
 /** Separate instrumentation processes exercise a real server-owned response. */
 class BackgroundTurnLabTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun lostReceiptRestoresTheRunBeforeUnlockingSend() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("backgroundStage") == "lost")
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        runBlocking(Dispatchers.Main) {
+            val saved = store.load()
+            val original = saved.profiles.single { it.id == saved.activeId }
+            val server = original.endpoint
+            check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(original))
+            val api = OpenWebUiApi()
+            val lab = original.copy(id = UUID.randomUUID().toString(), version = api.probe(server),
+                name = "Lost receipt lab", defaultModelId = "fixture-model")
+            var receipt: ServerRuns? = null
+            var writes = 0
+            val connected = CompletableDeferred<Unit>()
+            val gateway = object : OpenWebUiGateway by api, BackgroundTurns, ChatChanges {
+                override fun changes(server: ServerEndpoint, token: String, openChat: Flow<String?>) =
+                    api.changes(server, token, openChat).onEach { if (it.id == null) connected.complete(Unit) }
+
+                override suspend fun prepareBackgroundTurn(server: ServerEndpoint, token: String, previous: Conversation?,
+                    model: String, user: ChatMessage, answerId: String): suspend () -> ServerRuns {
+                    val submit = api.prepareBackgroundTurn(server, token, previous, model, user, answerId)
+                    return {
+                        writes++
+                        receipt = submit()
+                        throw ApiException(null, "Simulated lost acknowledgement", offline = true)
+                    }
+                }
+            }
+            var observer: Job? = null
+            try {
+                store.saveProfiles(saved.profiles + lab, lab.id)
+                store.saveSession(lab, session)
+                val model = ClientViewModel(gateway, store)
+                withTimeout(45_000) {
+                    observer = launch { model.watchVisibleConversation() }
+                    model.state.first { !it.isBusy && it.models.isNotEmpty() }
+                    connected.await()
+                    model.dispatch(ClientAction.Draft("Show the scroll demo"))
+                    val action = checkNotNull(model.state.value.backgroundAction())
+                    model.dispatch(action)
+                    model.state.first { !it.isBusy && it.pendingUserSave }
+                    val owner = checkNotNull(store.loadSession(lab))
+                    check(store.loadPendingUserSaveEnvelope(lab, owner) != null)
+                    model.dispatch(action)
+                    model.dispatch(ClientAction.Send)
+                    check(writes == 1)
+                    model.dispatch(ClientAction.CheckPendingUserSave)
+                    val recovered = model.state.first { !it.isBusy && !it.pendingUserSave }
+                    check(recovered.serverRuns == checkNotNull(receipt))
+                    check(recovered.draft.isEmpty() && recovered.conversation?.id == receipt?.chatId)
+                    val finished = model.state.first { it.activeServerRuns == 0 && it.conversation?.messages?.lastOrNull()?.serverDone == true }
+                    check(finished.conversation?.messages?.size == 2 && writes == 1)
+                    check(store.loadPendingUserSaveEnvelope(lab, owner) == null)
+                    observer?.cancelAndJoin()
+                }
+            } finally {
+                observer?.cancelAndJoin()
+                store.saveProfiles(saved.profiles, original.id)
+                store.saveSession(lab, null)
+                receipt?.let { api.deleteConversation(server, session.token, it.chatId) }
+            }
+        }
+    }
 
     @Test fun serverFinishesAfterClientExits() {
         val stage = InstrumentationRegistry.getArguments().getString("backgroundStage")

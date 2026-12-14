@@ -10,6 +10,12 @@ The first call test missed a short reply. VoiceLabTest.completedBetweenFramesIsR
 
 Use callUi=true and callTheme=light or dark with the generated test16.wav fixture on the disposable lab. Evidence includes call-ui.log, call-ui-light.log, voice-controller.log, call-1214.mp4 and voice-*.png under live-socket-1214. The test host mirrors the real activity's edge-to-edge and resize behavior. The permission was already granted. Microphone hardware, acoustic quality, Bluetooth, server synthesis and Realtime require separate verification.
 
+## Lost submission receipts
+
+BackgroundTurnLabTest.lostReceiptRestoresTheRunBeforeUnlockingSend deliberately discarded a live 0.14 receipt. In the API 37.2 lab, the app kept its encrypted pending record, rejected both send actions and recovered the original chat and run IDs through server reads. It observed one completed assistant response, one user message and one write. Both ChatBetaLabTest lost-user-save cases also passed with isolated sessions, including an offline lookup and an external edit to the committed node. The first isolation attempt used the wrong ciphertext fingerprint and timed out. Reloading the isolated session fixed the harness. Evidence is in lost-receipt.log.
+
+OpenWebUiApiTest.recoveryNeedsOnlyOnePageEvenWhenTheServerIgnoresLimit bounds the discovery request to one page and at most 40 unique candidate IDs including pinned and folder chats. Individual message reads still cost up to 40 requests. The ordinary history loader retains its full paging behavior. A missing result remains inconclusive.
+
 ## Server background turns
 
 On API 37.2 and Open WebUI 0.14.0, BackgroundTurnLabTest started a fixture-model response through the composer menu. The test switched to a new chat, verified that a run was still active and exited. After a force-stop and a 13-second wait, another process loaded the complete 20-section answer. Both message IDs matched the original receipt-stage conversation. A follow-up in that chat ran concurrently with a new chat. Both showed activity in the drawer. Reopening the unselected row while generating retained a newly typed draft until completion. Fresh reads confirmed both paths with no extra messages. The first parallel test mistakenly tapped the selected row when titles matched. Selecting by accessibility state fixed the test.

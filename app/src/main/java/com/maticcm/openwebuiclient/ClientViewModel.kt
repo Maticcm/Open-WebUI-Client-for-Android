@@ -1478,7 +1478,7 @@ internal class ClientViewModel(
             val found = try {
                 kotlinx.coroutines.withTimeoutOrNull(20_000) {
                     val ids = pending.chatId?.let(::listOf)
-                        ?: gateway.getHistory(profile.endpoint, session.token).take(40).map { it.id }
+                        ?: gateway.recoveryCandidates(profile.endpoint, session.token)
                     var match: Conversation? = null
                     for (id in ids) {
                         val candidate = try {
@@ -1502,6 +1502,11 @@ internal class ClientViewModel(
                 update { it.copy(notice = "Could not confirm the message in recent history. It may still appear later.") }
                 return@authenticated
             }
+            // A lost background receipt can still have an active server-owned response.
+            // Discover its IDs before releasing the editor to another send.
+            val recoveredRuns = if (found.messages.lastOrNull()?.let { it.role == Role.ASSISTANT && it.serverDone == false } == true) {
+                gateway.activeRuns(profile.endpoint, session.token, found.id).forReply(found)
+            } else null
             // Do not alter drafts if another operation replaced this recovery record.
             store.clearPendingUserSave(profile, session, envelope)
             val activeId = current.conversation?.id
@@ -1519,7 +1524,7 @@ internal class ClientViewModel(
             pendingUserSaveEnvelope = null
             remember(found.copy(modelId = found.modelId ?: pending.modelId))
             update {
-                it.copy(pendingUserSave = false, draft = recoveredEditor.text,
+                it.copy(pendingUserSave = false, serverRuns = recoveredRuns, draft = recoveredEditor.text,
                     draftAttachments = recoveredEditor.files,
                     selectedModel = it.models.find { model -> model.id == (recoveredEditor.modelId ?: found.modelId ?: pending.modelId) }
                         ?: it.selectedModel,
