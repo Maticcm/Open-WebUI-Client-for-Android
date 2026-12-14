@@ -36,3 +36,12 @@ Run `python -B -m unittest discover -s iosApp/tools -p 'test_*.py'` to test the 
 For a long press, use `python -B iosApp/tools/vphone.py hold 0.3 0.25` after confirming the row position in a fresh capture. For a cold relaunch, use `python -B iosApp/tools/vphone.py --local-test restart-test`. It checks that the old process belongs to the isolated test bundle and that a different process came to the foreground. Sign in again before checking history.
 
 After renaming, add `--title "current title"` to the history check. Use `--collection pinned` or `--collection archived` to verify membership in the corresponding server collection and confirm both turns survived the operation.
+
+## Compare light and dark on the guest
+
+Use an unsigned **local-test** build and a new filename. This utility keeps the executable identical and sets the app appearance in the disposable bundle only. Keep both SHA-256 values with your evidence. Verify system appearance switching separately on the simulator or device.
+
+```powershell
+python -B iosApp/tools/appearance_fixture.py .\local.ipa .\dark.ipa Dark
+python -B iosApp/tools/vphone.py --local-test install .\dark.ipa
+```

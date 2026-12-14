@@ -146,6 +146,14 @@ class VphoneTest(unittest.TestCase):
                     archive.writestr("Payload/Test.app/Runner", binary)
 
             fixture()
+            from appearance_fixture import make_fixture
+            dark = Path(folder) / "dark.ipa"
+            make_fixture(path, dark, "Dark")
+            with zipfile.ZipFile(dark) as archive:
+                self.assertEqual(archive.read("Payload/Test.app/Runner"), binary)
+                self.assertEqual(plistlib.loads(archive.read("Payload/Test.app/Info.plist"))["UIUserInterfaceStyle"], "Dark")
+            with self.assertRaises(FileExistsError):
+                make_fixture(path, dark, "Light")
             with self.assertRaises(ValueError):
                 vphone.cli(["install", str(path)])
             self.daemon.assert_not_called()
