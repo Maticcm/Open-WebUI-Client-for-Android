@@ -501,7 +501,8 @@ class OpenWebUiApiTest {
         val chat = api.loadConversation(lab(), "test-session", "chat")
         val followUp = ChatMessage("next", Role.USER, "Follow-up")
         backend.enqueue(json(existing))
-        backend.enqueue(json(existing))
+        backend.enqueue(json(existing.replace("\"currentId\":\"branch-b\"", "\"currentId\":\"next\"")
+            .replace("\"messages\":{", """"messages":{"next":{"id":"next","role":"user","content":"Follow-up","parentId":"branch-b"},""")))
 
         api.saveConversation(lab(), "test-session", chat.copy(messages = chat.messages + followUp))
 

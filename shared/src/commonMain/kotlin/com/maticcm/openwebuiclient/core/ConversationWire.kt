@@ -209,7 +209,9 @@ fun Conversation.chatPatch(existing: JsonObject?, timestampMillis: Long): JsonOb
 
     return buildJsonObject {
         put("chat", buildJsonObject {
-            if (existing == null || existing.string("title") != title) put("title", title)
+            // A reply may finish after a rename on another device. Message writes
+            // never own the title of an existing conversation.
+            if (existing == null || (newMessages.isEmpty() && existing.string("title") != title)) put("title", title)
             if (existing == null) put("timestamp", timestampMillis)
             if (modelId != null && (existingChat?.get("models") as? JsonArray)?.firstOrNull().stringValue() != modelId) {
                 put("models", JsonArray(listOf(JsonPrimitive(modelId))))

@@ -453,6 +453,112 @@ class ChatBetaLabTest {
         }
     }
 
+    @Test fun concurrentReplyRequiresDraftReviewBeforeSending() = reviewConcurrentChange(edit = false)
+
+    @Test fun concurrentEditWithSameIdsRequiresDraftReview() = reviewConcurrentChange(edit = true)
+
+    private fun reviewConcurrentChange(edit: Boolean) {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        val profile = runBlocking { store.load().let { saved -> saved.profiles.single { it.id == saved.activeId } } }
+        val server = profile.endpoint
+        check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+        val session = runBlocking { checkNotNull(store.loadSession(profile)) }
+        check(runBlocking { store.loadPendingUserSaveEnvelope(profile, session) } == null)
+        val other = OpenWebUiApi()
+        val user = ChatMessage(java.util.UUID.randomUUID().toString(), Role.USER, "What time is the meeting?")
+        val chat = runBlocking { other.saveConversation(server, session.token,
+            Conversation("", "Meeting", listOf(user), modelId = fixtureId)) }
+        val draft = "Can we move it to Friday?"
+        val response = ChatMessage(java.util.UUID.randomUUID().toString(), Role.ASSISTANT,
+            "The meeting was cancelled.", modelId = fixtureId)
+        try {
+            if (edit) runBlocking {
+                other.saveConversation(server, session.token, chat.copy(messages = chat.messages +
+                    response.copy(text = "The meeting is on Monday.")))
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                lateinit var model: ClientViewModel
+                scenario.onActivity { model = ViewModelProvider(it)[ClientViewModel::class.java] }
+                compose.waitUntil(30_000) { !model.state.value.isBusy && model.state.value.models.isNotEmpty() }
+                scenario.onActivity { model.dispatch(ClientAction.OpenConversation(chat.id)) }
+                compose.waitUntil(20_000) { !model.state.value.isBusy && model.state.value.conversation?.id == chat.id }
+                scenario.onActivity { model.dispatch(ClientAction.Draft(draft)) }
+                // Pause foreground sync to deterministically race a second client's write with Send.
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+                val external = InstrumentationRegistry.getArguments().getString("externalReview")
+                val remote = runBlocking {
+                    if (external != null) {
+                        check(edit && external.matches(Regex("[a-f0-9]{32}")))
+                        other.renameConversation(server, session.token, chat.id, "Review $external")
+                        return@runBlocking withTimeout(30_000) {
+                            var latest: Conversation
+                            do {
+                                delay(350)
+                                latest = other.loadConversation(server, session.token, chat.id)
+                            } while (latest.title != "Schedule update" || latest.messages.lastOrNull()?.text != response.text)
+                            latest
+                        }
+                    }
+                    val renamed = other.renameConversation(server, session.token, chat.id, "Schedule update")
+                    if (edit) {
+                        other.request(server, listOf("api", "v1", "chats", chat.id, "messages", response.id),
+                            session.token, body = buildJsonObject { put("content", response.text) })
+                        other.loadConversation(server, session.token, chat.id)
+                    } else other.saveConversation(server, session.token, renamed.copy(messages = renamed.messages + response))
+                }
+                val before = checkNotNull(model.state.value.conversation)
+                if (edit) {
+                    check(before.messages.map { it.id } == remote.messages.map { it.id })
+                    check(before.messages.last().text != remote.messages.last().text)
+                } else {
+                    check(before.messages.size == 1)
+                }
+                scenario.onActivity { model.dispatch(ClientAction.Send) }
+                compose.waitUntil(20_000) { !model.state.value.isBusy && model.state.value.notice != null }
+                val state = model.state.value
+                check(!state.pendingUserSave && !state.isStreaming && state.draft == draft)
+                check(state.conversation?.messages == remote.messages && state.conversation?.title == remote.title)
+                check(runBlocking { store.loadPendingUserSaveEnvelope(profile, session) } == null)
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+                await(hasText("Review your draft", substring = true)).assertIsDisplayed()
+                await(hasText(draft)).assertIsDisplayed()
+                await(hasText(response.text, substring = true)).assertIsDisplayed()
+                val confirmed = runBlocking { other.loadConversation(server, session.token, chat.id) }
+                check(confirmed.title == "Schedule update" && confirmed.messages == remote.messages)
+                val appearance = model.state.value.appearance
+                try {
+                    if (InstrumentationRegistry.getArguments().getString("captureConflict") == "true") {
+                        for (mode in listOf(Appearance.DARK, Appearance.LIGHT)) {
+                            scenario.onActivity { model.dispatch(ClientAction.SetAppearance(mode)) }
+                            compose.waitUntil(5_000) { model.state.value.appearance == mode }
+                            compose.waitForIdle()
+                            android.os.SystemClock.sleep(450)
+                            val runner = InstrumentationRegistry.getInstrumentation()
+                            File(runner.targetContext.cacheDir, "review-${mode.name}.png").outputStream().use {
+                                runner.uiAutomation.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                            }
+                        }
+                    }
+                } finally {
+                    scenario.onActivity { model.dispatch(ClientAction.SetAppearance(appearance)) }
+                }
+                await(hasContentDescription("Send message")).assertIsEnabled().performClick()
+                compose.waitUntil(60_000) {
+                    !model.state.value.isBusy && model.state.value.conversation?.messages?.size == 4
+                }
+                val sent = runBlocking { other.loadConversation(server, session.token, chat.id) }
+                check(sent.messages.take(2) == confirmed.messages && sent.messages.size == 4)
+                check(sent.messages[2].text == draft && sent.messages[2].role == Role.USER)
+                check(sent.messages.last().role == Role.ASSISTANT && sent.messages.last().text.isNotBlank())
+                check(sent.title == confirmed.title && model.state.value.draft.isEmpty())
+            }
+        } finally {
+            runBlocking { other.deleteConversation(server, session.token, chat.id) }
+        }
+    }
+
     @Test fun foregroundPicksUpRemoteReplyWithoutLosingDraft() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))

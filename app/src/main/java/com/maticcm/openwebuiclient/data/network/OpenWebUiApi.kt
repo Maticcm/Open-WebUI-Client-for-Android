@@ -690,7 +690,15 @@ class OpenWebUiApi : OpenWebUiGateway, com.maticcm.openwebuiclient.core.ChatChan
     override suspend fun saveConversation(
         server: ServerEndpoint, token: String, conversation: Conversation,
     ): Conversation = withChatAccess(server, token) {
-        conversations(server, token).save(conversation, System.currentTimeMillis())
+        val repository = conversations(server, token)
+        val prompt = conversation.messages.lastOrNull()
+        val model = conversation.modelId
+        if (conversation.id.isNotEmpty() && prompt?.role == Role.USER && model != null) {
+            // Validate the branch the user saw against the fresh graph before posting.
+            // Regeneration and paired voice turns intentionally use different write shapes.
+            repository.append(conversation.copy(messages = conversation.messages.dropLast(1)),
+                prompt, model, System.currentTimeMillis())
+        } else repository.save(conversation, System.currentTimeMillis())
     }
 
     override suspend fun deleteMessage(server: ServerEndpoint, token: String, chatId: String, messageId: String): Conversation {

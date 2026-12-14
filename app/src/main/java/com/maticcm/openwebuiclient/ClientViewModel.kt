@@ -18,6 +18,7 @@ import com.maticcm.openwebuiclient.core.moveQueuedEarlier
 import com.maticcm.openwebuiclient.core.restoreQueued
 import com.maticcm.openwebuiclient.core.consumeQueue
 import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.ConversationChanged
 import com.maticcm.openwebuiclient.core.TitleSuggestion
 import com.maticcm.openwebuiclient.core.AttachmentProgress
 import com.maticcm.openwebuiclient.core.AttachmentStage
@@ -1284,6 +1285,12 @@ internal class ClientViewModel(
                     pendingUserSave = null
                     pendingUserSaveEnvelope = null
                     update { it.copy(pendingUserSave = false) }
+                    if (failure is ConversationChanged && submit == null && failure.latest.id == previous?.id) {
+                        remember(failure.latest)
+                        reloadChatId = null
+                        update { it.copy(notice = "This chat changed. Review your draft before sending.") }
+                        return@authenticated
+                    }
                     if (previous != null && failure.status in listOf(403, 404)) {
                         // A read-only chat can reject writes while remaining accessible.
                         // Confirm access loss independently and never replay the rejected turn.
