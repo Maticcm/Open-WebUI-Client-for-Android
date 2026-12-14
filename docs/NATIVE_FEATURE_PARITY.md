@@ -12,13 +12,13 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 70/632 | 11.08% |
-| UI completion | 69/632 | 10.92% |
+| Verified feature parity | 77/632 | 12.18% |
+| UI completion | 76/632 | 12.03% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 97/632 | 15.35% |
-| Multiplatform portability | 46/632 | 7.28% |
+| Automated test coverage | 101/632 | 15.98% |
+| Multiplatform portability | 52/632 | 8.23% |
 
-70 VERIFIED · 101 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+77 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->
 
 This is coverage of the scoped client requirements, including requested native additions. It is not a census of every upstream behavior. Every check counts once in the common denominator, including blocked, configuration-dependent and backend-only checks. Only explicit NOT APPLICABLE findings with a reason are excluded. Rows are deliberately narrow. Successful creation of one conversation cannot verify title generation or synchronization.
@@ -108,8 +108,8 @@ Primary sources are the chat component, the chat API client, the server's normal
 | CHAT-11 | Temporary chat and recovery · app Chat and socket-scoped temporary store | POST `/api/chat/completions`; versioned temporary resume and cancel | Temporary-chat permission · 13, 14 | Not started | Source only. Ensure no permanent chat CRUD succeeds in this mode. |
 | CHAT-12 | Server chat search and matching snippets · Search and Sidebar | GET `/api/v1/chats/search`, `/{id}/search/snippet`, `/api/v1/search` | Search results filtered by access · 13, 14 | Verified · Partially supported | Android v0.14 title, body, snippet, open and reconnect tested. Synthetic API paging and account isolation on both versions. Cross-resource search tracked in ORG-15.03. |
 | CHAT-13 | Generated title and tags · Chat background tasks | POST `/api/chat/completions` with `background_tasks`; POST `/title/completions`, `/tags/completions` under the versioned system-model prefix; `events → chat:title`, `chat:tags` | Task model enabled, chat write access · 13, 14 | Partially supported · Not started | Client uses the first prompt line initially and can request a task-model suggestion in Rename. Automatic generation and tags remain open. |
-| CHAT-14 | Rename and delete conversation · history context menu | POST/DELETE `/api/v1/chats/{id}` | Owner or server-granted access · 13, 14 | Implemented | Wired in baseline. Record end-to-end rename and delete separately. |
-| CHAT-15 | Pin, archive, restore, read state and bulk data controls · Sidebar and archived chats | GET `/api/v1/chats/pinned`, `/archived`; POST `/{id}/pin`, `/{id}/archive`, `/{id}/unread`, `/read`, `/archive/all`, `/unarchive/all` | Owner or action-specific permission · 13, 14 | Partially supported | Native pin, archive, restore, archive filtering and history indicators. HistoryUiTest exercises the menu and MockWebServer covers the route contract. Mark unread and reopen verified with server confirmation. Mark all read tested via API. Archive-all controls remain open. |
+| CHAT-14 | Rename and delete conversation · history context menu | POST/DELETE `/api/v1/chats/{id}` | Owner or server-granted access · 13, 14 | Verified | ChatBetaLabTest verified a concurrent reply during rename, cancellation and confirmed deletion on v0.14.0. |
+| CHAT-15 | Pin, archive, restore, read state and bulk data controls · Sidebar and archived chats | GET `/api/v1/chats/pinned`, `/archived`; POST `/{id}/pin`, `/{id}/archive`, `/{id}/unread`, `/read`, `/archive/all`, `/unarchive/all` | Owner or action-specific permission · 13, 14 | Partially supported | Native pin, archive, restore, archive filtering and history indicators. ChatBetaLabTest verified pin, unpin, archive, archive filtering and restore on v0.14.0. Mark unread and reopen verified with server confirmation. Mark all read tested via API. Archive-all controls remain open. |
 | CHAT-16 | Clone, share snapshots, unshare and manage shared access · Sidebar sharing and public share route | POST `/api/v1/chats/{id}/clone`, `/{id}/share`, `/shared/{id}/access/update`; GET `/share/{share_id}`, `/shared`; DELETE `/{id}/share` | Sharing permission, chat ACL and share visibility · 13, 14 | Partially supported | Native duplication uses the server clone route with chat import permission. Public sharing and shared access controls remain open. |
 | CHAT-17 | Chat comments, replies, reactions, mentions · resource comments UI | `/api/v1/comments`, `/{id}/replies`, `/{id}/reactions`; chat/channel event refresh where used | Resource visibility and write/reply access · 13, 14 | Not started | Source only. Resource comments and model-feedback notes are separate. |
 | CHAT-18 | Import and export chat history, Markdown/text export · sidebar and Chat | POST `/api/v1/chats/import`; GET `/api/v1/chats/all`, `/{id}`; client file generation | Owner and relevant data-controls permissions · 13, 14 | Not started | Source only. Preserve server tree, graph IDs, files and metadata through authorized import/export. |

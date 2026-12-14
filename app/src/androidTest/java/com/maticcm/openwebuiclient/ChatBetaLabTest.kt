@@ -107,6 +107,63 @@ class ChatBetaLabTest {
         check(read.messages.last().modelId == fixtureId)
     }
 
+    @Test fun sidebarFlagsPreserveSavedConversation() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        val profiles = runBlocking { store.load() }
+        val profile = profiles.profiles.single { it.id == profiles.activeId }
+        val server = profile.endpoint
+        check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080" && server.allowInsecure)
+        val session = runBlocking { checkNotNull(store.loadSession(profile)) }
+        val api = OpenWebUiApi()
+        val key = java.util.UUID.randomUUID().toString()
+        val title = "Flags " + key.take(8)
+        val messages = listOf(ChatMessage(key, Role.USER, "Keep this question"),
+            ChatMessage(java.util.UUID.randomUUID().toString(), Role.ASSISTANT, "Keep this reply", modelId = fixtureId))
+        val chat = runBlocking {
+            api.saveConversation(server, session.token, Conversation("", title, messages, modelId = fixtureId))
+        }
+        check(chat.title == title && chat.messages.map { it.id } == messages.map { it.id })
+        try {
+            withChat { model ->
+                fun action(label: String, pinned: Boolean, archived: Boolean) {
+                    await(hasText(title)).performTouchInput { longClick() }
+                    await(hasText(label) and isEnabled()).performClick()
+                    compose.waitUntil(30_000) {
+                        val state = model.state.value
+                        val rows = if (archived) state.archivedHistory.orEmpty() else state.history
+                        !state.isBusy && rows.any { it.id == chat.id && it.pinned == pinned && it.archived == archived }
+                    }
+                    val saved = runBlocking { api.loadConversation(server, session.token, chat.id) }
+                    check(saved.pinned == pinned && saved.archived == archived)
+                    check(saved.messages.map { it.id to it.text } == messages.map { it.id to it.text })
+                }
+                await(hasContentDescription("Conversations")).performClick()
+                action("Pin", pinned = true, archived = false)
+                action("Unpin", pinned = false, archived = false)
+                await(hasText(title)).performTouchInput { longClick() }
+                await(hasText("Archive") and isEnabled()).performClick()
+                compose.waitUntil(30_000) {
+                    !model.state.value.isBusy && model.state.value.history.none { it.id == chat.id }
+                }
+                check(runBlocking { api.loadConversation(server, session.token, chat.id) }.archived)
+                await(hasContentDescription("History options")).performClick()
+                await(hasText("Archived chats")).performClick()
+                await(hasText(title)).assertIsDisplayed()
+                val search = await(hasContentDescription("Search archive") and hasSetTextAction())
+                search.performTextReplacement("no match " + key)
+                compose.waitUntil(10_000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty() }
+                search.performTextReplacement(key.take(8))
+                await(hasText(title)).assertIsDisplayed()
+                check(model.state.value.archivedHistory.orEmpty().any { it.id == chat.id })
+                action("Restore to history", pinned = false, archived = false)
+            }
+        } finally {
+            runBlocking { api.deleteConversation(server, session.token, chat.id) }
+        }
+    }
+
     @Test fun renameAndDeleteFromSidebarPreservesRemoteReply() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))

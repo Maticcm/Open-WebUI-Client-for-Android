@@ -11,7 +11,7 @@ Android remains the release baseline. The virtual iPhone can create and reopen s
 The next milestone focuses on reliable sign-in, chat, attachments, voice and appearance. Advanced workspace, administration, collaboration and full upstream parity remain longer-term work. Counts distinguish implemented behavior from verified journeys.
 
 <!-- core-metrics:start -->
-**Core beta: 37/37 implemented; 23/37 verified.** This priority subset is distinct from the full parity inventory below.
+**Core beta: 37/37 implemented; 25/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
 
 <!-- core-checks:start -->
@@ -39,8 +39,8 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 - [ ] Cancel client stream · CHAT-04.01 · implemented
 - [ ] Cancel backend task · CHAT-04.02 · implemented
 - [x] Full-text server search · CHAT-12.03 · verified
-- [ ] Rename conversation · CHAT-14.01 · implemented
-- [ ] Delete conversation · CHAT-14.02 · implemented
+- [x] Rename conversation · CHAT-14.01 · verified
+- [x] Delete conversation · CHAT-14.02 · verified
 
 **Messages and attachments**
 
@@ -71,13 +71,13 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 70/632 | 11.08% |
-| UI completion | 69/632 | 10.92% |
+| Verified feature parity | 77/632 | 12.18% |
+| UI completion | 76/632 | 12.03% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 97/632 | 15.35% |
-| Multiplatform portability | 46/632 | 7.28% |
+| Automated test coverage | 101/632 | 15.98% |
+| Multiplatform portability | 52/632 | 8.23% |
 
-70 VERIFIED · 101 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+77 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -151,7 +151,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Core chat and conversation management (22/102 verified)</summary>
+<details><summary>Core chat and conversation management (29/102 verified)</summary>
 
 - [x] Create saved conversation · CHAT-01.01 · verified
 - [x] Reopen saved conversation · CHAT-01.02 · verified
@@ -207,13 +207,13 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [x] Matching snippets · CHAT-12.04 · verified
 - [ ] Generate title using task model · CHAT-13.01 · implemented
 - [ ] Generate tags · CHAT-13.02 · missing
-- [ ] Rename conversation · CHAT-14.01 · implemented
-- [ ] Delete conversation · CHAT-14.02 · implemented
-- [ ] Pin chat · CHAT-15.01 · implemented
-- [ ] Unpin chat · CHAT-15.02 · implemented
-- [ ] Archive chat · CHAT-15.03 · implemented
-- [ ] Restore archived chat · CHAT-15.04 · implemented
-- [ ] Search loaded archive · CHAT-15.05 · implemented
+- [x] Rename conversation · CHAT-14.01 · verified
+- [x] Delete conversation · CHAT-14.02 · verified
+- [x] Pin chat · CHAT-15.01 · verified
+- [x] Unpin chat · CHAT-15.02 · verified
+- [x] Archive chat · CHAT-15.03 · verified
+- [x] Restore archived chat · CHAT-15.04 · verified
+- [x] Search loaded archive · CHAT-15.05 · verified
 - [x] Mark read · CHAT-15.06 · verified
 - [x] Mark unread · CHAT-15.07 · verified
 - [ ] Archive all · CHAT-15.08 · missing

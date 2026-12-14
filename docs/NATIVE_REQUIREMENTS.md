@@ -108,13 +108,13 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CHAT-12.04 | Matching snippets | V | V | V | SearchUi | K | search-native.mp4 and search-refined.mp4, matching body opened on device |
 | CHAT-13.01 | Generate title using task model | I | I | - | API | - | v0.14 rename dialog, fixture title-suggestion-success.png. Real provider, v0.13 and motion remain open |
 | CHAT-13.02 | Generate tags | M | M | - | - | - | No native flow |
-| CHAT-14.01 | Rename conversation | I | I | - | - | - | See family |
-| CHAT-14.02 | Delete conversation | I | I | - | - | - | See family |
-| CHAT-15.01 | Pin chat | I | I | - | History | - | See family |
-| CHAT-15.02 | Unpin chat | I | I | - | - | - | See family |
-| CHAT-15.03 | Archive chat | I | I | - | History | - | See family |
-| CHAT-15.04 | Restore archived chat | I | I | - | History | - | See family |
-| CHAT-15.05 | Search loaded archive | I | I | - | - | - | See family |
+| CHAT-14.01 | Rename conversation | V | V | - | ChatBeta | K | renameAndDeleteFromSidebarPreservesRemoteReply on Pixel 10 API 37.2, Open WebUI 0.14.0. Renamed a disposable chat while a second client added a reply. Reload confirmed the new title and remote reply ID. See queue-20261214/flags.log. |
+| CHAT-14.02 | Delete conversation | V | V | - | ChatBeta | K | renameAndDeleteFromSidebarPreservesRemoteReply on Pixel 10 API 37.2, Open WebUI 0.14.0. Cancelled deletion, reloaded, then confirmed deletion. Verified loss of access and absence in server history. See queue-20261214/flags.log. |
+| CHAT-15.01 | Pin chat | V | V | - | ChatBeta | K | sidebarFlagsPreserveSavedConversation on Pixel 10 API 37.2, Open WebUI 0.14.0. Pinned via long press. Reload verified pinned, original IDs and text. See queue-20261214/flags.log. |
+| CHAT-15.02 | Unpin chat | V | V | - | ChatBeta | K | sidebarFlagsPreserveSavedConversation on Pixel 10 API 37.2, Open WebUI 0.14.0. Unpinned via long press. Reload verified unpinned, original IDs and text. See queue-20261214/flags.log. |
+| CHAT-15.03 | Archive chat | V | V | - | ChatBeta | K | sidebarFlagsPreserveSavedConversation on Pixel 10 API 37.2, Open WebUI 0.14.0. Archived via long press. Verified removal from history, server flag and presence in Archived. See queue-20261214/flags.log. |
+| CHAT-15.04 | Restore archived chat | V | V | - | ChatBeta | K | sidebarFlagsPreserveSavedConversation on Pixel 10 API 37.2, Open WebUI 0.14.0. Restored through the archive menu. Verified active history, server flag, original IDs and text. See queue-20261214/flags.log. |
+| CHAT-15.05 | Search loaded archive | V | V | - | ChatBeta | - | sidebarFlagsPreserveSavedConversation on Pixel 10 API 37.2, Open WebUI 0.14.0. Filtered a loaded archive by a non-match then a unique title fragment. Verified disappearance and return. See queue-20261214/flags.log. |
 | CHAT-15.06 | Mark read | V | V | P | Read | K | read-confirm.mp4 and expedition-read.json, v0.14 server confirmation after open |
 | CHAT-15.07 | Mark unread | V | V | P | Unread | K | read-actions.mp4, v0.14 restart and read-confirm.mp4 |
 | CHAT-15.08 | Archive all | M | M | - | - | - | No native flow |

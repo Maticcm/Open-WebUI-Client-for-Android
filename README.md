@@ -49,7 +49,7 @@ You need Android 7.0 or later and a reachable Open WebUI server with password lo
 The counts below cover Android. Track [iPhone progress](docs/PLATFORMS.md) separately or check the [latest core sync](https://github.com/Maticcm/OpenWebUI-Mobile/actions/workflows/sync-core.yml).
 
 <!-- core-metrics:start -->
-**Core beta: 37/37 implemented; 23/37 verified.** This priority subset is distinct from the full parity inventory below.
+**Core beta: 37/37 implemented; 25/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
 
 Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are still in development. The counts below are generated from the [acceptance ledger](docs/NATIVE_REQUIREMENTS.md).
@@ -58,13 +58,13 @@ Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are st
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 70/632 | 11.08% |
-| UI completion | 69/632 | 10.92% |
+| Verified feature parity | 77/632 | 12.18% |
+| UI completion | 76/632 | 12.03% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 97/632 | 15.35% |
-| Multiplatform portability | 46/632 | 7.28% |
+| Automated test coverage | 101/632 | 15.98% |
+| Multiplatform portability | 52/632 | 8.23% |
 
-70 VERIFIED · 101 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+77 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Automated test coverage counts requirements linked to tests. Portability counts requirements with shared Kotlin implementations. [See the technical matrix](docs/NATIVE_FEATURE_PARITY.md) for definitions and evidence.

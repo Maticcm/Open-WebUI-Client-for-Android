@@ -8,18 +8,20 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 | Measure | Checks | Share |
 |---|---:|---:|
 | Functional implementation | 171/632 | 27.06% |
-| Verified feature parity | 70/632 | 11.08% |
-| UI completion | 69/632 | 10.92% |
+| Verified feature parity | 77/632 | 12.18% |
+| UI completion | 76/632 | 12.03% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 97/632 | 15.35% |
-| Multiplatform portability | 46/632 | 7.28% |
+| Automated test coverage | 101/632 | 15.98% |
+| Multiplatform portability | 52/632 | 8.23% |
 
-70 VERIFIED · 101 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+77 VERIFIED · 94 IMPLEMENTED · 22 PARTIAL · 437 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
 
 ## Active work
+
+- CHAT-14.01–02 and CHAT-15.01–05 passed twice on the disposable Pixel 10 against 0.14.0. See queue-20261214/flags.log and flags-video.log. The recording flags.mp4 covers the context menu, archive search and rename, ending before deletion. Server assertions cover the full flows. No motion credit assigned.
 
 - CHAT-06.02 passed with the slow queue fixture. The draft test initially timed out closing the sheet after screenshot capture. Entering the draft immediately after reorder and rerunning without capture verified that the server received only the original turn. See [iPhone audit](IOS_AUDIT.md) for separate iOS gates.
 
