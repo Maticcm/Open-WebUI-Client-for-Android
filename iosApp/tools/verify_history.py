@@ -35,6 +35,22 @@ def verify(record, prompts, model):
     return len(seen)
 
 
+def lab_client():
+    client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    headers = {"Content-Type": "application/json"}
+
+    def fetch(path, payload=None):
+        data = json.dumps(payload).encode() if payload is not None else None
+        req = urllib.request.Request("http://127.0.0.1:18080/api/v1/" + path, data=data, headers=headers)
+        with client.open(req, timeout=15) as response:
+            return json.load(response)
+
+    login = fetch("auths/signin", {"email": os.environ["OWUI_LAB_EMAIL"],
+                                   "password": os.environ.get("OWUI_LAB_PASSWORD") or getpass.getpass()})
+    headers["Authorization"] = "Bearer " + login["token"]
+    return fetch
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("first")
@@ -44,18 +60,7 @@ def main():
     parser.add_argument("--title", help="Current title if the test chat has been renamed")
     parser.add_argument("--collection", choices=("recent", "pinned", "archived"), default="recent")
     args = parser.parse_args()
-    client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    headers = {"Content-Type": "application/json"}
-
-    def fetch(path, payload=None):
-        data = json.dumps(payload).encode() if payload else None
-        req = urllib.request.Request("http://127.0.0.1:18080/api/v1/" + path, data=data, headers=headers)
-        with client.open(req, timeout=15) as response:
-            return json.load(response)
-
-    login = fetch("auths/signin", {"email": os.environ["OWUI_LAB_EMAIL"],
-                                   "password": os.environ.get("OWUI_LAB_PASSWORD") or getpass.getpass()})
-    headers["Authorization"] = "Bearer " + login["token"]
+    fetch = lab_client()
     route = {"recent": "chats/?include_folders=true&page=1", "pinned": "chats/pinned",
              "archived": "chats/archived?page=1"}[args.collection]
     rows = fetch(route)

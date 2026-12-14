@@ -25,6 +25,27 @@ python -B $tool logs
 - `logs` filters the last MiB of each guest serial and emulator error log in `%LOCALAPPDATA%/vphone-windows/phone`. Set `VPHONE_VM` to use another phone directory. Keep logs and captures private and redact sensitive information before sharing.
 - `python -B iosApp/tools/test_vphone.py` runs offline mocked tests. Record the archive digest, app state, screenshots and outcomes separately for real VM and physical device checks.
 
+## Concurrent edits from a second session
+
+Use the isolated test app, the local Open WebUI 0.14 server and the fixture model.
+Set `OWUI_LAB_EMAIL` to the disposable account used on the phone. The tool asks
+for its password or reads `OWUI_LAB_PASSWORD` from the process environment.
+It connects only to loopback and refuses redirects.
+
+1. Generate a fresh marker with `$marker = [guid]::NewGuid().ToString("N").Substring(0,12)`.
+2. On the phone, send `Meeting check <marker>` in a new saved chat, replacing
+   `<marker>` with those 12 characters. Wait for the deterministic reply.
+3. Type `Can we move it to Friday?` and leave it unsent.
+4. Run `python -B iosApp/tools/review_draft.py edit $marker`. This changes the
+   title and original reply of the unique synthetic chat. It checks the original
+   title, message contents, model and two-node graph before writing.
+5. Tap Send once. Capture the updated title, cancellation message, retained
+   draft and review notice. Run `python -B iosApp/tools/review_draft.py review $marker`.
+   Expect two nodes. There should be no new message on the server.
+6. Tap Send again and wait for completion. Run
+   `python -B iosApp/tools/review_draft.py sent $marker`. Expect exactly four
+   linked nodes, including the edited reply and one copy of the draft.
+
 ## Code and clipboard check
 
 Open a saved **Show the reading demo** reply from the disposable fixture server.

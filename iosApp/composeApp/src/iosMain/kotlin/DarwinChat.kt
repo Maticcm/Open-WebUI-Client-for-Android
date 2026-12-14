@@ -325,7 +325,15 @@ internal class DarwinChat(persist: Boolean = true) {
         val saved = if (temporary) {
             val base = previous ?: Conversation("temporary", "Temporary chat", emptyList())
             base.copy(messages = base.messages + prompt, modelId = model.id)
-        } else append(previous, prompt, model.id)
+        } else try {
+            append(previous, prompt, model.id)
+        } catch (changed: ConversationChanged) {
+            // Only a preflight conflict is safe to reconcile automatically. Never
+            // replace a local assistant reply after an uncertain write.
+            if (previous?.id != changed.latest.id || account !== user) throw changed
+            current.update { it.reviewChangedChat(changed.latest) }
+            return@request
+        }
         if (!temporary && previous == null) drafts.remove("")
         val messages = saved.messages
         val assistant = ChatMessage(NSUUID().UUIDString, Role.ASSISTANT, "", modelId = model.id)
@@ -400,6 +408,13 @@ internal class DarwinChat(persist: Boolean = true) {
             replyJob = null
         }
     }
+}
+
+internal fun ClientState.reviewChangedChat(latest: Conversation): ClientState {
+    if (conversation?.id != latest.id || conversation?.unconfirmedReply == true) return this
+    // Keep the live editor and model selection, including text added during the read.
+    return copy(conversation = latest,
+        notice = "This chat changed. Review your draft before sending.")
 }
 
 private suspend fun HttpResponse.readReplies(emit: (List<ReplyEvent>) -> Unit) {

@@ -30,6 +30,8 @@ import androidx.compose.ui.semantics.Role as SemanticRole
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.*
@@ -473,7 +475,14 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
                 }
             }
         }
-        state.notice?.let { Label(it, 15, strong = true, modifier = Modifier.padding(8.dp)) }
+        state.notice?.let { notice ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                SystemGlyph("info.circle", Ink.current.copy(alpha = PhoneStyle.secondary), 17)
+                Label(notice, 15, modifier = Modifier.weight(1f))
+            }
+        }
         val ink = Ink.current
         var focused by remember { mutableStateOf(false) }
         val outline = RoundedCornerShape(PhoneStyle.composer)
