@@ -40,7 +40,8 @@ internal fun ReplyFiles(message: ChatMessage) {
     val service = LocalServerFiles.current ?: return
     var selected by remember(service, message.id) { mutableStateOf<String?>(null) }
     message.attachments.distinctBy { it.id }.forEach { attachment ->
-        MenuAction(attachment.name, { selected = attachment.id }, Glyph.File)
+        val image = attachment.isImage || attachment.outputMedia == OutputMedia.IMAGE
+        MenuAction(attachment.name, { selected = attachment.id }, if (image) Glyph.Image else Glyph.File)
     }
     val id = selected ?: return
     if (message.attachments.none { it.id == id }) return
@@ -65,6 +66,7 @@ internal fun ReplyFiles(message: ChatMessage) {
                 failed -> MenuAction("File unavailable. Try again", { attempt++ }, Glyph.Refresh)
                 file == null -> FileHint("Checking access…")
                 else -> {
+                    if (file.attachment.isImage && service.canDownload) ServerImagePreview(service, file)
                     FileHint(file.description())
                     if (service.canDownload) FileTransferActions(service, file)
                 }
@@ -175,7 +177,10 @@ private fun FileDetails(files: ServerFiles, file: ServerFile, state: ClientState
             val content = preview
             when {
                 !ready -> FileHint(if (file.failed) "Processing failed." else "Still processing. Refresh the list to check again.")
-                file.attachment.isImage -> FileHint(file.description())
+                file.attachment.isImage -> {
+                    if (files.canDownload) ServerImagePreview(files, file)
+                    FileHint(file.description())
+                }
                 failed -> MenuAction("Couldn’t load preview. Try again", { attempt++ }, Glyph.Refresh)
                 content == null -> FileHint("Loading preview…")
                 content.isBlank() -> FileHint("No extracted text available.")

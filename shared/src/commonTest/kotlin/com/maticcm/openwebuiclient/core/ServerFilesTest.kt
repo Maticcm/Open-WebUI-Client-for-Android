@@ -5,6 +5,29 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class ServerFilesTest {
+    @Test fun assistantMediaOnlyResolvesLocalFileRoutes() {
+        val raw = Json.parseToJsonElement("""{"id":"chat","title":"Test","chat":{"messages":[
+            {"id":"reply","role":"assistant","content":"","files":[
+                {"type":"image","url":"/api/v1/files/asset-1/content?download=true"},
+                {"type":"image","url":"https://other.invalid/api/v1/files/foreign/content"},
+                {"type":"image","url":"/api/v1/files/../content"},
+                {"type":"video","url":"data:video/mp4,abc"},
+                {"type":"file","url":"/api/v1/files/doc/content#page=1","name":"report.pdf"}
+            ]}]}}""").jsonObject
+        val files = raw.readConversationGraph { null }.messages.single().attachments
+        assertEquals(listOf("asset-1", "doc"), files.map { it.id })
+        assertEquals(JsonPrimitive("image"), files.first().chatFile()["type"])
+        assertEquals(JsonPrimitive("/api/v1/files/asset-1/content"), files.first().chatFile()["url"])
+        assertEquals("report.pdf", files.last().name)
+    }
+
+    @Test fun metadataCannotRedirectToAnotherFile() = runTest {
+        val files = ServerFiles { _, _, _, _ ->
+            Json.parseToJsonElement("""{"id":"other","filename":"other.png"}""")
+        }
+        assertFailsWith<IllegalStateException> { files.detail("original") }
+    }
+
     @Test fun transferRejectsTruncationOrUnexpectedExtraBytes() = runTest {
         val file = ServerFile(ChatAttachment("one", "output.bin", "application/octet-stream"), 3, false)
         for (size in 2..4) {

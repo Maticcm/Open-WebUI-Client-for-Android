@@ -24,6 +24,7 @@ import com.maticcm.openwebuiclient.ui.LocalServerFiles
 import com.maticcm.openwebuiclient.ui.OpenWebUiApp
 import java.util.UUID
 import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -119,6 +120,85 @@ class ServerFilesLabTest {
         }
         launchAndDismiss("Save to device", "documentsui")
         launchAndDismiss("Share file", "intentresolver")
+    }
+
+    @Test fun previewServerImage() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(context)
+        val saved = runBlocking { store.load() }
+        val active = saved.profiles.single { it.id == saved.activeId }
+        val server = active.endpoint
+        check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+        val owner = runBlocking { checkNotNull(store.loadSession(active)) }
+        val api = OpenWebUiApi()
+        val tag = UUID.randomUUID().toString().take(8)
+        val name = "Mark-$tag.png"
+        val bitmap = android.graphics.Bitmap.createBitmap(2048, 1024, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.drawColor(android.graphics.Color.LTGRAY)
+        checkNotNull(context.getDrawable(R.drawable.client_mark)).apply {
+            setBounds(640, 128, 1408, 896)
+            draw(canvas)
+        }
+        val bytes = java.io.ByteArrayOutputStream().use {
+            check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            it.toByteArray()
+        }
+        bitmap.recycle()
+        val upload = runBlocking {
+            api.uploadAttachment(server, owner.token, AttachmentInput(name, "image/png", bytes)) {}
+        }
+        try {
+            val files = ServerFiles(transfer = { path, write -> api.downloadFile(server, path, owner.token, write) }) {
+                path, query, payload, delete -> api.request(server, path, owner.token, query, payload, delete)
+            }
+            val message = buildJsonObject {
+                put("id", "reply")
+                put("role", "assistant")
+                put("content", "Here is the image.")
+                put("files", buildJsonArray {
+                    add(buildJsonObject {
+                        put("type", "image")
+                        put("url", "/api/v1/files/${upload.id}/content")
+                    })
+                })
+            }
+            val chat = buildJsonObject {
+                put("id", "sample")
+                put("title", "Image test")
+                put("chat", buildJsonObject { put("messages", JsonArray(listOf(message))) })
+            }.readConversationGraph { null }
+            val appearance = if (InstrumentationRegistry.getArguments().getString("fileTheme") == "light")
+                Appearance.LIGHT else Appearance.DARK
+            val model = ChatModel("fixture-model", "Fixture")
+            compose.setContent {
+                CompositionLocalProvider(LocalServerFiles provides files) {
+                    OpenWebUiApp(ClientState(destination = Destination.CHAT, selectedModel = model, models = listOf(model),
+                        activeProfile = active, fileUploadAllowed = true, appearance = appearance, conversation = chat)) {}
+                }
+            }
+            fun awaitImage() {
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithContentDescription("Preview of $name").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithContentDescription("Preview of $name").assertIsDisplayed()
+            }
+            click("View image")
+            awaitImage()
+            inspect("image")
+            compose.onNodeWithContentDescription("Close ${name.lowercase()}").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("Share file").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithContentDescription("Attach files").performClick()
+            click("My files")
+            compose.onNodeWithContentDescription("Search files").performTextReplacement(tag)
+            click(name)
+            awaitImage()
+            inspect("library")
+            check(context.cacheDir.listFiles().orEmpty().none { it.name.startsWith("preview-") && it.extension == "img" })
+        } finally {
+            runBlocking { api.request(server, listOf("api", "v1", "files", upload.id), owner.token, delete = true) }
+        }
     }
 
     @Test fun listPreviewRenameReuseDelete() {
