@@ -29,6 +29,6 @@ This independent project is unaffiliated with the Open WebUI team. [Open WebUI](
 
 ## Support the project
 
-If this app is useful to you, you can support its development on Ko-fi.
+Support development on [Ko-fi](https://ko-fi.com/maticcukimikeln) with a gift of any amount. Monthly supporters (€2.99/month) and lifetime supporters (€10 or more once) can get [eligible builds](https://github.com/Maticcm/OpenWebUI-Mobile/blob/main/docs/SUPPORTER_PROGRAM.md) about 3–7 days early, with a one-time thank-you. Every feature stays free. Critical security and stability fixes go to everyone immediately.
 
 <a href="https://ko-fi.com/maticcukimikeln"><img src="https://storage.ko-fi.com/cdn/brandasset/v2/support_me_on_kofi_red.png" width="210" alt="Support me on Ko-fi"></a>

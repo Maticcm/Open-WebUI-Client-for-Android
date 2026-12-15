@@ -66,31 +66,40 @@ jobs:
           video = Path(folder, "iphone-launch.mp4")
           sim = ["xcrun", "simctl"]
           subprocess.run([*sim, "ui", device, "appearance", "light"], check=True)
-          recorder = subprocess.Popen([*sim, "io", device, "recordVideo", str(video)])
-          try:
-              time.sleep(2)
-              response = subprocess.check_output(
-                  [*sim, "launch", device, "com.maticcm.openwebuiclient"], text=True, timeout=60)
-              pid = int(response.split()[-1])
-              time.sleep(5)
-              if recorder.poll() is not None:
-                  raise RuntimeError("Simulator recording ended before launch")
-          finally:
-              recorder.send_signal(signal.SIGINT)
+          # A cold simulator may still be starting its video service after install.
+          log = Path(folder, "recording.log")
+          with log.open("wb") as stream:
+              recorder = subprocess.Popen([*sim, "io", device, "recordVideo", str(video)],
+                                          stdout=stream, stderr=subprocess.STDOUT)
               try:
-                  result = recorder.wait(timeout=30)
-              except subprocess.TimeoutExpired:
-                  recorder.kill()
-                  recorder.wait()
-                  raise
-          if result not in (0, -signal.SIGINT, 130) or not video.stat().st_size:
-              raise RuntimeError(f"Simulator recording failed ({result})")
+                  deadline = time.monotonic() + 60
+                  while recorder.poll() is None and time.monotonic() < deadline:
+                      if b"Recording started" in log.read_bytes():
+                          break
+                      time.sleep(.25)
+                  response = subprocess.check_output(
+                      [*sim, "launch", device, "com.maticcm.openwebuiclient"], text=True, timeout=60)
+                  pid = int(response.split()[-1])
+                  time.sleep(8)
+              finally:
+                  ended_early = recorder.poll() is not None
+                  if not ended_early:
+                      recorder.send_signal(signal.SIGINT)
+                  try:
+                      result = recorder.wait(timeout=45)
+                  except subprocess.TimeoutExpired:
+                      recorder.kill()
+                      result = recorder.wait()
+                  print(log.read_text(errors="replace"))
           for mode in ("light", "dark"):
               if mode == "dark":
                   subprocess.run([*sim, "ui", device, "appearance", mode], check=True)
                   time.sleep(5)
               os.kill(pid, 0)
               subprocess.run([*sim, "io", device, "screenshot", f"{folder}/iphone-{mode}.png"], check=True)
+          # Preserve screenshots even when video capture failed.
+          if ended_early or result not in (0, -signal.SIGINT, 130) or not video.is_file() or not video.stat().st_size:
+              raise RuntimeError(f"Simulator recording failed ({result})")
           PY
       - name: Verify edition-specific first launch in both appearances
         run: |

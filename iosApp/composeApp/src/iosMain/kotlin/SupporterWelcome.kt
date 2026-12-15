@@ -65,10 +65,10 @@ private fun Appreciation(ink: Color, paper: Color, reduced: Boolean, proceed: ()
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             AppMark(ink, reveal(reduced, delayMs = 0, zoom = .12f))
             Spacer(Modifier.height(20.dp))
-            BasicText("Thank you for supporting OpenWebUI Mobile.",
+            BasicText("Thank you for supporting\nOpenWebUI Mobile.",
                 reveal(reduced, 70).semantics { heading() },
-                style = TextStyle(color = ink, fontWeight = FontWeight.Bold, fontSize = 30.sp,
-                    letterSpacing = (-.65).sp, lineHeight = 36.sp, textAlign = TextAlign.Center))
+                style = TextStyle(color = ink, fontWeight = FontWeight.Bold, fontSize = 25.sp,
+                    letterSpacing = (-.65).sp, lineHeight = 31.sp, textAlign = TextAlign.Center))
             Spacer(Modifier.height(16.dp))
             BasicText("Your contribution helps keep this app independent, open source and free for everyone. I’m grateful you’re part of it.",
                 reveal(reduced, 130).widthIn(max = 330.dp),
