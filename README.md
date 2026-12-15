@@ -75,9 +75,9 @@ Beta 2 adds encrypted drafts, background replies on compatible servers and multi
 | UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 147/632 | 23.26% |
-| Multiplatform portability | 98/632 | 15.51% |
+| Multiplatform portability | 99/632 | 15.66% |
 
-121 VERIFIED · 92 IMPLEMENTED · 26 PARTIAL · 391 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+121 VERIFIED · 92 IMPLEMENTED · 27 PARTIAL · 390 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Automated test coverage counts requirements linked to tests. Portability counts requirements with shared Kotlin implementations. [See the technical matrix](docs/NATIVE_FEATURE_PARITY.md) for definitions and evidence.

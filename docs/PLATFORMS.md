@@ -7,6 +7,12 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## Account access on vphone
+
+On 15 December 2026 the isolated ARM64 build in run 20261215-223059 reached Open WebUI 0.14.0 after explicit HTTP consent. A new synthetic account received pending approval, and a subsequent sign-in correctly stayed outside chat. Evidence includes http-consent.jpg, discovered.jpg, registered.jpg and signin-pending.jpg. The regular unsigned build in run 20261215-224102 identified the server and rendered the revised grouped registration fields (regular-discovery.jpg and regular-register.jpg). These are local captures. Both builds used the allowlisted shared source from c0bb3d8.
+
+The regular build used iOS source be528a4. Its IPA SHA-256 is `31b83d741acef348684f768d9d3699e18c1ccb1ddea7597284a64c0f758bfe14`. Neither HTTP nor the isolated test app exercises Keychain restoration. HTTPS, signed-device storage, provider sign-in, MFA, permission changes and session controls still require paired verification.
+
 ## iPhone chat actions and upload recovery
 
 Run 20261215-215036 used [af821df](https://github.com/Maticcm/OpenWebUI-Mobile/commit/af821df) app sources and core 60504e5. Unsigned local-test IPA SHA-256 `a2c8e256c9f92280dc9712be7f483e55422923e5d933e4614da0d04bf6718ea9`. All 43 tooling tests passed.
@@ -195,12 +201,12 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 41/632 | 6.49% |
-| Runtime verified | 30/632 | 4.75% |
+| Implementation | 59/632 | 9.34% |
+| Runtime verified | 32/632 | 5.06% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
 | Automated coverage | 13/632 | 2.06% |
-| Verified against implemented Android features | 30/213 | 14.08% |
+| Verified against implemented Android features | 32/213 | 15.02% |
 | Matched cross-platform comparisons | 0/213 | 0.00% |
 <!-- ios-coverage:end -->
 

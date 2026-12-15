@@ -8,6 +8,36 @@ Use the IDs in [Native requirements](NATIVE_REQUIREMENTS.md). Missing rows are u
 | CONNECT-01.06 | V | P | - | - | - | [Run 20261214-154226](PLATFORMS.md#private-network-sign-in). The access-controlled LAN proxy required the URL prefix. Signed in, fetched models and reopened all three turns through it. |
 | AUTH-01.01 | V | P | - | - | - | [Run 20261214-154226](PLATFORMS.md#private-network-sign-in). Password sign-in from the regular ARM64 application to Open WebUI 0.14.0 succeeded on both the guest alias and prefixed LAN endpoint. |
 | AUTH-01.02 | P | P | - | - | - | SessionStore and restore. Keychain access unavailable on vphone. |
+| ACCT-02.01 | I | P | - | - | - | AccountPassword submits current and new passwords and requests sign-out. |
+| ACCT-06.01 | I | P | - | - | - | AccountApiKeys displays the single key hint exposed by Open WebUI. |
+| ACCT-06.02 | I | P | - | - | - | AccountApiKeys supports creation and secret reveal. |
+| ACCT-06.03 | I | P | - | - | - | AccountApiKeys checks key identity before deletion. |
+| AUTH-01.03 | P | P | - | - | - | DarwinChat checks identity on foreground and renews stored browser sessions. |
+| AUTH-01.04 | I | P | - | - | - | HTTPS token entry validates identity before session storage. |
+| AUTH-01.05 | P | P | - | - | - | HTTPS API key entry uses the identity endpoint. Restricted key routes need server testing. |
+| AUTH-02.01 | I | P | - | - | - | Registration form uses server flags, password confirmation and pending approval handling. |
+| AUTH-02.03 | V | P | - | - | - | Open WebUI 0.14.0 returned pending after signup and denied a subsequent login. Run 20261215-223059, registered.jpg and signin-pending.jpg. |
+| AUTH-03.01 | I | P | - | - | - | Discovery and LDAP login use server feature flags. |
+| AUTH-03.02 | P | P | - | - | - | PhoneBrowserAuth opens Safari with a PKCE challenge and loopback return. Provider test pending. |
+| AUTH-04.01 | I | P | - | - | - | MfaRepository recognizes enrollment, verification and reset challenges. |
+| AUTH-04.02 | I | P | - | - | - | MfaRepository verifies an authenticator or single-use code. |
+| AUTH-04.03 | I | P | - | - | - | Manual setup key, confirmation and recovery code display. |
+| AUTH-04.04 | I | P | - | - | - | Operator reset token and single-use recovery flow. |
+| AUTH-04.05 | I | P | - | - | - | Replace an enrolled factor and regenerate codes. |
+| AUTH-05.01 | P | P | - | - | - | DarwinChat.disconnect clears the chosen account and its draft store. |
+| AUTH-05.02 | P | P | - | - | - | DarwinChat attempts server sign-out or browser grant revocation. |
+| AUTH-05.03 | I | P | - | - | - | AccountSessions lists refresh-backed sessions for the authenticated user. |
+| AUTH-05.04 | I | P | - | - | - | AccountSessions confirms revocation and reloads the device list. |
+| AUTH-06.01 | P | P | - | - | - | Foreground identity refresh checks account ID and chat grants. |
+| CONNECT-01.01 | P | P | - | - | - | PhoneProfiles and SessionStore store HTTPS profiles in Keychain. |
+| CONNECT-01.02 | P | P | - | - | - | DarwinChat.switchProfile checks stored identity before switching. |
+| CONNECT-01.03 | P | P | - | - | - | PhoneProfiles asks for confirmation before removing the selected account. |
+| CONNECT-01.04 | V | P | - | - | - | PhoneDiscovery detected Open WebUI 0.14.0 at the guest alias. See run 20261215-223059. |
+| CONNECT-01.07 | P | P | - | - | - | SessionStore binds HTTPS profiles to server and user. Entitled-device validation required. |
+| CONNECT-01.08 | P | P | - | - | - | Draft storage uses a Keychain profile scope. Account-switch test pending. |
+| CONNECT-02.01 | I | P | - | - | - | ServerInformationRepository reads authenticated config. |
+| CONNECT-02.02 | P | P | - | - | - | Server information displays instance name and metadata. Custom assets remain unverified. |
+| CONNECT-02.03 | I | P | - | - | - | Server information displays release notes when supplied. |
 | MODEL-01.01 | I | P | - | - | - | DarwinChat.open, 13 December fixture catalog. |
 | MODEL-01.02 | V | P | - | - | - | Run 20261214-090300 models.jpg, temp-reply.jpg and back.jpg. Selected fixture-notes, sent a turn and reopened a saved chat with fixture-model. |
 | CHAT-03.01 | I | P | - | - | - | DarwinChat.readReplies. Incremental delivery needs device evidence. |

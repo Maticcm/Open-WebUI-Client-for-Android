@@ -47,7 +47,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | AUTH-05.04 | Revoke another session | I | P | - | - | K | AccountSessions confirms revocation and reloads the device list. Android c0bb3d8. Paired runtime checks pending. |
 | AUTH-05.05 | Approve new session | M | M | - | - | - | No native flow |
 | AUTH-06.01 | Refresh identity grants | P | P | - | - | - | Chat permissions only, no global refresh |
-| AUTH-06.02 | Handle access change event | M | M | - | - | - | No native flow |
+| AUTH-06.02 | Handle access change event | P | P | - | - | K | Shared ChatChangesTest checks access:updated isolation. Android reloads grants and models. Live server mutation still needs paired testing. |
 | AUTH-06.03 | Distinguish blocked model from unavailable provider | M | M | - | - | - | No native flow |
 
 ## CHAT

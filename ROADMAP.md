@@ -81,9 +81,9 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 147/632 | 23.26% |
-| Multiplatform portability | 98/632 | 15.51% |
+| Multiplatform portability | 99/632 | 15.66% |
 
-121 VERIFIED · 92 IMPLEMENTED · 26 PARTIAL · 391 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+121 VERIFIED · 92 IMPLEMENTED · 27 PARTIAL · 390 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -153,7 +153,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Revoke another session · AUTH-05.04 · implemented
 - [ ] Approve new session · AUTH-05.05 · missing
 - [ ] Refresh identity grants · AUTH-06.01 · partial
-- [ ] Handle access change event · AUTH-06.02 · missing
+- [ ] Handle access change event · AUTH-06.02 · partial
 - [ ] Distinguish blocked model from unavailable provider · AUTH-06.03 · missing
 
 </details>
