@@ -453,7 +453,7 @@ internal class ClientViewModel(
                 val fileId = current.attachmentProgress?.fileId
                 work?.cancel()
                 update { it.copy(draftAttachments = it.draftAttachments.filterNot { file -> file.processing && file.id == fileId },
-                    attachmentError = "Upload canceled. Choose the file again to retry.") }
+                    attachmentError = if (fileId == null) "Upload canceled. Choose the file again to retry." else null) }
             }
             is ClientAction.ResumeProcessing -> resumeProcessing(action.fileId)
             ClientAction.RetryRecording -> {
@@ -477,9 +477,7 @@ internal class ClientViewModel(
                 }
             }
             is ClientAction.AttachFiles -> attachFiles(action)
-            is ClientAction.RemoveDraftAttachment -> if (!current.isBusy) {
-                update { it.copy(draftAttachments = it.draftAttachments.filterNot { file -> file.id == action.id }) }
-            }
+            is ClientAction.RemoveDraftAttachment -> update { it.removeDraftFile(action.id) }
             is ClientAction.SelectModel -> if (!current.isBusy) {
                 current.models.find { it.id == action.id }?.let { model ->
                     val unchanged = current.selectedModel?.id == model.id
@@ -1291,8 +1289,7 @@ internal class ClientViewModel(
     }
 
     private fun resumeProcessing(id: String) {
-        val file = current.processingFile?.takeIf { it.id == id } ?: return
-        if (current.isBusy || current.pendingUserSave || current.isTemporary || !current.fileUploadAllowed) return
+        val file = current.processingRetry(id) ?: return
         authenticated { profile, session ->
             update { it.copy(attachmentError = null,
                 attachmentProgress = AttachmentProgress(file.name, AttachmentStage.PROCESSING, id)) }
@@ -1314,7 +1311,7 @@ internal class ClientViewModel(
         val terminal = error is AttachmentProcessingFailed || (error is ApiException && error.status == 404)
         val reason = if (terminal) failure(error) else "Check processing again when the server is ready."
         val message = "${file.name} · $reason"
-        update { it.copy(attachmentError = message,
+        update { it.copy(attachmentError = message, processingErrorId = file.id.takeUnless { terminal },
             draftAttachments = if (terminal) it.draftAttachments - file else it.draftAttachments) }
         return message
     }
@@ -2006,6 +2003,10 @@ internal class ClientViewModel(
                 else changed
             if (next.recordingUploadFailed && (next.attachmentError == null || recordingRetry?.matches(next) != true))
                 next.copy(recordingUploadFailed = false, attachmentError = null)
+            else if (next.processingErrorId != null && (next.attachmentError == null ||
+                    next.draftAttachments.none { it.processing && it.id == next.processingErrorId } ||
+                    (next.processingErrorId == state.processingErrorId && next.attachmentError != state.attachmentError)))
+                next.copy(processingErrorId = null)
             else next
         }
         if (!before.sameEditor(current)) catalogJob?.cancel()

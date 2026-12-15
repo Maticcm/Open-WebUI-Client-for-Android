@@ -162,9 +162,9 @@ internal fun ChatScreen(
         }
     }
     val pendingFile = state.processingFile
-    LaunchedEffect(state.captureSessionId, state.conversation?.id, pendingFile?.id, state.isBusy) {
-        if (pendingFile != null && !state.isBusy && state.attachmentError == null && state.fileUploadAllowed &&
-            !state.pendingUserSave && !state.isTemporary) {
+    val retryAvailable = pendingFile != null && state.processingRetry(pendingFile.id) != null
+    LaunchedEffect(state.captureSessionId, state.conversation?.id, pendingFile?.id, retryAvailable) {
+        if (pendingFile != null && retryAvailable && state.attachmentError == null) {
             onAction(ClientAction.ResumeProcessing(pendingFile.id))
         }
     }
@@ -361,7 +361,7 @@ internal fun ChatScreen(
             focusRequester = focusRequester,
             focused = editorFocused,
             onEditorFocus = { editorFocused = it },
-            canAttach = !state.isBusy,
+            canAttach = !state.isBusy && !state.pendingUserSave,
             attachments = state.draftAttachments,
             onRemove = { onAction(ClientAction.RemoveDraftAttachment(it)) },
             progress = state.attachmentProgress,
@@ -1116,7 +1116,8 @@ private fun Composer(
                         color = if (attachmentError != null && progress == null) colors.error else colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    if (progress != null) IconAction(Glyph.Close, "Cancel upload", onCancelUpload)
+                    if (progress != null) IconAction(Glyph.Close,
+                        if (progress.fileId == null) "Cancel upload" else "Remove ${progress.name} from draft", onCancelUpload)
                     else if (attachmentError != null) IconAction(Glyph.Close, "Dismiss attachment error", onDismissAttachmentError)
                 }
             }

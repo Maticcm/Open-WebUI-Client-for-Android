@@ -148,6 +148,7 @@ data class ClientState(
     val attachmentProgress: AttachmentProgress? = null,
     val recordingUploadFailed: Boolean = false,
     val attachmentError: String? = null,
+    val processingErrorId: String? = null,
     val isSending: Boolean = false,
     val isBusy: Boolean = false,
     val awaitingBrowser: Boolean = false,
@@ -171,6 +172,17 @@ data class ClientState(
     val activeServerRuns: Int? get() = serverRuns?.ids?.size
     val canAttachFiles: Boolean get() = !isTemporary && fileUploadAllowed && selectedModel?.let { it.fileUpload != false } == true
     val processingFile: ChatAttachment? get() = draftAttachments.firstOrNull { it.processing }
+    fun processingRetry(id: String): ChatAttachment? {
+        if (isBusy || pendingUserSave || !canAttachFiles) return null
+        return draftAttachments.firstOrNull { it.processing && it.id == id }
+    }
+
+    fun removeDraftFile(id: String): ClientState {
+        if (isBusy || draftAttachments.none { it.id == id }) return this
+        return copy(draftAttachments = draftAttachments.filterNot { it.id == id },
+            attachmentError = attachmentError.takeUnless { processingErrorId == id },
+            processingErrorId = processingErrorId.takeUnless { it == id })
+    }
     val canAttachImages: Boolean get() = canAttachFiles && processingFile == null && selectedModel?.vision != false
     val attachmentsSupported: Boolean get() =
         draftAttachments.isEmpty() || (processingFile == null && canAttachFiles && (canAttachImages || draftAttachments.none { it.isImage }))

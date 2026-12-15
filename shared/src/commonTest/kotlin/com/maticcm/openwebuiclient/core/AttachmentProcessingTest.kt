@@ -7,6 +7,26 @@ import kotlin.test.*
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AttachmentProcessingTest {
+    @Test fun retryAndRemovalUseReceiptIdentityEvenWhenNamesMatch() {
+        val first = ChatAttachment("one", "notes.txt", "text/plain", processing = true)
+        val second = first.copy(id = "two")
+        val editor = ClientState(selectedModel = ChatModel("model", "Model"), fileUploadAllowed = true,
+            draftAttachments = listOf(first, second), draft = "Keep this",
+            attachmentError = "Try again", processingErrorId = second.id)
+        assertEquals(second, editor.processingRetry(second.id))
+        assertNull(editor.processingRetry("other"))
+        assertNull(editor.copy(fileUploadAllowed = false).processingRetry(second.id))
+        assertNull(editor.copy(isBusy = true).processingRetry(second.id))
+        assertNull(editor.copy(pendingUserSave = true).processingRetry(second.id))
+        assertEquals("Try again", editor.removeDraftFile(first.id).attachmentError)
+        val remaining = editor.removeDraftFile(second.id)
+        assertNull(remaining.attachmentError)
+        assertNull(remaining.processingErrorId)
+        assertEquals("Keep this", remaining.draft)
+        assertEquals(first, remaining.processingFile)
+        assertFalse(remaining.attachmentsSupported)
+    }
+
     @Test fun onlyCompletedReceiptsCanBeSent() {
         val file = ChatAttachment("receipt", "document.txt", "text/plain", processing = true)
         val editor = ClientState(selectedModel = ChatModel("model", "Model"), fileUploadAllowed = true,

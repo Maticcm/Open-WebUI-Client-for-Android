@@ -2,6 +2,12 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## Retry individual documents · 15 December 2026
+
+The Android composer now checks the selected receipt even if another document is waiting ahead of it. Removing an accepted file detaches it from the draft. The server may continue processing it. Shared tests distinguish same-name files by ID and check permission, busy and uncertain-save guards.
+
+On the disposable Pixel 10 API 37.2, run `DocumentRetryLabTest` with `chatBetaLab=true` against the signed-in Open WebUI 0.14.0 lab. Optional `inspectRetry=true` pauses for visual inspection. After two real uploads the fixture injected a disconnect at each receipt. Retry on b.txt checked b first. The app resumed a.txt and the fixture held its result until removal. The encrypted draft retained the text and ready b.txt alone. Send became enabled. The reviewed dark screenshot showed separate retry and remove controls and the failure identified b.txt. Server logs showed two POSTs, two status GETs and two cleanup DELETEs, all HTTP 200. No repeated upload. All 12 NativeChatUiTest cases, 144 shared and 130 Android unit tests passed. Saved-chat recovery and process loss before the receipt write remain open.
+
 ## Document receipt recovery · 15 December 2026
 
 The Android client stores a processing file ID in the encrypted editor for its signed-in session. Send, background queueing and voice submission require ready attachments. Opening the editor resumes a status GET. A transient failure leaves the file available for rechecking or removal. Completed files retain their original ID. The client does not persist raw upload bytes in this recovery record.

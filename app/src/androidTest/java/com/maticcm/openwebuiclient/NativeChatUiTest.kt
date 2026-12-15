@@ -11,6 +11,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.maticcm.openwebuiclient.core.ChatModel
+import com.maticcm.openwebuiclient.core.ChatAttachment
+import com.maticcm.openwebuiclient.core.AttachmentProgress
+import com.maticcm.openwebuiclient.core.AttachmentStage
 import com.maticcm.openwebuiclient.core.queueDraft
 import com.maticcm.openwebuiclient.core.restoreQueued
 import com.maticcm.openwebuiclient.core.ClientAction
@@ -25,6 +28,40 @@ import org.junit.Test
 
 class NativeChatUiTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun pendingDocumentsRetryIndividuallyAndBlockSendUntilResolved() {
+        val model = ChatModel("fixture", "Fixture")
+        val first = ChatAttachment("one", "a.txt", "text/plain", processing = true)
+        val second = first.copy(id = "two", name = "b.txt")
+        var state by mutableStateOf(ClientState(
+            activeProfile = ServerProfile("fixture", "Fixture", ServerEndpoint("https://test.invalid")),
+            models = listOf(model), selectedModel = model, destination = Destination.CHAT,
+            draft = "Keep this", fileUploadAllowed = true, draftAttachments = listOf(first, second),
+            attachmentError = "Try again", processingErrorId = second.id,
+        ))
+        val actions = mutableListOf<ClientAction>()
+        compose.setContent { OpenWebUiApp(state) { actions.add(it) } }
+        compose.onNodeWithContentDescription("Send message").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Check processing for b.txt").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(ClientAction.ResumeProcessing(second.id)), actions)
+            state = state.copy(isBusy = true, attachmentError = null, processingErrorId = null,
+                attachmentProgress = AttachmentProgress(second.name, AttachmentStage.PROCESSING, second.id))
+        }
+        compose.onNodeWithContentDescription("Remove b.txt from draft").performClick()
+        compose.runOnIdle {
+            assertEquals(ClientAction.CancelUpload, actions.last())
+            state = state.copy(isBusy = false, attachmentProgress = null).removeDraftFile(second.id)
+        }
+        compose.waitUntil(5_000) { actions.lastOrNull() == ClientAction.ResumeProcessing(first.id) }
+        compose.onNodeWithContentDescription("Remove a.txt").performClick()
+        compose.runOnIdle {
+            assertEquals(ClientAction.RemoveDraftAttachment(first.id), actions.last())
+            state = state.removeDraftFile(first.id)
+        }
+        compose.onNodeWithText("Keep this").assertExists()
+        compose.onNodeWithContentDescription("Send message").assertIsEnabled()
+    }
 
     @Test fun recoveryControlsAppearOnlyAfterAnUncertainSave() {
         val model = ChatModel("fixture", "Fixture")
