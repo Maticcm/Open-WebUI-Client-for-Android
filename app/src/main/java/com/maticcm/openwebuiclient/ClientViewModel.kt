@@ -817,6 +817,7 @@ internal class ClientViewModel(
     }
 
     private fun browserSignIn() {
+        if (!current.signInCapabilities.browserEnabled) return
         val profile = current.activeProfile ?: return
         val sessions = browserSessions ?: return
         val launch = openBrowser ?: return

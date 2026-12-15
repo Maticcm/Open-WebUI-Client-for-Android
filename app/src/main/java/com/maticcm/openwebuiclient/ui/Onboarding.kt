@@ -312,7 +312,7 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
         val hasForm = capabilities.passwordEnabled || capabilities.ldapEnabled
         if (!profile.endpoint.allowInsecure) TokenSignIn(state, onAction)
         if (!hasForm) state.notice?.let { SetupNotice(it) }
-        InkButton("Continue in browser", {
+        if (capabilities.browserEnabled) InkButton("Continue in browser", {
             focus.clearFocus()
             password = ""
             onAction(ClientAction.BrowserSignIn)
@@ -321,7 +321,7 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
             else Modifier
         ), leading = Glyph.Link, enabled = !state.isBusy, filled = !hasForm)
         if (!hasForm) return@SetupPage
-        Spacer(Modifier.height(12.dp))
+        if (capabilities.browserEnabled) Spacer(Modifier.height(12.dp))
         InkField(email, { email = it.take(254) }, if (ldap) "Username" else "Email", Modifier.fillMaxWidth(), autofill = ContentType.Username,
             readOnly = state.isBusy, keyboardOptions = KeyboardOptions(keyboardType = if (ldap) KeyboardType.Text else KeyboardType.Email, imeAction = ImeAction.Next))
         Spacer(Modifier.height(16.dp))

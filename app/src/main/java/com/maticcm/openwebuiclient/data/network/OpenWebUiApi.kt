@@ -40,6 +40,7 @@ import com.maticcm.openwebuiclient.core.RegistrationRequest
 import com.maticcm.openwebuiclient.core.RegistrationResult
 import com.maticcm.openwebuiclient.core.parseRegistrationResult
 import com.maticcm.openwebuiclient.core.registrationCapabilities
+import com.maticcm.openwebuiclient.core.signInMethods
 import com.maticcm.openwebuiclient.core.SignInCapabilities
 import com.maticcm.openwebuiclient.core.isRasterAttachmentType
 import com.maticcm.openwebuiclient.core.awaitAttachmentProcessing
@@ -201,6 +202,7 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
 
     private fun validateSignInConfiguration(config: JsonObject) {
         val features = config.nested("features")
+        if (config.signInMethods().browserEnabled) return
         val problem = when {
             config.boolean("onboarding") == true && features?.boolean("enable_ldap") != true &&
                 !config.registrationCapabilities().available ->
@@ -225,12 +227,7 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
             throw failure
         }
         validateSignInConfiguration(config)
-        val features = config.nested("features")
-        return SignInCapabilities(
-            passwordEnabled = features?.boolean("enable_login_form") ?: true,
-            ldapEnabled = features?.boolean("enable_ldap") == true,
-            registration = config.registrationCapabilities(),
-        )
+        return config.signInMethods()
     }
 
     private suspend fun probeResource(server: ServerEndpoint, resource: String): JsonObject = try {

@@ -264,6 +264,16 @@ class OpenWebUiApiTest {
     }
 
     @Test
+    fun browserSessionSupportControlsGatewayAndFederatedLogin() = runBlocking {
+        for (restriction in listOf(""""auth_trusted_header":true""", """"enable_login_form":false""")) {
+            backend.enqueue(json("""{"features":{$restriction,"auth_sessions":true}}"""))
+            assertEquals(SignInCapabilities(false, false, browserEnabled = true), api.signInCapabilities(lab()))
+        }
+        backend.enqueue(json("""{"features":{"auth_sessions":false},"oauth":{"providers":{"oidc":"SSO"}}}"""))
+        assertEquals(SignInCapabilities(), api.signInCapabilities(lab()))
+    }
+
+    @Test
     fun publicSignInCapabilitiesRespectLdapOnlyAndLegacyDefaults() = runBlocking {
         backend.enqueue(json("""{"features":{"enable_ldap":true,"enable_login_form":false}}"""))
         assertEquals(SignInCapabilities(passwordEnabled = false, ldapEnabled = true), api.signInCapabilities(lab()))

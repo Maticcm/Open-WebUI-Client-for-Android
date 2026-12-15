@@ -78,7 +78,7 @@ class LdapSignInUiTest {
         compose.setContent {
             OpenWebUiTheme(Appearance.DARK) {
                 Surface(Modifier.fillMaxSize()) {
-                    SignInScreen(ClientState(activeProfile = profile, signInCapabilities = SignInCapabilities(false, false))) {
+                    SignInScreen(ClientState(activeProfile = profile, signInCapabilities = SignInCapabilities(false, false, browserEnabled = true))) {
                         actions.add(it)
                     }
                 }

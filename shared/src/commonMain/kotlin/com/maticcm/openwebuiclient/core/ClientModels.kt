@@ -28,6 +28,7 @@ data class SignInCapabilities(
     val passwordEnabled: Boolean = true,
     val ldapEnabled: Boolean = false,
     val registration: RegistrationCapabilities = RegistrationCapabilities(),
+    val browserEnabled: Boolean = false,
 )
 // These types deliberately avoid generated toString methods: state, authorization
 // codes, PKCE verifiers and refresh tokens must not appear in logs.
