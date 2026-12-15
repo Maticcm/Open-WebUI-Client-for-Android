@@ -7,6 +7,14 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## iPhone Photos
+
+Run 20261215-135553 used [9da4605](https://github.com/Maticcm/OpenWebUI-Mobile/commit/9da4605) app sources on 60504e5. Unsigned local-test IPA SHA-256 `3552600a93c23cfbb2ddfa34edaea5340827c50b5bbf9c13f216a476665c9e55`. The app uses PHPicker for selected images with the remaining attachment count as its limit. On vphone, save an 800 × 600 PNG to Photos, tap the paperclip, choose Upload from Photos, select the image and send a uniquely titled prompt to fixture-model on Open WebUI 0.14.0.
+
+Run `python iosApp/tools/verify_import.py GENERATED_NAME.png --photo ORIGINAL.png --prompt "UNIQUE TITLE"` on ios with synthetic lab credentials. For Photo-2BDD2444.png the independent download matched the original SHA-256, the message contained its ID and the provider acknowledged a data image input. This checks transport only. Physical iPhones, HEIC conversion, large iCloud items and actual vision inference need more testing.
+
+Inspected photo-menu.jpg, photo-picker-loaded.jpg, photo-send.mp4, photo-post.jpg, photo-dark.jpg, photo-dark-select.jpg and photo-dark-cancel.jpg in phone-files. Cancelling preserved the chat. The compact attachment row still uses a generic glyph and generated name. No guest crash or fatal marker appeared. All 39 tooling tests passed.
+
 ## iPhone Files import
 
 Run 20261215-133919 exercised the implementation in [df93a8f](https://github.com/Maticcm/OpenWebUI-Mobile/commit/df93a8f), shared revision 60504e5. The xcross ARM64 local-test build had SHA-256 `4c3b4ebc56f7b045b9ed32b37664c5b4413db5d159d32f9373dad28024779f3a`. This isolated HTTP fixture build is unsuitable for distribution.
@@ -171,12 +179,12 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 35/632 | 5.54% |
-| Runtime verified | 28/632 | 4.43% |
+| Implementation | 36/632 | 5.70% |
+| Runtime verified | 29/632 | 4.59% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
 | Automated coverage | 12/632 | 1.90% |
-| Verified against implemented Android features | 28/199 | 14.07% |
+| Verified against implemented Android features | 29/199 | 14.57% |
 | Matched cross-platform comparisons | 0/199 | 0.00% |
 <!-- ios-coverage:end -->
 
