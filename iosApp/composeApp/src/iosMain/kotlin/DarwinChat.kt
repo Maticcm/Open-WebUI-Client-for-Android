@@ -3,6 +3,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.*
+import io.ktor.client.request.forms.*
+import io.ktor.client.plugins.onUpload
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.utils.io.readUTF8Line
@@ -178,6 +180,59 @@ internal class DarwinChat(persist: Boolean = true) {
 
     private suspend fun permissions(server: ServerEndpoint, user: Account) =
         http.get(server.baseUrl + "/api/v1/auths/") { bearerAuth(user.token) }.payload().chatPermissions()
+
+    /** Bound before Files opens so a delayed picker cannot upload under another session. */
+    fun documentUploader(): suspend (AttachmentInput, (String) -> Unit) -> Unit {
+        val owner = checkNotNull(account)
+        val state = current.value
+        val server = checkNotNull(state.activeProfile).endpoint
+        val attach = attachmentPicker()
+        fun validate() {
+            val now = current.value
+            if (owner !== account || state.conversation?.id != now.conversation?.id ||
+                state.selectedModel?.id != now.selectedModel?.id || !now.canAttachFiles || now.isBusy ||
+                now.draftAttachments.size >= MaxDraftAttachments)
+                throw ApiException(null, "Reopen Files for the current conversation.")
+        }
+        return { input, progress ->
+            validate()
+            val photo = isRasterAttachmentType(input.contentType)
+            if (photo && !current.value.canAttachImages)
+                throw ApiException(null, "Choose a model that supports images.")
+            if (!permissions(server, owner).uploadFiles)
+                throw ApiException(403, "This account cannot upload files.")
+            validate()
+            val base = server.baseUrl + "/api/v1/files/"
+            val response = http.submitFormWithBinaryData(base, formData {
+                append("file", input.bytes, Headers.build {
+                    append(HttpHeaders.ContentType, input.contentType)
+                    append(HttpHeaders.ContentDisposition, "filename=\"" + input.name.replace('"', '_') + "\"")
+                })
+            }) {
+                bearerAuth(owner.token)
+                parameter("process", !photo)
+                onUpload { sent, total ->
+                    if (total != null && total > 0) progress("Uploading " + (sent * 100 / total) + "%")
+                }
+            }.payload()
+            val id = response.getValue("id").jsonPrimitive.content
+            require(id.matches(Regex("[a-zA-Z0-9_-]{1,128}")))
+            validate()
+            if (!photo) {
+                progress("Processing")
+                val status = (response["data"] as? JsonObject)?.get("status")?.jsonPrimitive?.contentOrNull
+                awaitAttachmentProcessing(status) {
+                    validate()
+                    http.get(base + id + "/process/status") { bearerAuth(owner.token) }
+                        .payload()["status"]?.jsonPrimitive?.contentOrNull
+                }
+            }
+            validate()
+            val file = serverFiles().detail(id)
+            validate()
+            if (!attach(file)) throw ApiException(null, "Uploaded. Open My files to attach it.")
+        }
+    }
 
     fun serverFiles(): ServerFiles {
         val owner = checkNotNull(account)

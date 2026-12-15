@@ -7,6 +7,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.maticcm.openwebuiclient.core.ChatAttachment
+import com.maticcm.openwebuiclient.core.AttachmentInput
+import com.maticcm.openwebuiclient.core.MaxDraftAttachments
 import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.canReuse
 import androidx.compose.foundation.layout.*
@@ -52,6 +54,7 @@ internal fun DraftFiles(files: List<ChatAttachment>, enabled: Boolean, remove: (
 
 @Composable
 internal fun FilePanel(files: ServerFiles, state: ClientState, attach: (ServerFile) -> Boolean,
+                       upload: suspend (AttachmentInput, (String) -> Unit) -> Unit,
                        back: (() -> Unit)?, close: () -> Unit) {
     val host = LocalUIViewController.current
     val scope = rememberCoroutineScope()
@@ -93,13 +96,19 @@ internal fun FilePanel(files: ServerFiles, state: ClientState, attach: (ServerFi
             }
             Label(selected?.name ?: "My files", if (selected == null) 23 else 17,
                 strong = true, modifier = Modifier.weight(1f), lines = 2)
-            if (selected == null) Control(Symbol.FileRefresh) { revision++ }
+            if (selected == null) Control(Symbol.FileRefresh, !busy) { revision++ }
             else Control(Symbol.FileActions, !busy) {
                 host.fileActions(selected) { change(selected, it) }
             }
             Control(Symbol.Close, !busy, close)
         }
-        if (selected == null) SearchField(query, "Search files") { query = it.take(255) }
+        if (selected == null) {
+            SearchField(query, "Search files") { query = it.take(255) }
+            if (state.canAttachFiles) UploadFromFiles(
+                remaining = MaxDraftAttachments - state.draftAttachments.size, upload = upload,
+                onBusy = { busy = it }, refresh = { revision++ }, close = close,
+            )
+        }
         key(files, query.trim(), revision) {
             val scroll = rememberLazyListState()
             var offset by remember { mutableIntStateOf(0) }
@@ -125,7 +134,7 @@ internal fun FilePanel(files: ServerFiles, state: ClientState, attach: (ServerFi
             if (selected == null) {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = scroll) {
                     items(rows, key = { it.id }) { row ->
-                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                        Row(Modifier.fillMaxWidth().clickable(enabled = !busy, role = Role.Button) {
                             host.view.endEditing(true)
                             selection = row
                         }.heightIn(min = 54.dp).padding(10.dp), verticalAlignment = Alignment.CenterVertically,

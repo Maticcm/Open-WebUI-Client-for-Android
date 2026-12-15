@@ -293,7 +293,7 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
     if (panel == Panel.Files && state.destination == Destination.CHAT) {
         val files = remember(chat, state.activeProfile) { chat.serverFiles() }
         val attach = remember(files) { chat.attachmentPicker() }
-        FilePanel(files, state, attach, if (initial == Panel.Files) null else ({ panel = Panel.History }), ::close)
+        FilePanel(files, state, attach, remember(files) { chat.documentUploader() }, if (initial == Panel.Files) null else ({ panel = Panel.History }), ::close)
         return
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 12.dp)) {

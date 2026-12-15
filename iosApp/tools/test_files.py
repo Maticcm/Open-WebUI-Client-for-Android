@@ -48,3 +48,26 @@ class FileProbeTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check()
             item["files"] = saved
+
+    def test_import_must_match_each_extracted_document_and_both_attachment_lists(self):
+        from verify_import import check, fixtures
+        docs = fixtures("1234abcd")
+        rows = [dict(filename=name, id=str(i)) for i, name in enumerate(docs)]
+        files = [{"id": row["id"]} for row in rows]
+        user = dict(role="user", content="Meeting", id="u", files=files)
+        answer = dict(role="assistant", content="OK", id="a", parentId="u", model="fixture-model")
+        chat = dict(files=files, history=dict(currentId="a", messages=dict(u=user, a=answer)))
+
+        def run(items, texts):
+            fetch = Mock(side_effect=[items, *[dict(content=text) for text in texts],
+                                      [dict(title="Meeting", id="c")], dict(id="c", chat=chat)])
+            check(fetch, "1234abcd", "Meeting")
+
+        run(rows, docs.values())
+        with self.assertRaises(ValueError):
+            run(rows * 2, docs.values())
+        with self.assertRaises(ValueError):
+            run(rows, reversed(list(docs.values())))
+        user["files"] = files[:1]
+        with self.assertRaises(ValueError):
+            run(rows, docs.values())
