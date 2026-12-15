@@ -1,6 +1,6 @@
 package com.maticcm.openwebuiclient.core
 
-data class ChatAttachment(val id: String, val name: String, val contentType: String) {
+data class ChatAttachment(val id: String, val name: String, val contentType: String, val processing: Boolean = false) {
     val isImage: Boolean get() = contentType in RasterImageTypes
 }
 
@@ -13,7 +13,9 @@ fun interface AttachmentSource {
 
 enum class AttachmentStage { UPLOADING, PROCESSING }
 
-data class AttachmentProgress(val name: String, val stage: AttachmentStage)
+data class AttachmentProgress(val name: String, val stage: AttachmentStage, val fileId: String? = null)
+
+class AttachmentProcessingFailed : ApiException(null, "The server could not process this file.")
 
 /** Check the upload receipt first, then each response including the last allowed poll. */
 suspend fun awaitAttachmentProcessing(initial: String?, poll: suspend () -> String?) {
@@ -21,7 +23,7 @@ suspend fun awaitAttachmentProcessing(initial: String?, poll: suspend () -> Stri
     for (attempt in 0..60) {
         when (status) {
             "completed" -> return
-            "failed" -> throw ApiException(null, "The server could not process this file.")
+            "failed" -> throw AttachmentProcessingFailed()
             "not_found" -> throw ApiException(404, "This file is no longer available.")
         }
         if (attempt == 60) break

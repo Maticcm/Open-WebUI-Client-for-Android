@@ -170,9 +170,10 @@ data class ClientState(
 ) {
     val activeServerRuns: Int? get() = serverRuns?.ids?.size
     val canAttachFiles: Boolean get() = !isTemporary && fileUploadAllowed && selectedModel?.let { it.fileUpload != false } == true
-    val canAttachImages: Boolean get() = canAttachFiles && selectedModel?.vision != false
+    val processingFile: ChatAttachment? get() = draftAttachments.firstOrNull { it.processing }
+    val canAttachImages: Boolean get() = canAttachFiles && processingFile == null && selectedModel?.vision != false
     val attachmentsSupported: Boolean get() =
-        draftAttachments.isEmpty() || (canAttachFiles && (canAttachImages || draftAttachments.none { it.isImage }))
+        draftAttachments.isEmpty() || (processingFile == null && canAttachFiles && (canAttachImages || draftAttachments.none { it.isImage }))
 }
 
 data class TitleSuggestion(val chatId: String, val title: String? = null, val error: String? = null)
@@ -204,6 +205,7 @@ sealed interface ClientAction {
     data object SignOut : ClientAction
     data object DismissNotice : ClientAction
     data object CancelUpload : ClientAction
+    data class ResumeProcessing(val fileId: String) : ClientAction
     data class RemovePendingTurn(val turn: PendingTurn, val generation: Long) : ClientAction
     data class SendInBackground(val chatId: String?, val parentId: String?, val generation: Long) : ClientAction
     data class QueueOnServer(val chatId: String, val parentId: String, val generation: Long) : ClientAction
@@ -298,8 +300,9 @@ interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
         server: ServerEndpoint,
         token: String,
         file: AttachmentInput,
-        onProcessing: () -> Unit,
+        onProcessing: suspend (ChatAttachment) -> Unit,
     ): ChatAttachment
+    suspend fun awaitUploadedFile(server: ServerEndpoint, token: String, fileId: String, initial: String? = null)
     suspend fun suggestTitle(server: ServerEndpoint, token: String, model: String, messages: List<ChatMessage>): String
     suspend fun activeRuns(server: ServerEndpoint, token: String, chatId: String): ServerRuns
     suspend fun cancelServerRuns(server: ServerEndpoint, token: String, expected: ServerRuns)

@@ -7,6 +7,15 @@ import kotlin.test.*
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AttachmentProcessingTest {
+    @Test fun onlyCompletedReceiptsCanBeSent() {
+        val file = ChatAttachment("receipt", "document.txt", "text/plain", processing = true)
+        val editor = ClientState(selectedModel = ChatModel("model", "Model"), fileUploadAllowed = true,
+            draftAttachments = listOf(file))
+        assertFalse(editor.attachmentsSupported)
+        assertFalse(editor.canAttachImages)
+        assertTrue(editor.copy(draftAttachments = listOf(file.copy(processing = false))).attachmentsSupported)
+    }
+
     @Test fun receiptCanFinishWithoutPolling() = runTest {
         awaitAttachmentProcessing("completed") { error("unexpected poll") }
         assertFailsWith<ApiException> { awaitAttachmentProcessing("failed") { error("unexpected poll") } }
