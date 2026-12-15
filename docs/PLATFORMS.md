@@ -7,6 +7,23 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## iPhone account files
+
+The Chats sheet on `ios` opens My files through the folder icon. Run 20261215-120028 used the ARM64 local-test build from local revision `7135e13` with [synced core b9b968b](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49518564491), vphone on Windows and Open WebUI 0.14.0. SHA-256 `b59ceddc37fd751b6fb819f477f1204bdcccd59c4f2b690efbcb8683c4f56d56`. The app upgraded in place and ran as PID 392.
+
+The light-theme run showed an account file list, a single matching workshop file after search, and the complete two-sentence preview. The [independent verifier](https://github.com/Maticcm/OpenWebUI-Mobile/blob/ios/iosApp/tools/verify_files.py) checked the original ID, renamed file and text. Cancelling deletion retained the file. After confirmation the filtered list was empty and a fresh GET returned 404. Reviewed the local recording `phone-files/files-entry.mp4` and screenshots from search through deletion. No guest crash report appeared. The 123 captured samples over 26.67 s describe the recording only.
+
+Run 20261215-121258 used the same core with local revision `9153986`. The [published iOS changes](https://github.com/Maticcm/OpenWebUI-Mobile/commit/a14b888) have the same iosApp tree after replaying both commits onto the next automatic sync. Both variants of the private executable passed search, text preview, native action menu, rename, refresh, cancelled deletion and confirmed deletion. Separate API sessions checked each synthetic ID. The dark recording `files-actions.mp4` captured 67 samples in 28.75 seconds. No crash reports or fatal log markers appeared.
+
+| Private vphone archive | PID | SHA-256 |
+|---|---:|---|
+| Local test, light | 573 | `489c97b035d3771d6d6c6cdb9a7c3e2bb09c2d64f56cd588e64749b1bddaab43` |
+| Dark appearance override | 356 | `8e4ef55a21eebc366059b36196799fadd5fd419b526d12fd3b68f124f1fe281f` |
+
+Run 20261215-122552 retested the [revised menu](https://github.com/Maticcm/OpenWebUI-Mobile/commit/7c528f4) on [shared core d1174c7](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49523356045). Compared all allowlisted files with the canonical commit. The unsigned light lab IPA had SHA-256 `4278c4e0245d9b922e918d9daa34562cc1d89172fe1e4b5e576d2df53d3c70fa`. PID 369 loaded the account library. Search, rename and confirmed deletion passed with independent API checks. Removing the duplicate popover title eliminated the split filename extension. The confirmation still named the file. The guest reported no crashes.
+
+This evidence covers account files and extracted text. It excludes device upload, sending attachments, binary preview, transfers, large collections, physical devices, VoiceOver and motion certification. The guest audio backend failed during boot. The file test did not require audio.
+
 ## iPhone draft storage
 
 [ff11301](https://github.com/Maticcm/OpenWebUI-Mobile/commit/ff11301) uses shared core b224cb2. Saved HTTPS sessions associate one random file identifier with the device-only Keychain record. The iPhone client requests complete file protection and excludes the draft folder from backups. Temporary chats, HTTP sign-ins and sessions without Keychain access never persist editor text. The snapshot limit is 2 MB. Termination before a write finishes may lose recent edits.
@@ -135,12 +152,12 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 24/632 | 3.80% |
-| Runtime verified | 18/632 | 2.85% |
+| Implementation | 28/632 | 4.43% |
+| Runtime verified | 22/632 | 3.48% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
-| Automated coverage | 7/632 | 1.11% |
-| Verified against implemented Android features | 18/198 | 9.09% |
+| Automated coverage | 10/632 | 1.58% |
+| Verified against implemented Android features | 22/198 | 11.11% |
 | Matched cross-platform comparisons | 0/198 | 0.00% |
 <!-- ios-coverage:end -->
 

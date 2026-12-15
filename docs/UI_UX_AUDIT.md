@@ -1,5 +1,11 @@
 # Open WebUI Client 2.0 interaction audit
 
+## File browser review · 15 December 2026
+
+On the disposable Pixel 10 API 37.2, the composer menu opened My files. Both appearances showed the filename and size below search, selectable extracted text on the detail sheet, a filename field above the keyboard and a destructive confirmation naming the affected file. During repeated testing the text preview sometimes stayed on the loading label after HTTP 200. Keeping its loading state in the sheet fixed the observed case across four consecutive runs. The assistant action sheet now shows a readable file type and size. PNG previews in chat and the library preserved a 2:1 test image in both themes.
+
+The first [iPhone file review](PLATFORMS.md#iphone-account-files) found that Rename and Delete competed with the preview. The follow-up design moves them behind a native action sheet, keeps a separate destructive confirmation and retains the current search on return. Large text, iPad popover placement, screen reader behavior and physical-device frame pacing remain open.
+
 **Independent baseline review · 12 December 2026 · Android · local `v2.0`**
 
 **Release decision — fail.** A user can reach password sign-in, choose a model, send a document, read a real Ollama response and open voice controls. The baseline needs stronger isolation between chats during recording and deletion. Several required upstream workflows still have no native entry point. Keep development and device testing open. Reassess after the fixes and recordings below.

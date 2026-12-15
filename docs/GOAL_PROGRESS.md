@@ -2,6 +2,12 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## File library handoff · 15 December 2026
+
+Android commits b9b968b, 5ccdd81 and d1174c7 added account files, transfers and sampled image previews. Android CI passed and the sync workflow delivered d1174c7 to ios as 04e2841. The iPhone work in 65a3fc8, a14b888 and 7c528f4 adds the account browser, text preview and native actions. [Three vphone runs](PLATFORMS.md#iphone-account-files) exercised the live Open WebUI 0.14.0 server. The final unsigned local-test IPA ran with the latest synchronized core. All 36 iOS tooling tests passed. No public release was produced.
+
+Next, bring attachment submission to the iPhone composer with the shared permission and model checks. Test transfer of a provider-generated file on Android. Continue tracking the [release blockers](DEFECT_BACKLOG.md) separately, including draft isolation, voice interruptions and frame pacing.
+
 ## Image previews · 15 December 2026
 
 Run `ServerFilesLabTest#previewServerImage` with the same lab arguments as the file transfer suite. The test uploads a 2048 × 1024 PNG of the bundled app mark to Open WebUI 0.14.0. It opens a synthetic assistant image reference and the account search result, checks the preview semantics and verifies temporary file removal. Inspected both paths on the disposable Pixel 10 API 37.2 in light and dark. Server-local media references retain their type and ID. The client never follows a model-provided image URL to fetch the preview. Preview downloads are capped at 16 MiB and decoded off the main thread with sampling. External URLs, older Android decoders, video playback and actual provider generation remain unverified. Debug and instrumentation builds, 150 shared tests and 130 Android unit tests passed.
