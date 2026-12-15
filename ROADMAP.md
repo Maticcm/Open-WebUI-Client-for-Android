@@ -1,6 +1,6 @@
 # Road to V2
 
-Beta 1 focuses on connecting a server and completing a text conversation. The [technical matrix](docs/NATIVE_FEATURE_PARITY.md) defines the acceptance criteria. The [ledger](docs/NATIVE_REQUIREMENTS.md) records the evidence for each check.
+[Android Beta 2](https://github.com/Maticcm/OpenWebUI-Mobile/releases/tag/v2.0.0-beta.2) adds encrypted drafts, background replies, photo selection and voice controls. The [technical matrix](docs/NATIVE_FEATURE_PARITY.md) defines the acceptance criteria. The [ledger](docs/NATIVE_REQUIREMENTS.md) records the evidence for each check.
 
 ## Parallel development
 
@@ -89,6 +89,7 @@ Counts cover applicable acceptance checks. Test coverage counts checks linked to
 ## Milestones
 
 - [x] Beta 1 readiness. Verify password onboarding, streaming, recovery and reopening server history on Android.
+- [x] [Beta 2 upgrade](docs/GOAL_PROGRESS.md#android-beta-2). Preserve the Beta 1 session and chat history, send a follow-up, attach a document and check voice controls.
 - [ ] Next betas. Expand authentication, attachment, voice and model coverage. Reproduce community reports on native Android.
 - [ ] Feature-complete beta. Implement all applicable workflows and resolve blocked integrations.
 - [ ] Release candidate. Verify every applicable check, audit accessibility and security, and rehearse signed updates.

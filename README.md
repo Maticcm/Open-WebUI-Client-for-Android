@@ -4,13 +4,13 @@
 <h1 align="center">Open WebUI Mobile</h1>
 <p align="center">Your Open WebUI conversations, at home on Android.</p>
 <p align="center">
-  <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/tag/v2.0.0-beta.1"><img src="https://img.shields.io/badge/version-2.0.0--beta.1-555555?style=flat" alt="Version 2.0.0 beta 1"></a>
+  <a href="https://github.com/Maticcm/OpenWebUI-Mobile/releases/tag/v2.0.0-beta.2"><img src="https://img.shields.io/badge/version-2.0.0--beta.2-555555?style=flat" alt="Version 2.0.0 beta 2"></a>
   <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases"><img src="https://img.shields.io/github/downloads/Maticcm/Open-WebUI-Client-for-Android/total?color=555555&amp;style=flat" alt="Total GitHub release downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-555555?style=flat" alt="GPL version 3 license"></a>
   <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/actions/workflows/android.yml"><img src="https://github.com/Maticcm/Open-WebUI-Client-for-Android/actions/workflows/android.yml/badge.svg?branch=main" alt="Android build status"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/tag/v2.0.0-beta.1"><img src="https://img.shields.io/badge/Download-Beta%201-222222?style=for-the-badge" alt="Download Beta 1"></a>
+  <a href="https://github.com/Maticcm/OpenWebUI-Mobile/releases/tag/v2.0.0-beta.2"><img src="https://img.shields.io/badge/Download-Beta%202-222222?style=for-the-badge" alt="Download Beta 2"></a>
 </p>
 <p align="center">
   <a href="#quick-start">Quick start</a> · <a href="#development-status">Status</a> · <a href="ROADMAP.md">Roadmap</a> · <a href="#build-and-contribute">Contribute</a>
@@ -45,13 +45,13 @@ In Android development builds, tap **+ → Choose images** to pick photos or **+
 
 On Open WebUI 0.14, development builds can keep a text response running while you switch chats or close the app. Type your message, tap **+** and choose **Send in background**. The conversation list shows active replies.
 
-Current development builds include 14 palette options including custom HEX accents and Android dynamic colors. You can reset colors and appearance without changing your reading preferences. **Continue in browser** supports server-managed sign-in. We tested Chrome with Dex OIDC on Open WebUI 0.13.5 and 0.14.0. Return to the app after the browser confirms sign-in. These additions are not part of the published Beta 1 APK.
+Beta 2 offers 14 color options including custom HEX accents and Android dynamic colors. You can reset colors and appearance without changing your reading preferences. **Continue in browser** supports server-managed sign-in. We tested Chrome with Dex OIDC on Open WebUI 0.13.5 and 0.14.0. Return to the app after the browser confirms sign-in.
 
 ## Quick start
 
-You need Android 7.0 or later and a reachable Open WebUI server with password login and an available model. Beta testing used Open WebUI 0.14.0.
+You need Android 7.0 or later and a reachable Open WebUI server with password login and an available model. Beta testing used Open WebUI 0.14.0. If you have Beta 1, install Beta 2 directly over it to keep your data.
 
-1. Download the [beta APK](https://github.com/Maticcm/Open-WebUI-Client-for-Android/releases/tag/v2.0.0-beta.1) and verify its SHA-256 checksum. Open the APK and allow installation from your download source if prompted.
+1. Download the [beta APK](https://github.com/Maticcm/OpenWebUI-Mobile/releases/tag/v2.0.0-beta.2) and verify its SHA-256 checksum. Open the APK and allow installation from your download source if prompted.
 2. Enter your server URL, including any reverse-proxy prefix. Use HTTPS when possible. HTTP requires explicit consent and exposes traffic on the network.
 3. Sign in, choose your appearance and select a model. Use a reachable hostname for a server on another computer.
 
@@ -65,7 +65,7 @@ The counts below cover Android. Track [iPhone progress](docs/PLATFORMS.md) separ
 **Core beta: 37/37 implemented; 36/37 verified.** This priority subset is distinct from the full parity inventory below.
 <!-- core-metrics:end -->
 
-Beta 1 supports the core text chat journey. Advanced Open WebUI workflows are still in development. The counts below are generated from the [acceptance ledger](docs/NATIVE_REQUIREMENTS.md).
+Beta 2 adds encrypted drafts, background replies on compatible servers and multiple photo selection. Advanced Open WebUI workflows are still in development. The counts below are generated from the [acceptance ledger](docs/NATIVE_REQUIREMENTS.md).
 
 <!-- metrics:start -->
 | Measure | Checks | Share |

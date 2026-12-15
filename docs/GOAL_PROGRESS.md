@@ -2,6 +2,12 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## Android Beta 2
+
+Published [v2.0.0-beta.2](https://github.com/Maticcm/OpenWebUI-Mobile/releases/tag/v2.0.0-beta.2) from f6c3884 on 15 December 2026. Standard APK, version code 3, V2 signing certificate, SHA-256 `51d27c4df747953f67a041393d054c9434c61080894d5a8e280e5c92f4dd6437`. Both files downloaded anonymously matched the local artifacts. Release build and all 283 tests passed from a clean Git archive. Debug lint reported 28 warnings, one hint and no errors.
+
+On a disposable API 34 phone, install the published Beta 1, select dark mode, sign in and send a message. Upgrade in place. The install timestamp, theme, session and history survived. Open the saved chat, send a second message and attach a text document to the third. The Open WebUI 0.14.0 graph contained all three turns with fixture-model replies. Independent download matched the original document. Checked Read Aloud controls and standard call permission, listening, mute, unmute and hang-up with host microphone off. No client crashes. Local captures under beta2-android include before, upgrade, document-reply, voice and muted. Physical audio, transcription and Bluetooth remain open.
+
 ## iPhone file export · 15 December 2026
 
 [Preview and export](PLATFORMS.md#iphone-attachment-export) landed in c2b9ead. The native share sheet saved an exact copy to Files. Next verify live provider output and recovery after transfer failures.
