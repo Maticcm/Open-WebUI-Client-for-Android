@@ -224,6 +224,22 @@ class ServerFilesLabTest {
         }
         var running: ClientViewModel? = null
         try {
+            runBlocking {
+                val prompt = ChatMessage(UUID.randomUUID().toString(), Role.USER,
+                    "Use these notes.", attachments = listOf(upload))
+                val chat = api.saveConversation(server, owner.token,
+                    Conversation("", "Document $tag", listOf(prompt), modelId = "fixture-model"))
+                try {
+                    val remote = OpenWebUiApi().request(server, listOf("api", "v1", "chats", chat.id),
+                        owner.token).jsonObject.getValue("chat").jsonObject
+                    val node = remote.getValue("history").jsonObject.getValue("messages").jsonObject.getValue(prompt.id)
+                    for (record in listOf(remote, node.jsonObject)) {
+                        check(record.getValue("files").jsonArray.single().jsonObject["id"] == JsonPrimitive(upload.id))
+                    }
+                } finally {
+                    api.deleteConversation(server, owner.token, chat.id)
+                }
+            }
             check(runBlocking { checkFiles.search(tag, 0).single().id } == upload.id)
             runBlocking {
                 store.saveProfiles(saved.profiles + lab, lab.id)

@@ -218,6 +218,18 @@ fun Conversation.chatPatch(existing: JsonObject?, timestampMillis: Long): JsonOb
             if (modelId != null && (existingChat?.get("models") as? JsonArray)?.firstOrNull().stringValue() != modelId) {
                 put("models", JsonArray(listOf(JsonPrimitive(modelId))))
             }
+            // The web client restores retrieval context from chat.files. Only add
+            // newly submitted documents and leave unrelated server entries intact.
+            val documents = messages.filter { it.id in newMessages }.inputDocuments()
+            if (documents.isNotEmpty()) {
+                val previous = existingChat?.get("files")
+                if (previous == null || previous is JsonArray || previous == JsonNull) {
+                    val files = (previous as? JsonArray).orEmpty()
+                    val ids = files.mapNotNull { (it as? JsonObject)?.string("id") }.toSet()
+                    val additions = documents.filterNot { it.string("id") in ids }
+                    if (additions.isNotEmpty()) put("files", JsonArray(files + additions))
+                }
+            }
             if (existing == null || newMessages.isNotEmpty()) {
                 put("history", buildJsonObject {
                     put("currentId", messages.lastOrNull()?.let { JsonPrimitive(it.id) } ?: JsonNull)

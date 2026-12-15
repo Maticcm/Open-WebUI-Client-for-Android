@@ -22,7 +22,8 @@ import com.maticcm.openwebuiclient.core.ChatExtensionRepository
 import com.maticcm.openwebuiclient.core.ChatExtensionSelection
 import com.maticcm.openwebuiclient.core.ChatExtensionsGateway
 import com.maticcm.openwebuiclient.core.ChatPermissions
-import com.maticcm.openwebuiclient.core.putChatExtensions
+import com.maticcm.openwebuiclient.core.chatPermissions
+import com.maticcm.openwebuiclient.core.putCompletionInputs
 import com.maticcm.openwebuiclient.core.ChatSearchPage
 import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationRepository
@@ -380,30 +381,7 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
 
     override suspend fun getChatPermissions(server: ServerEndpoint, token: String): ChatPermissions {
         val session = request(server, listOf("api", "v1", "auths", ""), token).objectValue()
-        val role = session.string("role")
-        if (role == "admin") return ChatPermissions(
-            uploadFiles = true, importChats = true, editChats = true, workspacePrompts = true,
-            exportPrompts = true, importPrompts = true, deleteMessages = true, deleteResponses = true,
-            temporaryChatAllowed = true, exportChats = true, shareChats = true,
-        )
-        if (role != "user") return ChatPermissions()
-        val chat = session.nested("permissions")?.nested("chat")
-        return ChatPermissions(
-            workspacePrompts = session.canViewWorkspacePrompts(),
-            exportPrompts = session.nested("permissions")?.nested("workspace")?.boolean("prompts_export") == true,
-            importPrompts = session.nested("permissions")?.nested("workspace")?.boolean("prompts_import") == true,
-            uploadFiles = chat?.boolean("file_upload") == true,
-            // Older sessions omit chat.import. Upstream allows it by default and checks it on each write.
-            editChats = chat?.containsKey("edit") != true || chat.boolean("edit") == true,
-            deleteMessages = chat?.boolean("delete_message") == true,
-            // Upstream defaults missing permission differently for user messages and responses.
-            deleteResponses = chat?.containsKey("delete_message") != true || chat.boolean("delete_message") == true,
-            importChats = chat?.containsKey("import") != true || chat.boolean("import") == true,
-            shareChats = chat?.boolean("share") == true,
-            exportChats = chat?.containsKey("export") != true || chat.boolean("export") == true,
-            temporaryChatAllowed = chat?.boolean("temporary") == true,
-            temporaryChatEnforced = chat?.boolean("temporary") == true && chat.boolean("temporary_enforced") == true,
-        )
+        return session.chatPermissions()
     }
 
     override suspend fun uploadAttachment(
@@ -804,10 +782,7 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
         val body = buildJsonObject {
             put("model", modelId)
             put("stream", true)
-            put("messages", JsonArray(messages.map(ChatMessage::toCompletionMessage)))
-            val documents = messages.flatMap(ChatMessage::attachments)
-                .filterNot(ChatAttachment::isImage).distinctBy(ChatAttachment::id)
-            putChatExtensions(extensions, catalog, documents.map(ChatAttachment::toWireFile))
+            putCompletionInputs(messages, extensions, catalog)
         }
         val request = buildRequest(server, listOf("api", "chat", "completions"), token, body)
             .newBuilder().header("Accept", "text/event-stream, application/json").build()

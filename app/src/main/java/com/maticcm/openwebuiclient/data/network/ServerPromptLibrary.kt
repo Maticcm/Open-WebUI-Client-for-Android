@@ -1,6 +1,7 @@
 package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.ApiException
+import com.maticcm.openwebuiclient.core.chatPermissions
 import com.maticcm.openwebuiclient.core.PromptDraft
 import com.maticcm.openwebuiclient.core.PromptFilter
 import kotlinx.serialization.json.buildJsonObject
@@ -22,11 +23,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
 /** The Workspace tab is gated separately from chat slash completion and import/export. */
-internal fun JsonObject.canViewWorkspacePrompts(): Boolean = when (string("role")) {
-    "admin" -> true
-    "user" -> nested("permissions")?.nested("workspace")?.boolean("prompts") == true
-    else -> false
-}
+internal fun JsonObject.canViewWorkspacePrompts(): Boolean = chatPermissions().workspacePrompts
 
 internal class ServerPromptLibrary(
     private val api: OpenWebUiApi,
