@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 2.0.0-beta.2
+
+- Choose from 14 color palettes, including a custom accent and Android dynamic colors.
+- Pick multiple photos using the Android photo picker. The app checks available space in the draft before adding them.
+- Use captions and playback controls in standard voice calls.
+- Follow background replies in saved conversations on compatible Open WebUI servers.
 
 - Use **Queue on server** during an active saved reply on Open WebUI 0.14. A follow-up may start immediately if the previous reply finishes during submission.
 
@@ -45,7 +50,7 @@
 - Suggest a conversation title in the rename dialog using the server task model.
 
 - Add individual prompt export with server permission checks.
-- Add camera photo capture for image-capable models. Recovery after process death is still in progress.
+- Add camera photo capture for image-capable models.
 - Preserve the available assistant response when generation is stopped.
 - Recover a pending camera capture and unsent text after Android evicts the background process.
 - Store an encrypted recovery record before saving a user message and check history before retrying an unconfirmed save.
