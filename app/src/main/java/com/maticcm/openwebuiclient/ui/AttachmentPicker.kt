@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import com.maticcm.openwebuiclient.core.ClientState
 import com.maticcm.openwebuiclient.core.ChatAttachment
 import com.maticcm.openwebuiclient.core.MaxAttachmentBytes
 import com.maticcm.openwebuiclient.core.MaxDraftAttachments
+import com.maticcm.openwebuiclient.core.isRasterAttachmentType
 import com.maticcm.openwebuiclient.core.Destination
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -65,41 +67,73 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
     var pendingProfile by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingOwner by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingConversation by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingModel by rememberSaveable { mutableStateOf<String?>(null) }
+    var tooMany by rememberSaveable { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf(false) }
     var extensions by rememberSaveable(state.sessionGeneration, state.conversation?.id, state.selectedModel?.id) {
         mutableStateOf(false)
     }
     var unavailable by rememberSaveable { mutableStateOf(false) }
     val camera = LocalCameraCapture.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
+    val remaining = MaxDraftAttachments - state.draftAttachments.size
+    val canPick = state.destination == Destination.CHAT && state.canAttachFiles && !state.pendingUserSave &&
+        state.activeProfile != null && state.captureSessionId != null && !state.isBusy && !state.isSending &&
+        !state.isStreaming && !state.staleConversation && !state.restoringSession && remaining > 0
+
+    fun receive(files: List<Uri>, imagesOnly: Boolean) {
         val profile = pendingProfile
         val owner = pendingOwner
         val chat = pendingConversation
+        val model = pendingModel
         pendingProfile = null
         pendingOwner = null
         pendingConversation = null
-        if (profile != null && profile == state.activeProfile?.id && owner != null &&
-            owner == state.captureSessionId && chat == state.conversation?.id && files.isNotEmpty()) {
-            val resolver = context.contentResolver
-            onAction(ClientAction.AttachFiles(
-                profile, files.distinct().map { uri -> DocumentSource(resolver, uri) }, owner, chat,
-            ))
+        pendingModel = null
+        if (!canPick || files.isEmpty() || profile == null || profile != state.activeProfile?.id ||
+            owner == null || owner != state.captureSessionId || chat != state.conversation?.id ||
+            model != state.selectedModel?.id || (imagesOnly && !state.canAttachImages)) return
+        val unique = files.distinct()
+        // The system document fallback cannot enforce the Photo Picker's maximum.
+        if (imagesOnly && unique.size > remaining) {
+            tooMany = true
+            return
         }
+        onAction(ClientAction.AttachFiles(
+            profile, unique.map { DocumentSource(context.contentResolver, it, imagesOnly) }, owner, chat,
+        ))
     }
 
-    fun rememberDestination() {
+    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        receive(it, imagesOnly = false)
+    }
+    val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        receive(listOfNotNull(it), imagesOnly = true)
+    }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MaxDraftAttachments)) {
+        receive(it, imagesOnly = true)
+    }
+
+    fun launch(imagesOnly: Boolean) {
+        open = false
+        if (!canPick || (imagesOnly && !state.canAttachImages)) return
         pendingProfile = state.activeProfile?.id
         pendingOwner = state.captureSessionId
         pendingConversation = state.conversation?.id
-    }
-
-    fun launch(types: Array<String>) {
-        open = false
-        rememberDestination()
+        pendingModel = state.selectedModel?.id
         try {
-            picker.launch(types)
+            if (imagesOnly) {
+                val request = PickVisualMediaRequest.Builder()
+                    .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                if (remaining == 1) photo.launch(request.build())
+                else photos.launch(request.setMaxItems(remaining).build())
+            } else {
+                documents.launch(if (state.canAttachImages) DocumentTypes + "image/*" else DocumentTypes)
+            }
         } catch (_: ActivityNotFoundException) {
-            pendingProfile = null
+            receive(emptyList(), imagesOnly)
+            unavailable = true
+        } catch (_: SecurityException) {
+            receive(emptyList(), imagesOnly)
             unavailable = true
         }
     }
@@ -111,19 +145,19 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
             open = true
         }, enabled = !state.isBusy, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         InkMenu(open, { open = false }) {
-            if (state.canAttachFiles) MenuAction("Upload Files", { launch(DocumentTypes) }, Glyph.Attach)
+            if (state.canAttachFiles) MenuAction("Upload Files", { launch(false) }, Glyph.Attach, enabled = canPick)
             if (state.canAttachFiles && files != null) MenuAction("My files", {
                 open = false
                 browsing = true
             }, Glyph.Folder, enabled = !state.pendingUserSave)
             if (state.canAttachFiles && state.canAttachImages) {
-                MenuAction("Choose images", { launch(arrayOf("image/*")) }, Glyph.Image)
+                MenuAction("Choose images", { launch(true) }, Glyph.Image, enabled = canPick)
                 MenuAction("Take photo", {
                     open = false
                     focus.clearFocus()
                     keyboard?.hide()
                     camera?.invoke()
-                }, Glyph.Camera, enabled = camera != null)
+                }, Glyph.Camera, enabled = canPick && camera != null)
             }
             state.backgroundAction()?.let { action ->
                 MenuAction("Send in background", {
@@ -141,8 +175,13 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
         }
     }
     if (extensions) ChatExtensionsSheet(state, onAction) { extensions = false }
+    if (tooMany) {
+        InkDialog("Too many photos", { tooMany = false }, "OK", { tooMany = false }, showCancel = false) {
+            Text("No photos were added. Choose fewer photos to stay within the limit of $MaxDraftAttachments files per message.")
+        }
+    }
     if (unavailable) {
-        InkDialog("Picker unavailable", { unavailable = false }, "OK", { unavailable = false }) {
+        InkDialog("Picker unavailable", { unavailable = false }, "OK", { unavailable = false }, showCancel = false) {
             Text("Android could not open the requested camera or file picker.")
         }
     }
@@ -287,7 +326,9 @@ internal fun CameraCaptureHost(state: ClientState, onAction: (ClientAction) -> U
     }
 }
 
-private class DocumentSource(private val resolver: ContentResolver, private val uri: Uri) : AttachmentSource {
+private class DocumentSource(
+    private val resolver: ContentResolver, private val uri: Uri, private val imagesOnly: Boolean,
+) : AttachmentSource {
     override suspend fun read(): AttachmentInput = withContext(Dispatchers.IO) {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) throw ApiException(null, "Choose a file using Android’s file picker.")
         try {
@@ -298,6 +339,9 @@ private class DocumentSource(private val resolver: ContentResolver, private val 
             val contentType = resolver.getType(uri)?.lowercase()
                 ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
                 ?: "application/octet-stream"
+            if (imagesOnly && !isRasterAttachmentType(contentType)) {
+                throw ApiException(null, "Choose a supported photo, such as a JPEG or PNG.")
+            }
             val bytes = resolver.openInputStream(uri)?.use { stream ->
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(16 * 1024)
