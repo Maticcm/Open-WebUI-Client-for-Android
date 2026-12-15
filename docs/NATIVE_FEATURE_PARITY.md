@@ -11,14 +11,14 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 <!-- coverage:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 192/632 | 30.38% |
-| Verified feature parity | 114/632 | 18.04% |
-| UI completion | 104/632 | 16.46% |
+| Functional implementation | 196/632 | 31.01% |
+| Verified feature parity | 118/632 | 18.67% |
+| UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 139/632 | 21.99% |
-| Multiplatform portability | 75/632 | 11.87% |
+| Automated test coverage | 143/632 | 22.63% |
+| Multiplatform portability | 79/632 | 12.50% |
 
-114 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 414 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+118 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 410 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->
 
 This is coverage of the scoped client requirements, including requested native additions. It is not a census of every upstream behavior. Every check counts once in the common denominator, including blocked, configuration-dependent and backend-only checks. Only explicit NOT APPLICABLE findings with a reason are excluded. Rows are deliberately narrow. Successful creation of one conversation cannot verify title generation or synchronization.
@@ -159,7 +159,7 @@ The official frontend has dedicated renderers for Markdown tokens, typed outputs
 | MEDIA-01 | File picker, multiple attachment upload and attachment removal · composer | Multipart POST `/api/v1/files/`, chat/user message `files` payload, optionally DELETE `/{id}` | File upload permission and model compatibility · 13, 14 | Partially supported | Native multi-document picker and draft removal. Real text document upload verified with Ollama. Limits are six items and 16 MiB per file. Server file deletion and resumable uploads remain open. |
 | MEDIA-02 | Camera/image input · composer attachments and multimodal message shape | Multipart `/api/v1/files/` or server-supported image parts in completion | Camera consent and backend vision capability · 13, 14 | Partially supported | Android image selection and server file references are implemented. Camera capture can attach a photo. Photo recovery after background process eviction was exercised on an emulator. Existing attachment restoration, real account switching, physical camera checks and end-to-end inference against a vision model remain open. |
 | MEDIA-03 | Processing status and RAG attachment context · file selections, knowledge, retrieval | GET `/api/v1/files/{id}/process/status`; POST `/api/v1/retrieval/process/file`, `/query/doc`, `/query/collection`; source events | File/resource permission with retrieval enabled · 13, 14 | Partially supported | Polling and file references verified with a text attachment. Local qwen3:8b returned the fixture marker and one source. Embeddings came from the deterministic lab provider. Knowledge collection management remains open. |
-| MEDIA-04 | Files browser, previews, downloads, rename and share · FilesModal | GET `/api/v1/files/`, `/search`, `/{id}`, `/{id}/content`; POST `/{id}/rename` | Owner/authorized file grants · 13, 14 | Not started | Source only. Raw server HTML preview needs an inert native alternative. |
+| MEDIA-04 | Files browser, previews, downloads, rename and share · FilesModal | GET `/api/v1/files/user/search`, `/{id}/data/content`, `/{id}/content`; POST `/{id}/rename`, DELETE `/{id}` | Owner · 13, 14 | Partially supported | ServerFilesLabTest on 0.14.0 covers account search, extracted text, rename, reuse and deletion. Binary previews, downloads and sharing remain open. |
 | MEDIA-05 | Image generation, editing and model chooser · chat tools and image playground | POST `/api/v1/images/generations`, `/edit`; GET `/models`; completion images/files | Image feature, provider and allowed model · 13, 14 | Not started | Source only. Verify permissions, cancellation, failures and protected output. |
 | MEDIA-06 | Video generation · chat and video results | POST `/api/v1/videos/generations`; GET `/models`; completion output | Video feature with configured provider · 13, 14 | Not started | Source only. |
 | MEDIA-07 | Voice input and audio transcription, audio attachment · composer and audio settings | POST `/api/v1/audio/transcriptions`, `/api/v1/files/` | Mic permission for capture, configured engine, account audio access · 13, 14 | Partially supported | Native microphone, measured waveform, confirm, cancel, language and per-profile auto-send. VoiceLabTest uses generated speech with live Open WebUI transcription. Recording options can attach WAV audio to the draft. Live audio file processing remains unverified. |

@@ -74,14 +74,14 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 192/632 | 30.38% |
-| Verified feature parity | 114/632 | 18.04% |
-| UI completion | 104/632 | 16.46% |
+| Functional implementation | 196/632 | 31.01% |
+| Verified feature parity | 118/632 | 18.67% |
+| UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 139/632 | 21.99% |
-| Multiplatform portability | 75/632 | 11.87% |
+| Automated test coverage | 143/632 | 22.63% |
+| Multiplatform portability | 79/632 | 12.50% |
 
-114 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 414 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+118 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 410 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -424,7 +424,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Attachments, multimodal input, voice and audio (18/66 verified)</summary>
+<details><summary>Attachments, multimodal input, voice and audio (22/66 verified)</summary>
 
 - [x] Pick document · MEDIA-01.01 · verified
 - [ ] Attach multiple files · MEDIA-01.02 · implemented
@@ -442,12 +442,12 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [x] Retrieve uploaded document context · MEDIA-03.02 · verified
 - [ ] Ingest webpage · MEDIA-03.03 · missing
 - [ ] External storage selection · MEDIA-03.04 · missing
-- [ ] List files · MEDIA-04.01 · missing
-- [ ] Preview document · MEDIA-04.02 · missing
+- [x] List files · MEDIA-04.01 · verified
+- [x] Preview document · MEDIA-04.02 · verified
 - [ ] Download generated file · MEDIA-04.03 · missing
-- [ ] Rename file · MEDIA-04.04 · missing
+- [x] Rename file · MEDIA-04.04 · verified
 - [ ] Share generated file · MEDIA-04.05 · missing
-- [ ] Delete server file · MEDIA-04.06 · missing
+- [x] Delete server file · MEDIA-04.06 · verified
 - [ ] Generate image · MEDIA-05.01 · missing
 - [ ] Edit image · MEDIA-05.02 · missing
 - [ ] Select image provider model · MEDIA-05.03 · missing

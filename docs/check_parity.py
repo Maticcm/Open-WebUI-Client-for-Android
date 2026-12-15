@@ -11,6 +11,7 @@ source = matrix.read_text(encoding="utf-8")
 families = set(re.findall(r"^\| ([A-Z]+-\d+) \|", source, re.M))
 labels = {}
 tests = {
+    "FilesLab": "ServerFilesLabTest",
     "CallUi": "CallUiLabTest", "BackgroundLab": "BackgroundTurnLabTest",
     "TempLab": "TemporaryChatLabTest", "ExportUi": "ConversationExportUiTest",
     "OptionsLab": "ChatOptionsLabTest", "MemoryUi": "MemorySettingsUiTest",

@@ -192,9 +192,13 @@ internal fun MenuAction(
 private val LocalSheetClose = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 @Composable
-internal fun SheetHeading(title: String, onClose: () -> Unit) {
+internal fun SheetHeading(title: String, onClose: () -> Unit) = SheetHeading(title, Int.MAX_VALUE, onClose)
+
+@Composable
+internal fun SheetHeading(title: String, maxLines: Int, onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge,
+            maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         IconAction(Glyph.Close, "Close ${title.lowercase()}", LocalSheetClose.current ?: onClose,
             tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }

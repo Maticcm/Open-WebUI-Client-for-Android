@@ -2,6 +2,12 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## My files · 15 December 2026
+
+On the disposable Pixel 10 API 37.2, sign into the Open WebUI 0.14.0 fixture at port 18080 with an upload-capable model. Run `ServerFilesLabTest#listPreviewRenameReuseDelete` with `chatBetaLab=true` and `inspectFiles=true`. Use `fileTheme=light` to override the lab's dark appearance. Both runs passed. The test uploads a uniquely named text file and searches only the current account. It checks extracted text against the source after trimming and checks the exact server string in Compose, renames the file, attaches its original ID, removes it from the composer, cancels deletion, then confirms deletion and checks the server again. The test restores the original profile. Reviewed search, preview and destructive confirmation in both themes and the light keyboard during rename. Verified the launcher build's attachment menu and populated sheet separately through emulator MCP.
+
+Debug and test APKs built. All 147 shared and 130 Android unit tests passed. The common repository and preview splitting tests cover page parameters, same-name files, unavailable attachments, invalid names and Unicode boundaries. Large live catalogs, other server versions, binary previews, download, share, motion and iOS UI still need verification.
+
 ## Retry individual documents · 15 December 2026
 
 The Android composer now checks the selected receipt even if another document is waiting ahead of it. Removing an accepted file detaches it from the draft. The server may continue processing it. Shared tests distinguish same-name files by ID and check permission, busy and uncertain-save guards.
@@ -55,14 +61,14 @@ On API 37, ThemePaletteUiTest covered 28 light and dark chat captures, doubled t
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 192/632 | 30.38% |
-| Verified feature parity | 114/632 | 18.04% |
-| UI completion | 104/632 | 16.46% |
+| Functional implementation | 196/632 | 31.01% |
+| Verified feature parity | 118/632 | 18.67% |
+| UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 139/632 | 21.99% |
-| Multiplatform portability | 75/632 | 11.87% |
+| Automated test coverage | 143/632 | 22.63% |
+| Multiplatform portability | 79/632 | 12.50% |
 
-114 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 414 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+118 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 410 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).

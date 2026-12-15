@@ -54,6 +54,11 @@ private val DocumentTypes = arrayOf(
 
 @Composable
 internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit) {
+    val files = LocalServerFiles.current
+    var browsing by androidx.compose.runtime.remember(files, state.conversation?.id, state.selectedModel?.id) { mutableStateOf(false) }
+    if (files != null && browsing && state.canAttachFiles) {
+        ServerFileSheet(files, state, onAction) { browsing = false }
+    }
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -107,6 +112,10 @@ internal fun AttachmentMenu(state: ClientState, onAction: (ClientAction) -> Unit
         }, enabled = !state.isBusy, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         InkMenu(open, { open = false }) {
             if (state.canAttachFiles) MenuAction("Upload Files", { launch(DocumentTypes) }, Glyph.Attach)
+            if (state.canAttachFiles && files != null) MenuAction("My files", {
+                open = false
+                browsing = true
+            }, Glyph.Folder, enabled = !state.pendingUserSave)
             if (state.canAttachFiles && state.canAttachImages) {
                 MenuAction("Choose images", { launch(arrayOf("image/*")) }, Glyph.Image)
                 MenuAction("Take photo", {

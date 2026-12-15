@@ -3,6 +3,8 @@ package com.maticcm.openwebuiclient
 import com.maticcm.openwebuiclient.core.RecordedAudioSource
 import com.maticcm.openwebuiclient.core.RecordingRetry
 import com.maticcm.openwebuiclient.core.canAttachRecording
+import com.maticcm.openwebuiclient.core.canReuse
+import com.maticcm.openwebuiclient.core.ServerFiles
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.maticcm.openwebuiclient.core.InterruptedReply
@@ -176,6 +178,15 @@ internal class ClientViewModel(
         val server = current.activeProfile?.endpoint ?: return null
         return com.maticcm.openwebuiclient.core.ChatSharing(server) { path, body, delete ->
             sessionRequest(owner) { api.sharingRequest(server, owner.token, path, body, delete) }
+        }
+    }
+
+    internal fun serverFiles(): ServerFiles? {
+        val owner = account ?: return null
+        val api = gateway as? com.maticcm.openwebuiclient.data.network.OpenWebUiApi ?: return null
+        val server = current.activeProfile?.endpoint ?: return null
+        return ServerFiles { path, query, body, delete ->
+            sessionRequest(owner) { api.request(server, path, owner.token, query, body, delete) }
         }
     }
 
@@ -478,6 +489,10 @@ internal class ClientViewModel(
             }
             is ClientAction.AttachFiles -> attachFiles(action)
             is ClientAction.RemoveDraftAttachment -> update { it.removeDraftFile(action.id) }
+            is ClientAction.ReuseFile -> if (account != null && current.sessionGeneration == action.generation &&
+                current.conversation?.id == action.chatId && current.canReuse(action.file)) {
+                update { it.copy(draftAttachments = it.draftAttachments + action.file.attachment) }
+            }
             is ClientAction.SelectModel -> if (!current.isBusy) {
                 current.models.find { it.id == action.id }?.let { model ->
                     val unchanged = current.selectedModel?.id == model.id

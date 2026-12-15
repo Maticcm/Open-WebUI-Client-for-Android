@@ -237,6 +237,7 @@ sealed interface ClientAction {
         val text: String, val files: List<ChatAttachment>,
     ) : ClientAction
     data class RemoveDraftAttachment(val id: String) : ClientAction
+    data class ReuseFile(val generation: Long, val chatId: String?, val file: ServerFile) : ClientAction
     data class SelectModel(val id: String) : ClientAction
     data class SetDefaultModel(val id: String?) : ClientAction
     data class CancelServerRuns(val expected: ServerRuns, val generation: Long) : ClientAction
