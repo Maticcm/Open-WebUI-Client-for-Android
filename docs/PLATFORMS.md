@@ -7,6 +7,14 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## iPhone attachment export
+
+Run 20261215-141512 used [c2b9ead](https://github.com/Maticcm/OpenWebUI-Mobile/commit/c2b9ead) with core 60504e5. Unsigned local-test IPA SHA-256 `cbb1648141abf43ff16ee9f7b9d08a489af88439623f7a70bb352d43609d666c`.
+
+On vphone, open a saved Open WebUI 0.14.0 assistant attachment, tap its thumbnail, choose Save or share, then Save to Files on the iPhone. Retrieve the image and run `python iosApp/tools/verify_import.py "Palette 86508128" --export Palette-86508128.png` before cleaning up the test data. The exported 800 × 600 PNG matched both the authenticated download and the original. My files also opened the image and allowed attaching and removing it from a new draft.
+
+Reviewed local phone-files captures media-thread, media-preview, media-dark, media-library-detail and media-draft plus media-show.mp4. The preview preserved the aspect ratio in both themes. No crash reports. All 41 tooling tests passed. The assistant file was seeded. Live generation, third-party destinations and physical hardware remain open.
+
 ## iPhone Photos
 
 Run 20261215-135553 used [9da4605](https://github.com/Maticcm/OpenWebUI-Mobile/commit/9da4605) app sources on 60504e5. Unsigned local-test IPA SHA-256 `3552600a93c23cfbb2ddfa34edaea5340827c50b5bbf9c13f216a476665c9e55`. The app uses PHPicker for selected images with the remaining attachment count as its limit. On vphone, save an 800 × 600 PNG to Photos, tap the paperclip, choose Upload from Photos, select the image and send a uniquely titled prompt to fixture-model on Open WebUI 0.14.0.
@@ -179,7 +187,7 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 36/632 | 5.70% |
+| Implementation | 38/632 | 6.01% |
 | Runtime verified | 29/632 | 4.59% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |

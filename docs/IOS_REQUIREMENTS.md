@@ -40,5 +40,7 @@ Use the IDs in [Native requirements](NATIVE_REQUIREMENTS.md). Missing rows are u
 | MEDIA-02.04 | P | P | - | P | - | [iPhone Photos](PLATFORMS.md#iphone-photos) verified the saved user attachment and image input reaching a deterministic provider. Actual vision inference remains untested. |
 | MEDIA-04.01 | V | P | - | V | - | [My files](PLATFORMS.md#iphone-account-files). Listed account files, narrowed by tag and compared the single result against a separate authenticated search. |
 | MEDIA-04.02 | V | P | - | P | - | [My files](PLATFORMS.md#iphone-account-files). Compared the displayed text to the source fixture and server extraction. No binary preview credit. |
+| MEDIA-04.03 | I | P | - | P | - | [Attachment export](PLATFORMS.md#iphone-attachment-export) matched the original bytes. Live generation remains open. |
 | MEDIA-04.04 | V | P | - | V | - | [My files](PLATFORMS.md#iphone-account-files). The renamed file retained the same ID and extracted text on refresh. |
+| MEDIA-04.05 | I | P | - | P | - | [Attachment export](PLATFORMS.md#iphone-attachment-export) handed a synthetic assistant image to Files via the system share sheet. Third-party recipients remain untested. |
 | MEDIA-04.06 | V | P | - | V | - | [My files](PLATFORMS.md#iphone-account-files). Cancellation preserved the file. Confirmation removed the search result and the file by ID. |

@@ -2,6 +2,10 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## iPhone file export · 15 December 2026
+
+[Preview and export](PLATFORMS.md#iphone-attachment-export) landed in c2b9ead. The native share sheet saved an exact copy to Files. Next verify live provider output and recovery after transfer failures.
+
 ## iPhone photo selection · 15 December 2026
 
 [Photos](PLATFORMS.md#iphone-photos) landed in 9da4605. Selected PNG bytes, saved file identity and image transport to the lab provider passed in vphone. No physical device or inference accuracy claim. The latest unsigned test-only build and evidence are recorded above the Files results in PLATFORMS.md. Next add thumbnail previews and camera capture, then verify permission denial and upload recovery.

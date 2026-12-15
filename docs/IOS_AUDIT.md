@@ -4,6 +4,8 @@ Baseline iOS c1c2e85, Android cbd1be6. The earlier device build 48efa12 shares t
 
 Paths below refer to iosApp/composeApp/src/iosMain/kotlin. Android references are ClientViewModel, OpenWebUiApi, ChatScreen and the reading and voice settings screens.
 
+Attachment retest in [c2b9ead](PLATFORMS.md#iphone-attachment-export) covers thumbnails, image detail and share to Files for a seeded assistant message.
+
 | Severity | Reproduce | Expected | Baseline result | Source | Acceptance test |
 |---|---|---|---|---|---|
 | Critical | Send two turns, restart and open history | Same server graph on all clients | Only an in-memory temporary transcript with positional IDs | DarwinChat.kt, MainViewController.kt | Reopen on iOS, web and Android, change on Android and reload on iOS. Check branch IDs and content |
