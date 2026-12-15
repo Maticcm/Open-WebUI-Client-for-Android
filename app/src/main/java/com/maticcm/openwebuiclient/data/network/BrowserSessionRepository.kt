@@ -29,7 +29,7 @@ internal class BrowserSessionRepository(
     private val clock: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
     private val rotation = Mutex()
-    private class Active(val account: Account, val token: MutableStateFlow<String>)
+    private class Active(val account: Account, val token: MutableStateFlow<String>, val id: String)
     private var active: Active? = null
 
     suspend fun authorize(profile: ServerProfile, open: (String) -> Unit, received: () -> Unit): Account {
@@ -84,7 +84,7 @@ internal class BrowserSessionRepository(
         }
         val token = MutableStateFlow(usable.accessToken)
         val account = Account(token.asStateFlow(), usable.displayName, usable.ownerId)
-        active = Active(account, token)
+        active = Active(account, token, usable.serverSessionId)
         account
     }
 
@@ -106,6 +106,8 @@ internal class BrowserSessionRepository(
         val lead = if (usable.accessExpiresAt == usable.refreshExpiresAt) 0 else 60
         (usable.accessExpiresAt - clock() - lead).coerceIn(1, 900) * 1000
     }
+
+    fun sessionId(account: Account): String? = active?.takeIf { it.account === account }?.id
 
     fun release(account: Account?) {
         if (active?.account === account) active = null

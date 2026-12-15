@@ -24,7 +24,11 @@ class Account(val access: StateFlow<String>, val displayName: String, val captur
 
     val token: String get() = access.value
 }
-data class SignInCapabilities(val passwordEnabled: Boolean = true, val ldapEnabled: Boolean = false)
+data class SignInCapabilities(
+    val passwordEnabled: Boolean = true,
+    val ldapEnabled: Boolean = false,
+    val registration: RegistrationCapabilities = RegistrationCapabilities(),
+)
 // These types deliberately avoid generated toString methods: state, authorization
 // codes, PKCE verifiers and refresh tokens must not appear in logs.
 class BrowserSessionChallenge(val name: String, val redirectUri: String, val state: String, val codeChallenge: String)
@@ -120,6 +124,7 @@ data class ClientState(
     val profiles: List<ServerProfile> = emptyList(),
     val activeProfile: ServerProfile? = null,
     val signInCapabilities: SignInCapabilities = SignInCapabilities(),
+    val registrationNotice: RegistrationNotice? = null,
     val accountName: String? = null,
     val sessionGeneration: Long = 0,
     val captureSessionId: String? = null,
@@ -271,7 +276,10 @@ sealed interface ClientAction {
     data object BrowserSignIn : ClientAction
     data object CancelBrowserSignIn : ClientAction
     class SignIn(val email: String, val password: String) : ClientAction
+    class SignInWithToken(val credential: String) : ClientAction
     class SignInLdap(val username: String, val password: String) : ClientAction
+    class Register(val request: RegistrationRequest) : ClientAction
+    data object DismissRegistrationNotice : ClientAction
     data class SetAppearance(val appearance: Appearance, val resetPalette: Boolean = false) : ClientAction {
         fun applyTo(state: ClientState) = state.copy(
             appearance = appearance,
@@ -300,7 +308,11 @@ data class ChatPermissions(
 
 interface OpenWebUiGateway : ChatSearchGateway, ChatReadGateway {
     suspend fun probe(server: ServerEndpoint): String
+    suspend fun signInWithToken(server: ServerEndpoint, credential: String): Account =
+        throw ApiException(null, "Token sign-in is unavailable.")
     suspend fun signInCapabilities(server: ServerEndpoint): SignInCapabilities
+    suspend fun register(server: ServerEndpoint, registration: RegistrationRequest): RegistrationResult =
+        throw ApiException(null, "Registration is unavailable.")
     suspend fun signIn(server: ServerEndpoint, email: String, password: String): Account
     suspend fun signInLdap(server: ServerEndpoint, username: String, password: String): Account
     suspend fun signOut(server: ServerEndpoint, token: String)

@@ -13,6 +13,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import com.maticcm.openwebuiclient.ui.LocalConversationSearch
+import com.maticcm.openwebuiclient.ui.LocalAccountApiKeys
+import com.maticcm.openwebuiclient.ui.LocalAccountPassword
+import com.maticcm.openwebuiclient.ui.LocalServerInformation
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -79,11 +82,22 @@ class MainActivity : ComponentActivity() {
                 val sharing = remember(state.sessionGeneration, state.activeProfile, state.accountName) { model.chatSharing() }
                 val memories = remember(state.sessionGeneration, state.activeProfile, state.accountName) { model.memoryRepository() }
                 val files = remember(state.sessionGeneration, state.activeProfile, state.accountName) { model.serverFiles() }
+                val information = remember(state.sessionGeneration, state.activeProfile, state.accountName) { model.serverInformation() }
+                val factor by model.loginFactor.collectAsStateWithLifecycle()
+                val devices = remember(state.sessionGeneration, state.activeProfile, state.accountName) { model.accountSessions() }
+                val mfa = remember(state.sessionGeneration, state.activeProfile, state.accountName) { model.mfaRepository() }
+                val apiKeys = remember(state.sessionGeneration, state.activeProfile, state.accountName) { model.accountApiKeys() }
+                val password = remember(state.sessionGeneration, state.activeProfile, state.accountName) { model.accountPassword() }
                 val prompts = remember(state.sessionGeneration, state.workspacePrompts) { model.promptLibrary() }
                 CompositionLocalProvider(
                     com.maticcm.openwebuiclient.ui.LocalChatSharing provides sharing,
                     com.maticcm.openwebuiclient.ui.LocalMemoryRepository provides memories,
                     com.maticcm.openwebuiclient.ui.LocalServerFiles provides files,
+                    LocalServerInformation provides information,
+                    com.maticcm.openwebuiclient.ui.LocalAccountSessions provides devices,
+                    com.maticcm.openwebuiclient.ui.LocalAccountMfa provides mfa,
+                    LocalAccountApiKeys provides apiKeys,
+                    LocalAccountPassword provides password,
                     com.maticcm.openwebuiclient.ui.LocalChatExportCheck provides model::canExportChat,
                     LocalConversationSearch provides search,
                     com.maticcm.openwebuiclient.ui.LocalPromptEditor provides model.promptEditor,
@@ -91,6 +105,12 @@ class MainActivity : ComponentActivity() {
                 ) {
                     com.maticcm.openwebuiclient.ui.CameraCaptureHost(state, model::dispatch) {
                         OpenWebUiApp(state, model::dispatch)
+                        factor?.let { login ->
+                            if (state.activeProfile == login.profile && state.destination == com.maticcm.openwebuiclient.core.Destination.SIGN_IN) {
+                                com.maticcm.openwebuiclient.ui.MfaLoginDialog(login.challenge, login.repository,
+                                    { model.completeFactor(login, it) }, { model.dismissFactor(login) })
+                            } else androidx.compose.runtime.LaunchedEffect(login) { model.dismissFactor(login) }
+                        }
                     }
                 }
             }

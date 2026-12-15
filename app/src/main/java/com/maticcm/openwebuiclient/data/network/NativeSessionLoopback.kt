@@ -1,5 +1,6 @@
 package com.maticcm.openwebuiclient.data.network
 
+import com.maticcm.openwebuiclient.core.BrowserSessionWire
 import java.io.Closeable
 import java.io.IOException
 import java.net.InetAddress
@@ -7,9 +8,6 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
-import java.net.URI
-import java.net.URLDecoder
-import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -68,7 +66,7 @@ internal class NativeSessionLoopback private constructor(
             try {
                 if (closed.get() || !socket.inetAddress.isLoopbackAddress) continue
                 val request = readHeaders(socket, deadline)
-                val code = request?.let { parseCode(it) }
+                val code = request?.let { BrowserSessionWire.callback(it, path, listener.localPort, state) }
                 respond(socket, code != null)
                 if (code != null) return code
             } catch (_: IOException) {
@@ -101,54 +99,6 @@ internal class NativeSessionLoopback private constructor(
         return null
     }
 
-    private fun parseCode(headers: String): String? {
-        val lines = headers.split("\r\n")
-        if (lines.any { '\r' in it || '\n' in it }) return null
-        val request = lines.firstOrNull()?.split(' ') ?: return null
-        if (request.size != 3 || request[0] != "GET" || request[2] != "HTTP/1.1") return null
-        val target = request[1]
-        if (!target.startsWith("/") || target.startsWith("//")) return null
-        val uri = try { URI(target) } catch (_: Exception) { return null }
-        if (uri.rawPath != path || uri.rawFragment != null || uri.rawAuthority != null) return null
-        var host: String? = null
-        var lengthSeen = false
-        for (line in lines.drop(1)) {
-            val separator = line.indexOf(':')
-            if (separator <= 0) return null
-            val name = line.substring(0, separator)
-            if (!HEADER_NAME.matches(name)) return null
-            val value = line.substring(separator + 1).trim()
-            when {
-                name.equals("host", true) -> {
-                    if (host != null) return null
-                    host = value
-                }
-                name.equals("transfer-encoding", true) -> return null
-                name.equals("content-length", true) -> {
-                    if (lengthSeen || value != "0") return null
-                    lengthSeen = true
-                }
-            }
-        }
-        if (host != "127.0.0.1:${listener.localPort}") return null
-        val query = uri.rawQuery ?: return null
-        val params = mutableMapOf<String, String>()
-        for (entry in query.split('&')) {
-            val separator = entry.indexOf('=')
-            if (separator <= 0) return null
-            val key: String
-            val value: String
-            try {
-                key = URLDecoder.decode(entry.substring(0, separator), "UTF-8")
-                value = URLDecoder.decode(entry.substring(separator + 1), "UTF-8")
-            } catch (_: IllegalArgumentException) { return null }
-            if (key !in setOf("state", "code") || params.put(key, value) != null) return null
-        }
-        val returnedState = params["state"] ?: return null
-        if (!MessageDigest.isEqual(state.toByteArray(Charsets.US_ASCII), returnedState.toByteArray(Charsets.UTF_8))) return null
-        return params["code"]?.takeIf { it.length in 1..8192 && CODE.matches(it) }
-    }
-
     private fun respond(socket: Socket, accepted: Boolean) {
         val body = if (accepted) "Return to the app to finish signing in." else "Invalid request."
         val status = if (accepted) "200 OK" else "400 Bad Request"
@@ -168,8 +118,6 @@ internal class NativeSessionLoopback private constructor(
     companion object {
         private const val MAX_REQUEST_BYTES = 16_384
         private const val CLIENT_TIMEOUT_MS = 1_000L
-        private val HEADER_NAME = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
-        private val CODE = Regex("[A-Za-z0-9._~-]+")
 
         fun open(): NativeSessionLoopback {
             val random = SecureRandom()

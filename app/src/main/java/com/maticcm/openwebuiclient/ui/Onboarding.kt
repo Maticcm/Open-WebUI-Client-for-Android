@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import com.maticcm.openwebuiclient.core.Appearance
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
+import com.maticcm.openwebuiclient.core.RegistrationNotice
+import com.maticcm.openwebuiclient.core.RegistrationRequest
 import com.maticcm.openwebuiclient.core.ServerProfile
 
 private const val SupportUrl = "https://ko-fi.com/maticcukimikeln"
@@ -245,6 +247,10 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
     var email by rememberSaveable(profile.id) { mutableStateOf("") }
     var password by remember(profile.id) { mutableStateOf("") }
     val capabilities = state.signInCapabilities
+    val registration = capabilities.registration
+    var signUp by remember(profile.id, registration.initialSetup) { mutableStateOf(registration.initialSetup) }
+    val registering = signUp && registration.available
+    val registrationStatus = state.registrationNotice
     var ldap by remember(profile.id, capabilities) { mutableStateOf(capabilities.ldapEnabled) }
     val ready = email.isNotBlank() && password.isNotEmpty() && !state.isBusy &&
         (if (ldap) capabilities.ldapEnabled else capabilities.passwordEnabled)
@@ -255,7 +261,24 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
         password = ""
     }
     SetupPage {
-        SetupHeading("Sign in to Open WebUI", if (ldap) "Use your LDAP account on this server." else "Use your account on this server.", state.isBusy) {
+        val title = when {
+            registrationStatus == RegistrationNotice.PendingApproval -> "Account awaiting approval"
+            registrationStatus == RegistrationNotice.VerificationRequired -> "Finish account verification"
+            registering && registration.initialSetup -> "Set up Open WebUI"
+            registering -> "Create an account"
+            else -> "Sign in to Open WebUI"
+        }
+        val description = when {
+            registrationStatus == RegistrationNotice.PendingApproval ->
+                "Sign in again after an administrator approves this account."
+            registrationStatus == RegistrationNotice.VerificationRequired ->
+                "Open this server in your browser and finish verification before signing in here."
+            registering && registration.initialSetup -> "Create the first administrator account on this server."
+            registering -> "Use your name and email address to register on this server."
+            ldap -> "Use your LDAP account on this server."
+            else -> "Use your account on this server."
+        }
+        SetupHeading(title, description, state.isBusy) {
             if (!state.isBusy) onAction(ClientAction.OpenServers)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -272,7 +295,22 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
             InkButton("Cancel sign-in", { onAction(ClientAction.CancelBrowserSignIn) }, Modifier.fillMaxWidth())
             return@SetupPage
         }
+        if (registrationStatus != null) {
+            InkButton("Back to sign in", {
+                signUp = false
+                onAction(ClientAction.DismissRegistrationNotice)
+            }, Modifier.fillMaxWidth().heightIn(min = 50.dp), enabled = !state.isBusy)
+            return@SetupPage
+        }
+        if (registering) {
+            SignUpForm(state, profile.id, email, { email = it }, onAction) {
+                signUp = false
+                onAction(ClientAction.DismissNotice)
+            }
+            return@SetupPage
+        }
         val hasForm = capabilities.passwordEnabled || capabilities.ldapEnabled
+        if (!profile.endpoint.allowInsecure) TokenSignIn(state, onAction)
         if (!hasForm) state.notice?.let { SetupNotice(it) }
         InkButton("Continue in browser", {
             focus.clearFocus()
@@ -296,6 +334,15 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done))
         Spacer(Modifier.height(12.dp))
         SubmitSetup("Sign in", "Signing in…", state, ready, ::submit)
+        if (registration.available) {
+            Spacer(Modifier.height(8.dp))
+            InkButton("Create an account", {
+                focus.clearFocus()
+                password = ""
+                signUp = true
+                onAction(ClientAction.DismissNotice)
+            }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy, filled = false)
+        }
         if (capabilities.ldapEnabled && capabilities.passwordEnabled) {
             Spacer(Modifier.height(8.dp))
             InkButton(if (ldap) "Use email instead" else "Use LDAP instead", {
@@ -306,4 +353,50 @@ internal fun SignInScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
             }, enabled = !state.isBusy, filled = false)
         }
     }
+}
+
+@Composable
+private fun SignUpForm(
+    state: ClientState, profileId: String, email: String, setEmail: (String) -> Unit,
+    onAction: (ClientAction) -> Unit, back: () -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    val registration = state.signInCapabilities.registration
+    var name by remember(profileId) { mutableStateOf("") }
+    var password by remember(profileId) { mutableStateOf("") }
+    var confirmation by remember(profileId) { mutableStateOf("") }
+    val valid = name.isNotBlank() && email.isNotBlank() && password.isNotEmpty() &&
+        (!registration.confirmPassword || password == confirmation)
+    fun submit() {
+        if (!valid || state.isBusy) return
+        focus.clearFocus()
+        onAction(ClientAction.Register(RegistrationRequest(name, email, password)))
+        password = ""
+        confirmation = ""
+    }
+    InkField(name, { name = it }, "Name", Modifier.fillMaxWidth(), readOnly = state.isBusy,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
+    Spacer(Modifier.height(14.dp))
+    InkField(email, { setEmail(it.take(254)) }, "Email", Modifier.fillMaxWidth(), readOnly = state.isBusy,
+        autofill = ContentType.NewUsername, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
+    Spacer(Modifier.height(14.dp))
+    InkField(password, { password = it.take(4096) }, "Password", Modifier.fillMaxWidth(), readOnly = state.isBusy,
+        autofill = ContentType.NewPassword, visualTransformation = PasswordVisualTransformation(),
+        onSubmit = if (registration.confirmPassword) null else ::submit,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password,
+            imeAction = if (registration.confirmPassword) ImeAction.Next else ImeAction.Done))
+    if (registration.confirmPassword) {
+        Spacer(Modifier.height(14.dp))
+        InkField(confirmation, { confirmation = it.take(4096) }, "Confirm password", Modifier.fillMaxWidth(),
+            readOnly = state.isBusy, visualTransformation = PasswordVisualTransformation(), onSubmit = ::submit,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done))
+        if (confirmation.isNotEmpty() && password != confirmation) {
+            Spacer(Modifier.height(8.dp))
+            SetupNotice("The passwords need to match.")
+        }
+    }
+    SubmitSetup(if (registration.initialSetup) "Create administrator account" else "Create account",
+        "Creating account…", state, valid, ::submit)
+    Spacer(Modifier.height(8.dp))
+    InkButton("Back to sign in", back, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !state.isBusy, filled = false)
 }

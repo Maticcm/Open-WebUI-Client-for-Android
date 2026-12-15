@@ -5,10 +5,17 @@ import com.maticcm.openwebuiclient.core.RecordingRetry
 import com.maticcm.openwebuiclient.core.canAttachRecording
 import com.maticcm.openwebuiclient.core.canReuse
 import com.maticcm.openwebuiclient.core.ServerFiles
+import com.maticcm.openwebuiclient.core.ServerInformationRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.maticcm.openwebuiclient.core.InterruptedReply
 import com.maticcm.openwebuiclient.core.Account
+import com.maticcm.openwebuiclient.core.AccountSessions
+import com.maticcm.openwebuiclient.core.MfaRequired
+import com.maticcm.openwebuiclient.core.MfaRepository
+import com.maticcm.openwebuiclient.core.MfaChallenge
+import com.maticcm.openwebuiclient.core.AccountApiKeys
+import com.maticcm.openwebuiclient.core.AccountPassword
 import com.maticcm.openwebuiclient.core.canStopRuns
 import com.maticcm.openwebuiclient.core.forReply
 import com.maticcm.openwebuiclient.core.ServerRuns
@@ -58,6 +65,8 @@ import com.maticcm.openwebuiclient.core.ReplyEvent
 import com.maticcm.openwebuiclient.core.Role
 import com.maticcm.openwebuiclient.core.ReplyRecovery
 import com.maticcm.openwebuiclient.core.ServerProfile
+import com.maticcm.openwebuiclient.core.RegistrationNotice
+import com.maticcm.openwebuiclient.core.RegistrationResult
 import com.maticcm.openwebuiclient.core.SignInCapabilities
 import com.maticcm.openwebuiclient.core.UnsavedVoice
 import com.maticcm.openwebuiclient.core.VoiceTurnQueue
@@ -81,6 +90,7 @@ import kotlinx.coroutines.Job
 import com.maticcm.openwebuiclient.data.local.UnsentText
 import com.maticcm.openwebuiclient.data.network.BrowserSessionRepository
 import com.maticcm.openwebuiclient.data.network.OpenWebUiApi
+import com.maticcm.openwebuiclient.data.network.objectValue
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -189,6 +199,77 @@ internal class ClientViewModel(
             sessionRequest(owner) { api.downloadFile(server, path, owner.token, write) }
         }) { path, query, body, delete ->
             sessionRequest(owner) { api.request(server, path, owner.token, query, body, delete) }
+        }
+    }
+
+    internal fun serverInformation(): ServerInformationRepository? {
+        val owner = account ?: return null
+        val api = gateway as? OpenWebUiApi ?: return null
+        val server = current.activeProfile?.endpoint ?: return null
+        return ServerInformationRepository { path ->
+            sessionRequest(owner) { api.request(server, path, owner.token, htmlAsMissing = true).objectValue() }
+        }
+    }
+
+    internal class LoginFactor(val profile: ServerProfile, val challenge: MfaChallenge, val repository: MfaRepository)
+    private val pendingFactor = MutableStateFlow<LoginFactor?>(null)
+    internal val loginFactor = pendingFactor.asStateFlow()
+
+    internal fun dismissFactor(factor: LoginFactor) {
+        pendingFactor.compareAndSet(factor, null)
+    }
+
+    internal fun completeFactor(factor: LoginFactor, verified: Account) {
+        if (current.activeProfile != factor.profile || account != null || current.destination != Destination.SIGN_IN) return
+        operate {
+            if (!pendingFactor.compareAndSet(factor, null)) return@operate
+            store.saveSession(factor.profile, verified)
+            enterSession(factor.profile, checkNotNull(store.loadSession(factor.profile)))
+        }
+    }
+
+    internal fun mfaRepository(): MfaRepository? {
+        val profile = current.activeProfile ?: return null
+        val owner = account
+        val api = gateway as? OpenWebUiApi ?: return null
+        if (profile.endpoint.allowInsecure || owner?.token?.startsWith("sk-") == true) return null
+        fun checkOwner() {
+            if (owner !== account || profile != current.activeProfile) throw CancellationException()
+        }
+        return MfaRepository { path, body, delete ->
+            checkOwner()
+            api.request(profile.endpoint, path, owner?.token, body = body, delete = delete).also { checkOwner() }
+        }
+    }
+
+    internal fun accountSessions(): AccountSessions? {
+        val owner = account ?: return null
+        val api = gateway as? OpenWebUiApi ?: return null
+        val server = current.activeProfile?.endpoint ?: return null
+        if (server.allowInsecure || owner.token.startsWith("sk-")) return null
+        return AccountSessions(browserSessions?.sessionId(owner)) { path, body, delete ->
+            sessionRequest(owner) { api.request(server, path, owner.token, body = body, delete = delete) }
+        }
+    }
+
+    internal fun accountPassword(): AccountPassword? {
+        val owner = account ?: return null
+        val api = gateway as? OpenWebUiApi ?: return null
+        val server = current.activeProfile?.endpoint ?: return null
+        if (server.allowInsecure || !server.baseUrl.startsWith("https://", ignoreCase = true)) return null
+        if (owner.token.startsWith("sk-")) return null
+        return AccountPassword { path, body, delete ->
+            sessionRequest(owner) { api.request(server, path, owner.token, body = body, delete = delete) }
+        }
+    }
+
+    internal fun accountApiKeys(): AccountApiKeys? {
+        val owner = account ?: return null
+        val api = gateway as? OpenWebUiApi ?: return null
+        val server = current.activeProfile?.endpoint ?: return null
+        if (server.allowInsecure || owner.token.startsWith("sk-")) return null
+        return AccountApiKeys { path, body, delete ->
+            sessionRequest(owner) { api.request(server, path, owner.token, body = body, delete = delete) }
         }
     }
 
@@ -560,7 +641,10 @@ internal class ClientViewModel(
             ClientAction.BrowserSignIn -> browserSignIn()
             ClientAction.CancelBrowserSignIn -> if (current.awaitingBrowser) work?.cancel()
             is ClientAction.SignIn -> signIn(action)
+            is ClientAction.SignInWithToken -> signInWithToken(action)
             is ClientAction.SignInLdap -> signInLdap(action)
+            is ClientAction.Register -> register(action)
+            ClientAction.DismissRegistrationNotice -> update { it.copy(registrationNotice = null) }
             is ClientAction.SetAppearance -> {
                 update(action::applyTo)
                 val reading = current.reading.takeIf { action.resetPalette }
@@ -627,7 +711,7 @@ internal class ClientViewModel(
         generation++
         update {
             it.copy(
-                activeProfile = profile, accountName = null, signInCapabilities = SignInCapabilities(), pendingUserSave = false, alternateDrafts = emptyList(), sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(),
+                activeProfile = profile, accountName = null, signInCapabilities = SignInCapabilities(), registrationNotice = null, pendingUserSave = false, alternateDrafts = emptyList(), sessionGeneration = generation, captureSessionId = null, unsavedVoice = null, models = emptyList(),
                 selectedModel = null, history = emptyList(), archivedHistory = null, folders = emptyList(), foldersEnabled = false, conversation = null, staleConversation = false, serverRuns = null,
                 draft = if (switchingServers || it.isTemporary) "" else it.draft,
                 isTemporary = false, temporaryChatAllowed = false, temporaryChatEnforced = false, chatExportAllowed = false, chatSharingAllowed = false,
@@ -720,6 +804,16 @@ internal class ClientViewModel(
             sessionGeneration = generation, captureSessionId = session.captureSessionId, destination = Destination.CHAT) }
     }
 
+    private fun signInWithToken(action: ClientAction.SignInWithToken) {
+        val profile = current.activeProfile ?: return
+        if (profile.endpoint.allowInsecure || current.destination != Destination.SIGN_IN || account != null) return
+        operate {
+            val signedIn = gateway.signInWithToken(profile.endpoint, action.credential)
+            store.saveSession(profile, signedIn)
+            enterSession(profile, checkNotNull(store.loadSession(profile)) { "Unable to restore the saved session." })
+        }
+    }
+
     private fun browserSignIn() {
         val profile = current.activeProfile ?: return
         val sessions = browserSessions ?: return
@@ -745,6 +839,26 @@ internal class ClientViewModel(
             val signedIn = gateway.signIn(profile.endpoint, action.email.trim(), action.password)
             store.saveSession(profile, signedIn)
             enterSession(profile, checkNotNull(store.loadSession(profile)) { "Unable to restore the saved session." })
+        }
+    }
+
+    private fun register(action: ClientAction.Register) {
+        val profile = current.activeProfile ?: return
+        if (profile.requiresHttpConsent() || !current.signInCapabilities.registration.available ||
+            current.destination != Destination.SIGN_IN || account != null
+        ) return
+        operate {
+            val status = when (val result = gateway.register(profile.endpoint, action.request)) {
+                is RegistrationResult.SignedIn -> {
+                    store.saveSession(profile, result.account)
+                    enterSession(profile, checkNotNull(store.loadSession(profile)) { "Unable to restore the saved session." })
+                    return@operate
+                }
+                RegistrationResult.PendingApproval -> RegistrationNotice.PendingApproval
+                RegistrationResult.VerificationRequired -> RegistrationNotice.VerificationRequired
+            }
+            update { it.copy(registrationNotice = status) }
+            refreshSignInCapabilities(profile)
         }
     }
 
@@ -1940,6 +2054,12 @@ internal class ClientViewModel(
                 task()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (factor: MfaRequired) {
+                val profile = current.activeProfile
+                val repository = mfaRepository()
+                if (profile != null && account == null && current.destination == Destination.SIGN_IN && repository != null) {
+                    pendingFactor.value = LoginFactor(profile, factor.challenge, repository)
+                } else update { it.copy(notice = "Two-step verification requires HTTPS. Reconnect securely.") }
             } catch (error: Exception) {
                 if (error is ApiException && error.status == 401 && account != null) {
                     val profile = current.activeProfile

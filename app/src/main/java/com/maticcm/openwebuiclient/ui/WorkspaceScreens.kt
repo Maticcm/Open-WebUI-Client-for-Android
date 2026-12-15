@@ -119,6 +119,7 @@ internal fun ServerScreen(state: ClientState, onAction: (ClientAction) -> Unit) 
             }
         }
         SettingsAction("Add server", Glyph.Plus, !state.isBusy) { adding = true }
+        if (state.accountName != null) ServerInformationAction()
         if (state.isBusy) InkProgress()
     }
     val selected = state.profiles.find { it.id == remove }
@@ -177,6 +178,13 @@ internal fun SettingsScreen(state: ClientState, onAction: (ClientAction) -> Unit
         Column {
             SettingsAction("Manage servers", Glyph.Server) { onAction(ClientAction.OpenServers) }
             if (state.accountName != null) {
+                ServerInformationAction()
+                if (state.signInCapabilities.passwordEnabled) {
+                    AccountPasswordAction(!state.isBusy) { onAction(ClientAction.SignOut) }
+                }
+                AccountMfaAction { onAction(ClientAction.SignOut) }
+                AccountSessionsAction()
+                AccountApiKeyAction()
                 SettingsAction("Refresh server data", Glyph.Refresh, !state.isBusy) { onAction(ClientAction.Refresh) }
                 SettingsAction("Sign out", Glyph.SignOut, !state.isBusy) { onAction(ClientAction.SignOut) }
             }

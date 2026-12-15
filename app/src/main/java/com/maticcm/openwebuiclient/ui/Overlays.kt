@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -208,9 +209,9 @@ internal fun SheetHeading(title: String, maxLines: Int, onClose: () -> Unit) {
 internal fun InkDialog(
     title: String, onClose: () -> Unit, confirmLabel: String, onConfirm: () -> Unit,
     enabled: Boolean = true, destructive: Boolean = false, dismissible: Boolean = true,
-    showCancel: Boolean = true, content: @Composable ColumnScope.() -> Unit,
+    showCancel: Boolean = true, secure: Boolean = false, content: @Composable ColumnScope.() -> Unit,
 ) {
-    OverlayWindow(onClose, sheet = false, dismissible = dismissible) { dismiss ->
+    OverlayWindow(onClose, sheet = false, dismissible = dismissible, secure = secure) { dismiss ->
         Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
@@ -233,7 +234,8 @@ internal fun InkSheet(onClose: () -> Unit, content: @Composable ColumnScope.() -
 
 @Composable
 private fun OverlayWindow(
-    onClose: () -> Unit, sheet: Boolean, dismissible: Boolean = true, content: @Composable ColumnScope.(() -> Unit) -> Unit,
+    onClose: () -> Unit, sheet: Boolean, dismissible: Boolean = true, secure: Boolean = false,
+    content: @Composable ColumnScope.(() -> Unit) -> Unit,
 ) {
     val reveal = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -252,7 +254,7 @@ private fun OverlayWindow(
     }
     val threshold = with(LocalDensity.current) { 950.dp.toPx() }
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false,
-        decorFitsSystemWindows = false)) {
+        decorFitsSystemWindows = false, securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)) {
         val colors = MaterialTheme.colorScheme
         val dialogView = LocalView.current
         val lightStatusBar = colors.background.luminance() > .5f
