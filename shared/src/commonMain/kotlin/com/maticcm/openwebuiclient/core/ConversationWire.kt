@@ -61,7 +61,7 @@ fun JsonObject.readConversationGraph(normalizeCitationUrl: (String) -> String?):
             id = messageId, role = role, text = text,
             reasoning = raw.reasoningText().orEmpty(),
             citations = raw.citations(normalizeCitationUrl),
-            attachments = raw.chatAttachments(),
+            attachments = raw.chatAttachments(includeOutput = role == Role.ASSISTANT),
             modelId = raw["model"].stringValue(),
             alternatives = choices?.siblings(messageId).orEmpty(),
             serverDone = if (role == Role.ASSISTANT) raw.boolean("done") else null,
@@ -201,9 +201,9 @@ fun Conversation.chatPatch(existing: JsonObject?, timestampMillis: Long): JsonOb
                     }
                 } else {
                     modelId?.let { put("models", JsonArray(listOf(JsonPrimitive(it)))) }
-                    if (message.attachments.isNotEmpty()) {
-                        put("files", JsonArray(message.attachments.map(ChatAttachment::chatFile)))
-                    }
+                }
+                if (message.attachments.isNotEmpty()) {
+                    put("files", JsonArray(message.attachments.map(ChatAttachment::chatFile)))
                 }
             })
         }
@@ -229,18 +229,33 @@ fun Conversation.chatPatch(existing: JsonObject?, timestampMillis: Long): JsonOb
     }
 }
 
-private fun JsonObject.chatAttachments(): List<ChatAttachment> =
+private val serverContent = Regex("""/api/v1/files/([a-zA-Z0-9_-]{1,128})/content(?:[?#].*)?""")
+
+private fun JsonObject.chatAttachments(includeOutput: Boolean = false): List<ChatAttachment> =
     (get("files") as? JsonArray).orEmpty().mapNotNull { item ->
         val file = item as? JsonObject ?: return@mapNotNull null
-        if (file.string("type") != "file") return@mapNotNull null
-        val id = file.string("id")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-        ChatAttachment(id, file.string("name") ?: "Attachment", file.string("content_type").orEmpty())
+        val type = file.string("type")
+        if (type != "file" && !(includeOutput && (type == "image" || type == "video"))) return@mapNotNull null
+        val contentId = if (includeOutput) serverContent.matchEntire(file.string("url").orEmpty())?.groupValues?.get(1) else null
+        val id = contentId ?: file.string("id")?.takeIf { type == "file" && it.isNotBlank() } ?: return@mapNotNull null
+        val fallback = when (type) {
+            "image" -> "View image"
+            "video" -> "Video"
+            else -> "Attachment"
+        }
+        val media = when (type) {
+            "image" -> OutputMedia.IMAGE
+            "video" -> OutputMedia.VIDEO
+            else -> null
+        }
+        ChatAttachment(id, file.string("name")?.takeIf(String::isNotBlank) ?: fallback,
+            file.string("content_type").orEmpty(), outputMedia = media)
     }
 
 fun ChatAttachment.chatFile(): JsonObject = buildJsonObject {
-    put("type", "file")
+    put("type", outputMedia?.name?.lowercase() ?: "file")
     put("id", id)
-    put("url", id)
+    put("url", if (outputMedia != null) "/api/v1/files/$id/content" else id)
     put("name", name)
     put("content_type", contentType)
 }

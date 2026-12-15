@@ -1,6 +1,11 @@
 package com.maticcm.openwebuiclient.core
 
-data class ChatAttachment(val id: String, val name: String, val contentType: String, val processing: Boolean = false) {
+enum class OutputMedia { IMAGE, VIDEO }
+
+data class ChatAttachment(
+    val id: String, val name: String, val contentType: String,
+    val processing: Boolean = false, val outputMedia: OutputMedia? = null,
+) {
     val isImage: Boolean get() = contentType in RasterImageTypes
 }
 
