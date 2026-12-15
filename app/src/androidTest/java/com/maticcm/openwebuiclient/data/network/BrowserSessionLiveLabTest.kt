@@ -1,6 +1,8 @@
 package com.maticcm.openwebuiclient.data.network
 
 import android.os.Build
+import com.maticcm.openwebuiclient.core.AccountSessions
+import com.maticcm.openwebuiclient.core.AccountPassword
 import com.maticcm.openwebuiclient.ClientViewModel
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.Destination
@@ -46,7 +48,7 @@ class BrowserSessionLiveLabTest {
         assumeTrue(args.getString("browserSessionLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
         val port = checkNotNull(args.getString("sessionPort")).toInt()
-        check(port == 18080 || port == 18081)
+        check(port in 18080..18082)
         val server = ServerEndpoint("http://10.0.2.2:$port", allowInsecure = true)
         val api = OpenWebUiApi()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -208,6 +210,26 @@ class BrowserSessionLiveLabTest {
                             val chat = model.state.first { !it.isBusy && it.destination == Destination.CHAT }
                             check(chat.draft.isEmpty() && chat.captureSessionId != record.ownerId && !chat.awaitingBrowser)
                             check(store.browserSession(profile)?.record?.userId == record.userId)
+                            if (port == 18082) {
+                                // The separate password session manages the just-authorized app session.
+                                val devices = AccountSessions(null) { path, body, delete ->
+                                    api.request(server, path, account.token, body = body, delete = delete)
+                                }
+                                val device = devices.list().sessions.single { it.id == id }
+                                val grant = checkNotNull(store.browserSession(profile)).record
+                                val after = devices.revoke(device)
+                                check(after.sessions.none { it.id == id } && after.notice == "Session revoked.")
+                                val denial = runCatching {
+                                    api.refreshBrowserSession(server, id, grant.refreshToken, UUID.randomUUID().toString())
+                                }.exceptionOrNull()
+                                check(denial is ApiException && denial.status == 401)
+                                val passwords = AccountPassword { path, body, delete ->
+                                    api.request(server, path, account.token, body = body, delete = delete)
+                                }
+                                val replacement = UUID.randomUUID().toString() + "Aa9!"
+                                passwords.change(credentials.getString("password"), replacement, replacement)
+                                check(api.signIn(server, credentials.getString("email"), replacement).token.isNotBlank())
+                            }
                             model.dispatch(ClientAction.SignOut)
                             model.state.first { !it.isBusy && it.destination == Destination.SIGN_IN }
                         }

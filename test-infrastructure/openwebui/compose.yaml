@@ -4,7 +4,7 @@ x-webui: &webui
   depends_on:
     mock:
       condition: service_healthy
-  environment:
+  environment: &fixture_environment
     ENABLE_OLLAMA_API: "False"
     ENABLE_OPENAI_API: "True"
     OPENAI_API_BASE_URL: http://mock:8080/v1
@@ -37,6 +37,33 @@ services:
       - "127.0.0.1:18080:8080"
     volumes:
       - current_data:/app/backend/data
+
+  access-lab:
+    <<: *webui
+    profiles: [access]
+    image: ghcr.io/open-webui/open-webui:v0.14.0
+    environment:
+      <<: *fixture_environment
+      ENABLE_PERSISTENT_CONFIG: "True"
+    ports:
+      - "127.0.0.1:18082:8080"
+    tmpfs:
+      - /app/backend/data
+
+  account-security:
+    <<: *webui
+    profiles: [security]
+    image: ghcr.io/open-webui/open-webui:v0.14.0
+    environment:
+      <<: *fixture_environment
+      ENABLE_PERSISTENT_CONFIG: "True"
+      ENABLE_MFA: "True"
+      ENABLE_API_KEYS: "True"
+      USER_PERMISSIONS_FEATURES_API_KEYS: "True"
+    ports:
+      - "127.0.0.1:18083:8080"
+    tmpfs:
+      - /app/backend/data
 
   compatibility:
     <<: *webui

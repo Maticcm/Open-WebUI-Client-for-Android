@@ -36,6 +36,8 @@ def request(port, method, path, token=None, body=None):
 
 
 def run(serial, port, signout=False, stop_task=False, drafts=False):
+    if port == 18082 and (drafts or signout or stop_task):
+        raise ValueError("Access lab only supports the full session journey")
     if drafts and (signout or stop_task):
         raise ValueError("Choose one lab scenario")
     if stop_task and (port != 18081 or signout):
@@ -54,7 +56,7 @@ def run(serial, port, signout=False, stop_task=False, drafts=False):
         raise RuntimeError("The disposable primary AVD is required")
     if f"instrumentation:{RUNNER} (target={APP})" not in adb("shell", "pm", "list", "instrumentation"):
         raise RuntimeError("Install the matching debug app and test APKs first")
-    expected = {18080: "0.14.0", 18081: "0.13.5"}[port]
+    expected = {18080: "0.14.0", 18081: "0.13.5", 18082: "0.14.0"}[port]
     if request(port, "GET", "version").get("version") != expected:
         raise RuntimeError("Unexpected local Open WebUI version")
     admin = request(port, "POST", "v1/auths/signin", body={"email": admin_email, "password": admin_secret})["token"]
@@ -120,7 +122,7 @@ def run(serial, port, signout=False, stop_task=False, drafts=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--port", required=True, type=int, choices=(18080, 18081))
+    parser.add_argument("--port", required=True, type=int, choices=(18080, 18081, 18082))
     parser.add_argument("--signout", action="store_true", help="Test temporary-user bearer sign-out instead")
     parser.add_argument("--stop-task", action="store_true", help="Test 0.13 task cancellation instead")
     parser.add_argument("--drafts", action="store_true", help="Check isolation between two temporary accounts")

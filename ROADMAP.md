@@ -80,7 +80,7 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 | Verified feature parity | 122/632 | 19.30% |
 | UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 149/632 | 23.58% |
+| Automated test coverage | 160/632 | 25.32% |
 | Multiplatform portability | 100/632 | 15.82% |
 
 122 VERIFIED · 93 IMPLEMENTED · 26 PARTIAL · 389 MISSING · 2 BLOCKED · 0 NOT APPLICABLE

@@ -57,3 +57,25 @@ adb -s $serial reverse --remove tcp:18084
 ```
 
 For the compatibility run change the version to `v0.13.5`, the host to `localhost` and the instrumentation argument to `-e compat true`. The app uses that second browser origin to avoid the previous server cookie.
+
+## Account controls on Open WebUI 0.14
+
+Run from the repository root with the same disposable AVD and matching debug APKs as above. These two optional services use temporary data directories and loopback ports. Stopping either service loses its test accounts. They share the mock provider with the main lab.
+
+For session listing, remote revocation and password change, start the access lab and create its first administrator. Supply that lab’s credentials through the environment variables above. The script creates and removes its own regular user.
+
+```powershell
+docker compose -f test-infrastructure/openwebui/compose.yaml --profile access up -d access-lab
+# After administrator setup and environment configuration
+python test-infrastructure/openwebui/browser_session_lab.py --serial emulator-5554 --port 18082
+```
+
+For enrollment, factor replacement, one-time recovery and API key lifecycle, start a fresh security lab. Leave first-run setup untouched. The test creates a random administrator and uses its newly issued setup key. Stop only that service after testing.
+
+```powershell
+docker compose -f test-infrastructure/openwebui/compose.yaml --profile security up -d --wait account-security
+adb -s emulator-5554 shell am instrument -w -e freshAccountLab true -e class com.maticcm.openwebuiclient.data.network.AccountSecurityLabTest com.maticcm.openwebuiclient.test/androidx.test.runner.AndroidJUnitRunner
+docker compose -f test-infrastructure/openwebui/compose.yaml --profile security stop account-security
+```
+
+These protocol tests exercise the production transport and repositories using local HTTP with disposable data. They do not validate the HTTPS-only settings UI, Safari authorization or iPhone Keychain.

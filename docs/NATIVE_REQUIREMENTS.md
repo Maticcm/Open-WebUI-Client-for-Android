@@ -36,15 +36,15 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | AUTH-03.04 | Trusted reverse-proxy identity | M | M | - | - | - | No native flow |
 | AUTH-03.05 | SAML federation | M | M | - | - | - | No native flow |
 | AUTH-03.06 | External gateway return to app | M | M | - | - | - | Gateway requirement including Pangolin. No dedicated v14 route established |
-| AUTH-04.01 | Recognize MFA challenge | I | I | - | - | K | MfaRepository recognizes enrollment, verification and reset challenges. Android c0bb3d8. Paired runtime checks pending. |
-| AUTH-04.02 | Complete challenge | I | P | - | - | K | MfaRepository verifies an authenticator or single-use code. Android c0bb3d8. Paired runtime checks pending. |
-| AUTH-04.03 | Enroll factor | I | P | - | - | K | Manual setup key, confirmation and recovery code display. Android c0bb3d8. Paired runtime checks pending. |
-| AUTH-04.04 | Recover account | I | P | - | - | K | Operator reset token and single-use recovery flow. Android c0bb3d8. Paired runtime checks pending. |
-| AUTH-04.05 | Replace factor | I | P | - | - | K | Replace an enrolled factor and regenerate codes. Android c0bb3d8. Paired runtime checks pending. |
+| AUTH-04.01 | Recognize MFA challenge | I | I | - | AccountSecurity | K | MfaRepository recognizes enrollment, verification and reset challenges. [v0.14 Android protocol test](../test-infrastructure/openwebui/BROWSER_SESSION_LAB.md#account-controls-on-open-webui-014). Settings and login UI checks pending. |
+| AUTH-04.02 | Complete challenge | I | P | - | AccountSecurity | K | MfaRepository verifies an authenticator or single-use code. [v0.14 Android protocol test](../test-infrastructure/openwebui/BROWSER_SESSION_LAB.md#account-controls-on-open-webui-014). Settings and login UI checks pending. |
+| AUTH-04.03 | Enroll factor | I | P | - | AccountSecurity | K | Manual setup key, confirmation and recovery code display. [v0.14 Android protocol test](../test-infrastructure/openwebui/BROWSER_SESSION_LAB.md#account-controls-on-open-webui-014). Settings and login UI checks pending. |
+| AUTH-04.04 | Recover account | I | P | - | AccountSecurity | K | Operator reset token and single-use recovery flow. [v0.14 Android protocol test](../test-infrastructure/openwebui/BROWSER_SESSION_LAB.md#account-controls-on-open-webui-014). Settings and login UI checks pending. |
+| AUTH-04.05 | Replace factor | I | P | - | AccountSecurity | K | Replace an enrolled factor and regenerate codes. [v0.14 Android protocol test](../test-infrastructure/openwebui/BROWSER_SESSION_LAB.md#account-controls-on-open-webui-014). Settings and login UI checks pending. |
 | AUTH-05.01 | Clear local login | I | I | - | - | - | See family |
 | AUTH-05.02 | End remote session | P | P | - | API | - | Sends upstream sign-out; password token revocation depends on server configuration |
-| AUTH-05.03 | List active sessions | I | P | - | - | K | AccountSessions lists refresh-backed sessions for the authenticated user. Android c0bb3d8. Paired runtime checks pending. |
-| AUTH-05.04 | Revoke another session | I | P | - | - | K | AccountSessions confirms revocation and reloads the device list. Android c0bb3d8. Paired runtime checks pending. |
+| AUTH-05.03 | List active sessions | I | P | - | SessionLab | K | AccountSessions lists refresh-backed sessions for the authenticated user. [v0.14 Android protocol test](../test-infrastructure/openwebui/BROWSER_SESSION_LAB.md#account-controls-on-open-webui-014). Settings and login UI checks pending. |
+| AUTH-05.04 | Revoke another session | I | P | - | SessionLab | K | AccountSessions confirms revocation and reloads the device list. [v0.14 Android protocol test](../test-infrastructure/openwebui/BROWSER_SESSION_LAB.md#account-controls-on-open-webui-014). Settings and login UI checks pending. |
 | AUTH-05.05 | Approve new session | M | M | - | - | - | No native flow |
 | AUTH-06.01 | Refresh identity grants | P | P | - | - | - | Chat permissions only, no global refresh |
 | AUTH-06.02 | Handle access change event | V | P | - | AccessEvent | K | [Paired access test](PLATFORMS.md#live-permission-changes). Open attachment menu removed and restored file actions on events from v0.14.0. |
@@ -529,7 +529,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | ACCT-01.03 | Set timezone | M | M | - | - | - | No native flow |
 | ACCT-01.04 | Update status | M | M | - | - | - | No native flow |
 | ACCT-01.05 | Change banner | M | M | - | - | - | No native flow |
-| ACCT-02.01 | Change password | I | P | - | - | K | AccountPassword submits current and new passwords and requests sign-out. Android c0bb3d8. Paired runtime checks pending. |
+| ACCT-02.01 | Change password | I | P | - | SessionLab | K | AccountPassword submits current and new passwords and requests sign-out. [v0.14 Android protocol test](../test-infrastructure/openwebui/BROWSER_SESSION_LAB.md#account-controls-on-open-webui-014). Settings and login UI checks pending. |
 | ACCT-02.02 | Link OAuth account | M | M | - | - | - | No native flow |
 | ACCT-02.03 | Unlink OAuth account | M | M | - | - | - | No native flow |
 | ACCT-03.01 | Sync user settings | M | M | - | - | - | No native flow |
@@ -549,9 +549,9 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | ACCT-04.09 | Sync memory | M | M | - | - | - | No native flow |
 | ACCT-05.01 | Delete all conversations | M | M | - | - | - | No native flow |
 | ACCT-05.02 | Read user usage | M | M | - | - | - | No native flow |
-| ACCT-06.01 | List API keys | I | P | - | - | K | AccountApiKeys displays the single key hint exposed by Open WebUI. Android c0bb3d8. Paired runtime checks pending. |
-| ACCT-06.02 | Create API key | I | P | - | - | K | AccountApiKeys supports creation and secret reveal. Android c0bb3d8. Paired runtime checks pending. |
-| ACCT-06.03 | Delete API key | I | P | - | - | K | AccountApiKeys checks key identity before deletion. Android c0bb3d8. Paired runtime checks pending. |
+| ACCT-06.01 | List API keys | I | P | - | AccountSecurity | K | AccountApiKeys displays the single key hint exposed by Open WebUI. [v0.14 Android protocol test](../test-infrastructure/openwebui/BROWSER_SESSION_LAB.md#account-controls-on-open-webui-014). Settings and login UI checks pending. |
+| ACCT-06.02 | Create API key | I | P | - | AccountSecurity | K | AccountApiKeys supports creation and secret reveal. [v0.14 Android protocol test](../test-infrastructure/openwebui/BROWSER_SESSION_LAB.md#account-controls-on-open-webui-014). Settings and login UI checks pending. |
+| ACCT-06.03 | Delete API key | I | P | - | AccountSecurity | K | AccountApiKeys checks key identity before deletion. [v0.14 Android protocol test](../test-infrastructure/openwebui/BROWSER_SESSION_LAB.md#account-controls-on-open-webui-014). Settings and login UI checks pending. |
 | ACCT-07.01 | Authorize external app | M | M | - | - | - | No native flow |
 | ACCT-07.02 | List connected apps | M | M | - | - | - | No native flow |
 | ACCT-07.03 | Revoke authorization | M | M | - | - | - | No native flow |
