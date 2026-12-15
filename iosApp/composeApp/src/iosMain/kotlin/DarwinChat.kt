@@ -129,7 +129,7 @@ internal class DarwinChat(
         val state = current.value
         if (state.isBusy || model !in state.models) return
         if (!privateChat.value) drafts.select(state.conversation, model.id)
-        current.update { it.copy(selectedModel = model) }
+        current.update { it.chooseAvailableModel(model) }
         if (!privateChat.value) checkpoint()
     }
     private val privateChat = MutableStateFlow(false)
@@ -356,13 +356,7 @@ internal class DarwinChat(
                 val response = http.get(endpoint.baseUrl + "/api/models") { bearerAuth(owner.token) }.payload()
                 val models = parseChatModels(response.getValue("data").jsonArray)
                 if (owner !== account) break
-                current.update { state ->
-                    val id = state.selectedModel?.id
-                    val retained = models.find { it.id == id }
-                    state.copy(models = models, selectedModel = retained ?: models.firstOrNull()?.takeIf { id == null },
-                        notice = if (id != null && retained == null)
-                            "Your model access changed. Choose an available model." else state.notice)
-                }
+                current.update { it.reconcileModelAccess(models) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -1200,6 +1194,18 @@ internal fun ClientState.reviewChangedChat(latest: Conversation): ClientState {
 }
 
 private suspend fun HttpResponse.readReplies(emit: (List<ReplyEvent>) -> Unit) {
+    if (status.value in setOf(400, 403, 404, 500, 502, 503, 504)) {
+        // Only classify a bounded, known server error. Never show arbitrary provider payloads.
+        val input = bodyAsChannel()
+        val bytes = ByteArray(MAX_COMPLETION_ERROR_BYTES + 1)
+        var size = 0
+        while (size < bytes.size) {
+            val read = input.readAvailable(bytes, size, bytes.size - size)
+            if (read <= 0) break
+            size += read
+        }
+        completionFailure(status.value, bytes.decodeToString(0, size))?.let { throw it }
+    }
     if (!status.isSuccess() || contentType()?.match(ContentType.Text.EventStream) != true) {
         emit(payload().replyEvents("message"))
         return
