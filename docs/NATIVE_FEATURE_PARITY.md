@@ -11,14 +11,14 @@ This inventory maps the Open WebUI website's user and administrator workflows to
 <!-- coverage:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 198/632 | 31.33% |
-| Verified feature parity | 118/632 | 18.67% |
+| Functional implementation | 199/632 | 31.49% |
+| Verified feature parity | 121/632 | 19.15% |
 | UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 145/632 | 22.94% |
+| Automated test coverage | 147/632 | 23.26% |
 | Multiplatform portability | 81/632 | 12.82% |
 
-118 VERIFIED · 80 IMPLEMENTED · 24 PARTIAL · 408 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+121 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 407 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- coverage:end -->
 
 This is coverage of the scoped client requirements, including requested native additions. It is not a census of every upstream behavior. Every check counts once in the common denominator, including blocked, configuration-dependent and backend-only checks. Only explicit NOT APPLICABLE findings with a reason are excluded. Rows are deliberately narrow. Successful creation of one conversation cannot verify title generation or synchronization.
@@ -157,7 +157,7 @@ The official frontend has dedicated renderers for Markdown tokens, typed outputs
 | RENDER-09 | HTML/JS artifacts, embeds and MCP Apps · MCPApp and ContentRenderer | `chat:message:embeds` and tool-app RPC family `/api/v1/tools/id/{id}/mcp/app/rpc` | Authorized tool and chat contents · 13, 14 | Blocked · Not started | Browser-embedded execution has no permitted direct translation. Native typed summaries, declared actions and downloadable inert files remain viable. |
 | RENDER-10 | Agent progress, subagent results, timers and structured to-do items · agent and timer rows | Completion output and `events → chat:message:todos` | Server-enabled category and authorized chat · 13, 14 | Not started | Source only. Maintain identity across incremental updates. |
 | MEDIA-01 | File picker, multiple attachment upload and attachment removal · composer | Multipart POST `/api/v1/files/`, chat/user message `files` payload, optionally DELETE `/{id}` | File upload permission and model compatibility · 13, 14 | Partially supported | Native multi-document picker and draft removal. Real text document upload verified with Ollama. Limits are six items and 16 MiB per file. Server file deletion and resumable uploads remain open. |
-| MEDIA-02 | Camera/image input · composer attachments and multimodal message shape | Multipart `/api/v1/files/` or server-supported image parts in completion | Camera consent and backend vision capability · 13, 14 | Partially supported | Android image selection and server file references are implemented. Camera capture can attach a photo. Photo recovery after background process eviction was exercised on an emulator. Existing attachment restoration, real account switching, physical camera checks and end-to-end inference against a vision model remain open. |
+| MEDIA-02 | Camera/image input · composer attachments and multimodal message shape | Multipart `/api/v1/files/` or server-supported image parts in completion | Camera consent and backend vision capability · 13, 14 | Partially supported | The Android system photo picker returned one and two PNGs on API 37.2. Each upload matched a separate authenticated download byte for byte. API 24 image request and document chooser availability passed separately. A full legacy upload remains untested. Camera capture can attach a photo. Photo recovery after background process eviction was exercised on an emulator. Existing attachment restoration, real account switching, physical camera checks and end-to-end inference against a vision model remain open. |
 | MEDIA-03 | Processing status and RAG attachment context · file selections, knowledge, retrieval | GET `/api/v1/files/{id}/process/status`; POST `/api/v1/retrieval/process/file`, `/query/doc`, `/query/collection`; source events | File/resource permission with retrieval enabled · 13, 14 | Partially supported | Polling and file references verified with a text attachment. Local qwen3:8b returned the fixture marker and one source. Embeddings came from the deterministic lab provider. Knowledge collection management remains open. |
 | MEDIA-04 | Files browser, previews, downloads, rename and share · FilesModal | GET `/api/v1/files/user/search`, `/{id}`, `/{id}/data/content`, `/{id}/content`; POST `/{id}/rename`, DELETE `/{id}` | Owner or permitted reader for reply transfers · 13, 14 | Partially supported | ServerFilesLabTest on 0.14.0 covers search, extracted text, PNG preview, rename, reuse, deletion, saving and sharing account files and persisted assistant file IDs. Other binary previews and live provider output still need verification. |
 | MEDIA-05 | Image generation, editing and model chooser · chat tools and image playground | POST `/api/v1/images/generations`, `/edit`; GET `/models`; completion images/files | Image feature, provider and allowed model · 13, 14 | Not started | Source only. Verify permissions, cancellation, failures and protected output. |

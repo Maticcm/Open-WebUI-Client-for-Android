@@ -324,14 +324,14 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | ID | Check | Function | UI | Motion | Test | Shared | Evidence or gap |
 |---|---|---|---|---|---|---|---|
 | MEDIA-01.01 | Pick document | V | V | - | - | - | Ollama document marker, MEDIA-03 |
-| MEDIA-01.02 | Attach multiple files | I | I | - | - | - | See family |
+| MEDIA-01.02 | Attach multiple files | V | I | - | Picker | - | Pixel 10 API 37.2 selected two PNGs together. Both independent downloads from Open WebUI 0.14.0 matched the original hashes. See picker-multi.png. |
 | MEDIA-01.03 | Upload document | V | V | - | API | - | Ollama document marker, MEDIA-03 |
 | MEDIA-01.04 | Show upload stage | I | I | - | - | - | See family |
 | MEDIA-01.05 | Cancel upload | I | I | - | - | - | See family |
-| MEDIA-01.06 | Remove draft attachment | I | I | - | - | - | See family |
+| MEDIA-01.06 | Remove draft attachment | V | I | - | - | - | Removed two photos independently. The untouched file and draft text survived the first removal. Text and both remote uploads survived the second. See picker-remove.png. |
 | MEDIA-01.07 | Check effective upload permission | I | - | - | API | - | See family |
 | MEDIA-02.01 | Choose raster from documents | I | I | - | - | - | See family |
-| MEDIA-02.02 | Dedicated photo picker | M | M | - | - | - | No native flow |
+| MEDIA-02.02 | Dedicated photo picker | V | I | - | Picker | - | System picker opened and returned one then two photos on API 37.2. CameraRecoveryUiTest checks cancellation, capacity and stale results. See picker-selected.png and picker-return.png. |
 | MEDIA-02.03 | Camera capture | P | P | - | Camera | - | Camera launch, upload and existing attachment restoration after eviction on API 37, camera-attachment-restored.png. Real account switching and physical devices remain open |
 | MEDIA-02.04 | Submit vision input | P | P | - | API | - | See family |
 | MEDIA-02.05 | Audio understanding | M | M | - | - | - | No native flow |

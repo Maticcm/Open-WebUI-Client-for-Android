@@ -1,5 +1,9 @@
 # Open WebUI Client 2.0 interaction audit
 
+## System photo picker review · 15 December 2026
+
+On the disposable API 37.2 Pixel 10, **Choose images** opened the system photo grid. The selection count changed to two. The dark composer displayed both returned filenames and separate removal buttons above the existing text. Removing one kept the other in place and the final removal restored the original draft. Android supplied numeric filenames, which make similar photos hard to distinguish. Add thumbnail previews and check the light composer, older fallback and larger fonts before UI sign-off. The sampled recording did not cover the whole transition. Local captures in owui-early include picker-selected.png, picker-return.png, picker-multi.png and picker-remove.png.
+
 ## File browser review · 15 December 2026
 
 On the disposable Pixel 10 API 37.2, the composer menu opened My files. Both appearances showed the filename and size below search, selectable extracted text on the detail sheet, a filename field above the keyboard and a destructive confirmation naming the affected file. During repeated testing the text preview sometimes stayed on the loading label after HTTP 200. Keeping its loading state in the sheet fixed the observed case across four consecutive runs. The assistant action sheet now shows a readable file type and size. PNG previews in chat and the library preserved a 2:1 test image in both themes.

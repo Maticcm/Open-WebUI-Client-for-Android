@@ -74,14 +74,14 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 198/632 | 31.33% |
-| Verified feature parity | 118/632 | 18.67% |
+| Functional implementation | 199/632 | 31.49% |
+| Verified feature parity | 121/632 | 19.15% |
 | UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 145/632 | 22.94% |
+| Automated test coverage | 147/632 | 23.26% |
 | Multiplatform portability | 81/632 | 12.82% |
 
-118 VERIFIED · 80 IMPLEMENTED · 24 PARTIAL · 408 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+121 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 407 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -424,17 +424,17 @@ Checked items have verified functionality. The UI, motion, test and portability 
 
 </details>
 
-<details><summary>Attachments, multimodal input, voice and audio (22/66 verified)</summary>
+<details><summary>Attachments, multimodal input, voice and audio (25/66 verified)</summary>
 
 - [x] Pick document · MEDIA-01.01 · verified
-- [ ] Attach multiple files · MEDIA-01.02 · implemented
+- [x] Attach multiple files · MEDIA-01.02 · verified
 - [x] Upload document · MEDIA-01.03 · verified
 - [ ] Show upload stage · MEDIA-01.04 · implemented
 - [ ] Cancel upload · MEDIA-01.05 · implemented
-- [ ] Remove draft attachment · MEDIA-01.06 · implemented
+- [x] Remove draft attachment · MEDIA-01.06 · verified
 - [ ] Check effective upload permission · MEDIA-01.07 · implemented
 - [ ] Choose raster from documents · MEDIA-02.01 · implemented
-- [ ] Dedicated photo picker · MEDIA-02.02 · missing
+- [x] Dedicated photo picker · MEDIA-02.02 · verified
 - [ ] Camera capture · MEDIA-02.03 · partial
 - [ ] Submit vision input · MEDIA-02.04 · partial
 - [ ] Audio understanding · MEDIA-02.05 · missing

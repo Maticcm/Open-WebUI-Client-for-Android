@@ -50,6 +50,21 @@ class CameraRecoveryUiTest {
         fun complete() { dispatchResult(captureCode, Activity.RESULT_OK, Intent()) }
     }
 
+    @Test fun systemPhotoContractRequestsImagesOnlyWithOrWithoutAPicker() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val request = PickVisualMediaRequest.Builder()
+            .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly).setMaxItems(2).build()
+        val multiple = ActivityResultContracts.PickMultipleVisualMedia(2).createIntent(context, request)
+        val single = ActivityResultContracts.PickVisualMedia().createIntent(context, request)
+        for (intent in listOf(single, multiple)) {
+            assertEquals("image/*", intent.type)
+            if (!ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(context)) {
+                assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
+                assertEquals(intent === multiple, intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
+            }
+        }
+    }
+
     @Test fun photoSelectionRespectsCapacityAndOriginalDestination() {
         val registry = CameraRegistry()
         val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = registry }

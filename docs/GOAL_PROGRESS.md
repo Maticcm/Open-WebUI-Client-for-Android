@@ -2,6 +2,12 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## Composer attachment handoff · 15 December 2026
+
+Shared revision 60504e5 centralizes effective chat permissions and completion payloads. Newly submitted user documents also populate the web retrieval list. Assistant outputs stay out of subsequent document inputs. All 153 shared and 130 Android unit tests passed. ServerFilesLabTest passed both tests on API 37.2, including a separate client read of the message and chat file IDs.
+
+Android 32bf096 adds the system photo picker. Debug and instrumentation APKs built. All four CameraRecoveryUiTest cases passed on API 24 and API 37.2, including the image-only request contract. The legacy system document chooser opened separately. A single selection and a pair of synthetic PNGs reached Open WebUI 0.14.0 with identical SHA-256 hashes on download. Removing the attachments preserved the pre-existing draft and server copies. Only the test files were cleaned up. See the [visual findings](UI_UX_AUDIT.md#system-photo-picker-review--15-december-2026). Next check legacy picker returns, thumbnails and actual vision inference. Release blockers remain open.
+
 ## File library handoff · 15 December 2026
 
 Android commits b9b968b, 5ccdd81 and d1174c7 added account files, transfers and sampled image previews. Android CI passed and the sync workflow delivered d1174c7 to ios as 04e2841. The iPhone work in 65a3fc8, a14b888 and 7c528f4 adds the account browser, text preview and native actions. [Three vphone runs](PLATFORMS.md#iphone-account-files) exercised the live Open WebUI 0.14.0 server. The final unsigned local-test IPA ran with the latest synchronized core. All 36 iOS tooling tests passed. No public release was produced.
@@ -79,14 +85,14 @@ On API 37, ThemePaletteUiTest covered 28 light and dark chat captures, doubled t
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 198/632 | 31.33% |
-| Verified feature parity | 118/632 | 18.67% |
+| Functional implementation | 199/632 | 31.49% |
+| Verified feature parity | 121/632 | 19.15% |
 | UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 145/632 | 22.94% |
+| Automated test coverage | 147/632 | 23.26% |
 | Multiplatform portability | 81/632 | 12.82% |
 
-118 VERIFIED · 80 IMPLEMENTED · 24 PARTIAL · 408 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+121 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 407 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
