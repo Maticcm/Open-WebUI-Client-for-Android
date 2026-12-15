@@ -2,6 +2,10 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## iPhone Files import handoff · 15 December 2026
+
+[Device imports](PLATFORMS.md#iphone-files-import) landed in df93a8f with the 60504e5 core. Vphone confirmed two local files reached one saved prompt, and cancellation at 74 percent left no partial file. All 38 tooling tests passed. Next address the photo library, external file providers, retry and signed-device recovery. Keep provider-assisted understanding and performance checks separate.
+
 ## iPhone attachment handoff · 15 December 2026
 
 [Server file reuse](PLATFORMS.md#iphone-document-reuse) landed in cc1c59f after a successful 60504e5 sync. Verified two turns, saved references, removal, draft isolation on switching and deleted-file handling against Open WebUI 0.14.0. Next complete device imports, multiple files and cancellation. Keep signed-device restoration separate from the disposable HTTP tests.

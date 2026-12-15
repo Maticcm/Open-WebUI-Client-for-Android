@@ -7,6 +7,17 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## iPhone Files import
+
+Run 20261215-133919 exercised the implementation in [df93a8f](https://github.com/Maticcm/OpenWebUI-Mobile/commit/df93a8f), shared revision 60504e5. The xcross ARM64 local-test build had SHA-256 `4c3b4ebc56f7b045b9ed32b37664c5b4413db5d159d32f9373dad28024779f3a`. This isolated HTTP fixture build is unsuitable for distribution.
+
+1. On ios run `python iosApp/tools/verify_import.py 9aef7b82 --create NEW_DIRECTORY`. Transfer both files to vphone with the daemon's put and files.save_to_files_app commands.
+2. On the local Open WebUI 0.14 server choose the fixture model. Tap the paperclip, Upload from Files, Browse and vphone-drop. Select both documents and open them. Send `Meeting 9aef7b82`.
+3. With the synthetic lab email in OWUI_LAB_EMAIL run `python iosApp/tools/verify_import.py 9aef7b82 --prompt "Meeting 9aef7b82"`. A fresh session confirmed both extracted texts and exactly the same two IDs in the message and chat. The assistant showed two sources. No model comprehension credit.
+4. Start a new draft and import a 2048 by 2048 BMP tagged with the same suffix. Cancel mid-transfer. The verifier still found only the two original files. The composer had no pending attachment.
+
+Reviewed light and dark screenshots and recordings in phone-files. import-run.mp4 shows both processing stages. import-stop3.mp4 shows progress from 8 to 74 percent before cancellation. import-sent.jpg and import-dark.jpg show the saved chat. No fatal log markers or guest crashes. All 38 tooling tests passed. The second chip extends offscreen in the horizontal list. Check long names, VoiceOver, iCloud, interrupted transfers and device storage on physical hardware. Test records were removed.
+
 ## iPhone document reuse
 
 Run 20261215-124343 used xcross on the iOS sources published in cc1c59f and the 60504e5 shared sources. [Automatic sync](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49531022718) integrated the same core as 4fd3706. The isolated unsigned HTTP lab build had SHA-256 `1fde989d3898988fd28d257c96d1e77034c0a3f559536c93482987af9b1b37d4`. Do not distribute this variant.
@@ -160,12 +171,12 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 31/632 | 4.91% |
-| Runtime verified | 23/632 | 3.64% |
+| Implementation | 35/632 | 5.54% |
+| Runtime verified | 28/632 | 4.43% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
-| Automated coverage | 10/632 | 1.58% |
-| Verified against implemented Android features | 23/199 | 11.56% |
+| Automated coverage | 12/632 | 1.90% |
+| Verified against implemented Android features | 28/199 | 14.07% |
 | Matched cross-platform comparisons | 0/199 | 0.00% |
 <!-- ios-coverage:end -->
 
