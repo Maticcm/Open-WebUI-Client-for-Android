@@ -154,7 +154,7 @@ internal fun FilePanel(files: ServerFiles, back: () -> Unit, close: () -> Unit) 
 private fun UIViewController.fileActions(file: ServerFile, commit: (String?) -> Unit) {
     if (presentedViewController != null) return
     view.endEditing(true)
-    val menu = UIAlertController.alertControllerWithTitle(file.name, null, UIAlertControllerStyleActionSheet)
+    val menu = UIAlertController.alertControllerWithTitle(null, null, UIAlertControllerStyleActionSheet)
     menu.addAction(UIAlertAction.actionWithTitle("Rename", UIAlertActionStyleDefault) {
         editFile(file, false, commit)
     })
