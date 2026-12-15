@@ -156,6 +156,29 @@ internal class DarwinChat(persist: Boolean = true) {
         }.jsonBody()
     }, ::safeSource)
 
+    fun serverFiles(): ServerFiles {
+        val owner = checkNotNull(account)
+        val base = checkNotNull(current.value.activeProfile).endpoint.baseUrl
+        return ServerFiles { path, query, payload, delete ->
+            if (owner !== account) throw CancellationException()
+            val result = http.request(base + "/" + path.joinToString("/")) {
+                method = when {
+                    delete -> HttpMethod.Delete
+                    payload != null -> HttpMethod.Post
+                    else -> HttpMethod.Get
+                }
+                bearerAuth(owner.token)
+                query.forEach { (key, value) -> parameter(key, value) }
+                if (payload != null) {
+                    contentType(ContentType.Application.Json)
+                    setBody(payload.toString())
+                }
+            }.jsonBody()
+            if (owner !== account) throw CancellationException()
+            result
+        }
+    }
+
     suspend fun openConversation(id: String) = request {
         val conversation = withContext(Dispatchers.Default) { conversations.load(id) }
         switchTo(conversation)

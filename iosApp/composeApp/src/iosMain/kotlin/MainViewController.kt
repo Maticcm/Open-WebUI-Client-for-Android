@@ -81,12 +81,12 @@ private fun PhoneSurface(state: ClientState, content: @Composable () -> Unit) {
     }
 }
 
-private val Ink = staticCompositionLocalOf { Color.Black }
+internal val Ink = staticCompositionLocalOf { Color.Black }
 private val Paper = staticCompositionLocalOf { Color.White }
 private val tile = RoundedCornerShape(18.dp)
 
 @Composable
-private fun Label(value: String, size: Int = 17, strong: Boolean = false, secondary: Boolean = false,
+internal fun Label(value: String, size: Int = 17, strong: Boolean = false, secondary: Boolean = false,
                   modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) {
     BasicText(value, modifier, style = TextStyle(
         color = Ink.current.copy(alpha = if (secondary) PhoneStyle.secondary else 1f),
@@ -96,7 +96,7 @@ private fun Label(value: String, size: Int = 17, strong: Boolean = false, second
 }
 
 @Composable
-private fun Action(text: String, modifier: Modifier = Modifier, enabled: Boolean = true,
+internal fun Action(text: String, modifier: Modifier = Modifier, enabled: Boolean = true,
                    filled: Boolean = false, onClick: () -> Unit) {
     val ink = Ink.current
     Box(modifier.defaultMinSize(minHeight = if (filled) 50.dp else 44.dp).clip(RoundedCornerShape(26.dp))
@@ -193,9 +193,12 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
     }
 }
 
-private enum class Symbol(val label: String, val systemName: String) {
+internal enum class Symbol(val label: String, val systemName: String) {
     History("Chat history", "sidebar.left"),
     Settings("Settings", "gearshape"),
+    Files("My files", "folder"),
+    FileRefresh("Refresh files", "arrow.clockwise"),
+    FileBack("Back", "chevron.left"),
     Compose("New chat", "square.and.pencil"),
     Send("Send", "arrow.up"),
     Stop("Stop response", "stop.fill"),
@@ -209,7 +212,7 @@ private enum class Symbol(val label: String, val systemName: String) {
 }
 
 @Composable
-private fun Control(symbol: Symbol, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun Control(symbol: Symbol, enabled: Boolean = true, onClick: () -> Unit) {
     if (symbol == Symbol.History || symbol == Symbol.Compose || symbol == Symbol.Latest) {
         NavigationButton(symbol.systemName, symbol.label, enabled, Paper.current, onClick)
         return
@@ -244,7 +247,7 @@ private fun Control(symbol: Symbol, enabled: Boolean = true, onClick: () -> Unit
 }
 
 @Composable
-private fun SearchField(value: String, hint: String, change: (String) -> Unit) {
+internal fun SearchField(value: String, hint: String, change: (String) -> Unit) {
     val ink = Ink.current
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)
         .background(ink.copy(alpha = .065f), RoundedCornerShape(13.dp)).padding(start = 11.dp)
@@ -260,7 +263,7 @@ private fun SearchField(value: String, hint: String, change: (String) -> Unit) {
     }
 }
 
-private enum class Panel { History, Archive, Models }
+private enum class Panel { History, Archive, Models, Files }
 
 private fun UIViewController.presentPanel(chat: DarwinChat, initial: Panel) {
     if (presentedViewController != null) return
@@ -285,6 +288,11 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
     SideEffect { host.modalInPresentation = !idle }
     LaunchedEffect(initial) { if (initial == Panel.History) chat.refreshHistory() }
     LaunchedEffect(state.destination, idle) { if (idle && state.destination != Destination.CHAT) close() }
+    if (panel == Panel.Files && state.destination == Destination.CHAT) {
+        val files = remember(chat, state.activeProfile) { chat.serverFiles() }
+        FilePanel(files, { panel = Panel.History }, ::close)
+        return
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 12.dp)) {
         val history = panel != Panel.Models
         val archive = panel == Panel.Archive
@@ -412,6 +420,7 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Action("Temporary chat", enabled = idle) { chat.newChat(true); close() }
                 Spacer(Modifier.weight(1f))
+                Control(Symbol.Files, idle) { panel = Panel.Files }
                 if (SupporterBuild.allowSupportLink) {
                     val browser = androidx.compose.ui.platform.LocalUriHandler.current
                     Control(Symbol.Settings, idle) {

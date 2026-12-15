@@ -102,6 +102,22 @@ the final saved model and the complete four-node chain. Reverse the two
 model flags as a negative control. This exercise checks in-session draft
 switching. Run the separate cold-relaunch check for saved messages.
 
+## Verify My files
+
+Use the isolated lab account on loopback port 18080. Create a unique eight-character lowercase hex tag and upload a UTF-8 text file called `Workshop-<tag>.txt` with the following content, replacing both tag placeholders with the same value.
+
+```text
+Workshop notes for the mobile team. Bring a notebook. Reference <tag>.
+```
+
+Keep the returned file ID. Set `OWUI_LAB_EMAIL` for the synthetic account. The verifier prompts for the password unless `OWUI_LAB_PASSWORD` is set. Run each check separately at the indicated step.
+
+1. In Chats, open the folder button. Search for the tag, open the result and compare the extracted text. Run `python -B iosApp/tools/verify_files.py TAG ID initial`.
+2. Rename the file to `Revised-<tag>.txt`. Refresh the list, reopen it and cancel a deletion. Run `python -B iosApp/tools/verify_files.py TAG ID renamed`.
+3. Confirm deletion of this synthetic file only. Verify the empty search state and run `python -B iosApp/tools/verify_files.py TAG ID deleted`. Both an empty search and HTTP 404 by ID are required.
+
+Record the app revision, shared revision, screenshots and gesture recording. The verifier signs in separately and never modifies a file. It cannot certify the UI, secure storage or physical-device behavior.
+
 ## Compare light and dark on the guest
 
 Use an unsigned **local-test** build and a new filename. This utility keeps the executable identical and sets the app appearance in the disposable bundle only. Keep both SHA-256 values with your evidence. Verify system appearance switching separately on the simulator or device.
