@@ -669,8 +669,8 @@ internal class ClientViewModel(
     }
 
     private suspend fun restoreEditors(profile: ServerProfile, session: Account) {
-        val saved = recoveryOrNull { store.loadUnsent(profile, session) }.orEmpty()
-        for (entry in saved) {
+        val saved = recoveryOrNull { store.loadUnsent(profile, session) }
+        for (entry in saved.orEmpty()) {
             val files = entry.files.map { ChatAttachment(it.id, it.name, it.contentType) }
             val editor = EditorDraft(entry.text, files, entry.modelId)
             if (entry.chatId != null) drafts.retain(entry.chatId, editor)
@@ -685,6 +685,13 @@ internal class ClientViewModel(
         restorePendingUserSave(profile, session)
         if (current.temporaryChatEnforced && current.conversation == null) startTemporaryChat()
         draftsReady = true
+        // The composer can receive text while history and pending writes are loading.
+        // Checkpoint the merged editor without relying on another keystroke. Never
+        // replace an unreadable snapshot or save a temporary session's input here.
+        if (saved != null && !current.temporaryChatEnforced && !current.isTemporary &&
+            unsentSnapshot().any { it.chatId == null && it !in saved }) {
+            queueDraftWrite(immediate = true)
+        }
     }
 
     private fun revealChat(session: Account) {

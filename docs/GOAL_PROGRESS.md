@@ -2,6 +2,12 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## Edits during session restoration · 15 December 2026
+
+The Android composer accepts input while the sidebar and permissions load. Checkpoint the merged editor once recovery is ready, including an alternate draft when new text would otherwise displace it. The checkpoint skips unreadable snapshots and temporary sessions. Debug and instrumentation APKs built and debug unit tests passed. On the disposable Pixel 10 API 37.2 against Open WebUI 0.14.0, `ChatBetaLabTest.earlyTypingSurvivesRestoreWithoutAnotherEdit` paused permissions, typed in the new chat, resumed and verified both encrypted editors using a new controller. After removing the test profile the original draft and model were visible again.
+
+CHAT-02.07 stays partial. This run recreated a controller, not an OS process. Next test killing the process after the server returns a file ID but before processing completes.
+
 ## Standard voice calls
 
 CallUiLabTest exercises the Compose editor, read-aloud controls, call and transcript on API 37.2 with generated 16 kHz PCM and the signed-in 0.14.0 lab. The Android speech engine played a saved response, paused, resumed and stopped. Whisper transcribed a recording into an existing draft. Editing the noun phrase retained the draft. A standard call detected two separate turns and played both replies. The transcript contained both questions and a fresh server read confirmed six distinct IDs including the original two messages. The test delayed a further Whisper result across a chat switch with auto-send enabled, counted zero send attempts and compared both histories.

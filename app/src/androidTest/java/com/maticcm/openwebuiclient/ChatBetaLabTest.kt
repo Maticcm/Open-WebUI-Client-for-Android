@@ -8,6 +8,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.maticcm.openwebuiclient.core.*
 import com.maticcm.openwebuiclient.data.local.ClientStore
+import com.maticcm.openwebuiclient.data.local.UnsentText
 import com.maticcm.openwebuiclient.data.network.OpenWebUiApi
 import com.maticcm.openwebuiclient.data.network.objectValue
 import com.maticcm.openwebuiclient.data.network.requiredString
@@ -35,6 +36,53 @@ class ChatBetaLabTest {
 
     private val prompt = "Show the reading demo"
     private val fixtureId = "fixture-model"
+
+    @Test fun earlyTypingSurvivesRestoreWithoutAnotherEdit() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
+        check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+        val store = ClientStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        runBlocking(Dispatchers.Main) {
+            val saved = store.load()
+            val original = saved.profiles.single { it.id == saved.activeId }
+            check(original.endpoint.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(original))
+            val lab = original.copy(id = java.util.UUID.randomUUID().toString(), name = "Early draft lab")
+            val api = OpenWebUiApi()
+            val loading = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val slow = object : OpenWebUiGateway by api {
+                override suspend fun getChatPermissions(server: ServerEndpoint, token: String): ChatPermissions {
+                    loading.complete(Unit)
+                    resume.await()
+                    return api.getChatPermissions(server, token)
+                }
+            }
+            try {
+                store.saveProfiles(saved.profiles + lab, lab.id)
+                store.saveSession(lab, session)
+                val owner = checkNotNull(store.loadSession(lab))
+                val prior = UnsentText(null, "Previously saved", modelId = fixtureId)
+                store.saveUnsent(lab, owner, listOf(prior))
+                withTimeout(45_000) {
+                    val model = ClientViewModel(slow, store)
+                    loading.await()
+                    check(model.state.value.destination == Destination.CHAT)
+                    model.dispatch(ClientAction.Draft("Typed during restore"))
+                    resume.complete(Unit)
+                    val merged = model.state.first { !it.isBusy }
+                    check(merged.draft == "Typed during restore" && merged.alternateDrafts.single().text == prior.text)
+                    val expected = listOf(UnsentText(null, merged.draft, modelId = merged.selectedModel?.id), prior)
+                    while (store.loadUnsent(lab, owner) != expected) delay(50)
+                    val reopened = ClientViewModel(api, store).state.first { !it.isBusy }
+                    check(reopened.draft == merged.draft && reopened.alternateDrafts == merged.alternateDrafts)
+                }
+            } finally {
+                resume.complete(Unit)
+                store.saveProfiles(saved.profiles, original.id)
+                store.saveSession(lab, null)
+            }
+        }
+    }
 
     private fun await(matcher: SemanticsMatcher): SemanticsNodeInteraction {
         compose.waitUntil(30_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().size == 1 }
