@@ -7,6 +7,14 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## iPhone chat actions and upload recovery
+
+Run 20261215-215036 used [af821df](https://github.com/Maticcm/OpenWebUI-Mobile/commit/af821df) app sources and core 60504e5. Unsigned local-test IPA SHA-256 `a2c8e256c9f92280dc9712be7f483e55422923e5d933e4614da0d04bf6718ea9`. All 43 tooling tests passed.
+
+In the Open WebUI 0.14.0 lab, forked a four-node chat from its first user message and from its first assistant reply. An independent API session verified two distinct chats with one and two nodes, exact branch IDs and unchanged source history. The unsent draft returned when the original reopened. Apple’s share sheet copied a response with raw Markdown table syntax intact. The rename editor disabled Save for blank and unchanged text. The model suggestion left the server title unchanged until Save, which retained the same chat ID and graph. Captures include parity-fork-user, parity-fork-assistant, parity-original-restored, parity-share-copy and parity-title-saved. No app crash reports.
+
+An earlier local-test build injected a failed lookup after an accepted Photos upload. The retry attached the original file ID, which appeared exactly once in the saved prompt. The downloaded PNG matched the fixture. The consolidated build retains the remaining batch items when paused. Multi-file recovery and repeated failure still need device review. The camera opened and cancelled on vphone, whose black viewfinder returned no photo. Capture and permission denial require suitable hardware.
+
 ## iPhone attachment export
 
 Run 20261215-141512 used [c2b9ead](https://github.com/Maticcm/OpenWebUI-Mobile/commit/c2b9ead) with core 60504e5. Unsigned local-test IPA SHA-256 `cbb1648141abf43ff16ee9f7b9d08a489af88439623f7a70bb352d43609d666c`.
@@ -187,12 +195,12 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 38/632 | 6.01% |
-| Runtime verified | 29/632 | 4.59% |
+| Implementation | 41/632 | 6.49% |
+| Runtime verified | 30/632 | 4.75% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
-| Automated coverage | 12/632 | 1.90% |
-| Verified against implemented Android features | 29/199 | 14.57% |
+| Automated coverage | 13/632 | 2.06% |
+| Verified against implemented Android features | 30/199 | 15.08% |
 | Matched cross-platform comparisons | 0/199 | 0.00% |
 <!-- ios-coverage:end -->
 

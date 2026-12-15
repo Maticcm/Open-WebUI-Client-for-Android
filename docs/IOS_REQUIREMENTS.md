@@ -17,14 +17,17 @@ Use the IDs in [Native requirements](NATIVE_REQUIREMENTS.md). Missing rows are u
 | CHAT-01.05 | V | P | - | V | - | [iPhone editor switching](PLATFORMS.md#iphone-editor-switching) retained an unsent selection in-session and restored the last submitted model after relaunch. verify_history.py checked both model IDs on each turn. |
 | CHAT-02.02 | I | P | - | - | - | DarwinChat.history and Load more use incremental pages. Large histories still need a device run. |
 | CHAT-02.06 | V | P | - | V | - | [iPhone conflict review](PLATFORMS.md#iphone-conflict-review) on vphone with independent Windows edits. First Send preserved the draft and showed the updated same-ID reply. Reviewed Send produced exactly four linked nodes. |
+| CHAT-09.05 | V | P | - | V | - | [iPhone chat actions](PLATFORMS.md#iphone-chat-actions-and-upload-recovery) verified forks through both roles, original graph and preserved draft. |
 | CHAT-12.01 | I | P | - | - | - | Transcript filters the loaded catalog while waiting for the server. |
 | CHAT-12.03 | V | P | - | - | - | 20261214-143352 fulltext.jpg and menu.jpg. A body-only query returned the matching conversation. |
+| CHAT-13.01 | I | P | - | P | - | [iPhone chat actions](PLATFORMS.md#iphone-chat-actions-and-upload-recovery) verified task-model suggestion and explicit save on 0.14.0 with a deterministic provider. Older-server fallback remains open. |
 | CHAT-14.01 | V | P | - | V | - | 20261214-143352 rename.jpg and renamed.jpg. verify_history.py confirmed the new server title and four linked messages. |
 | CHAT-15.01 | V | P | - | V | - | 20261214-143352 pinned.jpg and verify_history.py --collection pinned confirmed the server flag and membership. |
 | CHAT-15.02 | V | P | - | - | - | 20261214-143352 unpinned.jpg. The refreshed server list moved the conversation back to Recent. |
 | CHAT-15.03 | V | P | - | V | - | 20261214-143352 archive.jpg and verify_history.py --collection archived confirmed archive membership and retained messages. |
 | CHAT-15.04 | V | P | - | V | - | 20261214-143352 restore-menu.jpg, active.jpg and verify_history.py confirmed the conversation returned to normal history. |
 | CHAT-15.05 | I | P | - | - | - | 20261214-143352 restore-menu.jpg shows a matching filter. Still needs a non-match check. |
+| CHAT-23.04 | I | P | - | - | - | [iPhone chat actions](PLATFORMS.md#iphone-chat-actions-and-upload-recovery) handed raw Markdown to Apple's share sheet and pasted its Copy result. External destinations remain open. |
 | RENDER-02.01 | V | P | - | - | - | [Code review](PLATFORMS.md#iphone-code-blocks) reopened a saved fenced Kotlin block in both appearances. |
 | RENDER-02.02 | V | P | - | - | - | [Code review](PLATFORMS.md#iphone-code-blocks) pasted the block alone and retained the final line break. |
 | RENDER-02.03 | V | P | - | - | - | [Code review](PLATFORMS.md#iphone-code-blocks) shows the Kotlin label above the code with its own copy control. |
@@ -37,6 +40,7 @@ Use the IDs in [Native requirements](NATIVE_REQUIREMENTS.md). Missing rows are u
 | MEDIA-01.06 | V | P | - | - | - | [Document reuse](PLATFORMS.md#iphone-document-reuse) removed the chip without clearing text, then added the same ID again. |
 | MEDIA-01.07 | I | - | - | P | - | [Document reuse](PLATFORMS.md#iphone-document-reuse) reads the effective session at sign-in and before submission. Denied user live check pending. |
 | MEDIA-02.02 | V | P | - | P | - | [iPhone Photos](PLATFORMS.md#iphone-photos) selected a PNG through the system picker, verified the downloaded bytes and cancelled a second selection. |
+| MEDIA-02.03 | P | P | - | - | - | [Camera launch](PLATFORMS.md#iphone-chat-actions-and-upload-recovery) opened and cancelled in vphone. Physical capture and upload remain open. |
 | MEDIA-02.04 | P | P | - | P | - | [iPhone Photos](PLATFORMS.md#iphone-photos) verified the saved user attachment and image input reaching a deterministic provider. Actual vision inference remains untested. |
 | MEDIA-04.01 | V | P | - | V | - | [My files](PLATFORMS.md#iphone-account-files). Listed account files, narrowed by tag and compared the single result against a separate authenticated search. |
 | MEDIA-04.02 | V | P | - | P | - | [My files](PLATFORMS.md#iphone-account-files). Compared the displayed text to the source fixture and server extraction. No binary preview credit. |

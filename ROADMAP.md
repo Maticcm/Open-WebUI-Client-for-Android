@@ -2,6 +2,8 @@
 
 [Android Beta 2](https://github.com/Maticcm/OpenWebUI-Mobile/releases/tag/v2.0.0-beta.2) adds encrypted drafts, background replies, photo selection and voice controls. The [technical matrix](docs/NATIVE_FEATURE_PARITY.md) defines the acceptance criteria. The [ledger](docs/NATIVE_REQUIREMENTS.md) records the evidence for each check.
 
+Development follows the [ten paired Android and iPhone phases](docs/DEVELOPMENT_PHASES.md). Connection and account access is the active phase.
+
 ## Parallel development
 
 Android remains the release baseline. [Server background replies](docs/GOAL_PROGRESS.md#server-background-turns) passed a force-stop and two simultaneous chats on Open WebUI 0.14. See the [mobile feature inventory](docs/COMPETITIVE_INVENTORY.md) for additional goals outside the upstream counts. On iPhone, [reviewing concurrent edits](docs/PLATFORMS.md#iphone-conflict-review) now keeps the unsent draft in both themes. [Model choices and drafts](docs/PLATFORMS.md#iphone-editor-switching) survive chat switching within a session. The virtual iPhone can create, reopen, search, rename, pin, archive and restore conversations. [Code blocks and copying](docs/PLATFORMS.md#iphone-code-blocks) passed a Kotlin example in both themes. A [draft storage test](docs/PLATFORMS.md#iphone-draft-storage) passed across two virtual iPhone processes. Next verify HTTPS sign-in, Keychain and editor restoration on a signed device and protect interrupted saves. Attachments, appearance and voice remain open. See the [platform checklist](docs/PLATFORMS.md).

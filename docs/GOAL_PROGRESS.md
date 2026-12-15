@@ -2,6 +2,12 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## Paired development phases
+
+The [phase plan](DEVELOPMENT_PHASES.md) assigns all 632 existing requirements. Phase 1 covers connection and account access. Android server information and iPhone discovery, Keychain profiles and foreground session recovery are the first implementation slices. Assemble and test both platforms when the phase implementation is ready.
+
+[iPhone chat actions and upload recovery](PLATFORMS.md#iphone-chat-actions-and-upload-recovery) preserve the earlier evidence. The system Read Aloud work remains in the iOS checkout for the voice phase.
+
 ## Android Beta 2
 
 Published [v2.0.0-beta.2](https://github.com/Maticcm/OpenWebUI-Mobile/releases/tag/v2.0.0-beta.2) from f6c3884 on 15 December 2026. Standard APK, version code 3, V2 signing certificate, SHA-256 `51d27c4df747953f67a041393d054c9434c61080894d5a8e280e5c92f4dd6437`. Both files downloaded anonymously matched the local artifacts. Release build and all 283 tests passed from a clean Git archive. Debug lint reported 28 warnings, one hint and no errors.
