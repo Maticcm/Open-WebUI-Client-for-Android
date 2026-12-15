@@ -89,9 +89,13 @@ private data class PhoneProfiles(
  * Keychain item. A single write updates both together. Legacy sessions are read from
  * the same item, so migration can never leave a second copy of their credentials.
  */
-internal object SessionStore {
-    private const val VERSION = 2
-    private const val LEGACY_ID = "legacy-session"
+internal val SessionStore = PhoneKeychain("com.maticcm.openwebuiclient.session.v1")
+
+internal class PhoneKeychain(private val service: String) {
+    private companion object {
+        const val VERSION = 2
+        const val LEGACY_ID = "legacy-session"
+    }
     private val lock = NSLock()
     private val empty = PhoneProfiles(VERSION, null, emptyList())
 
@@ -120,7 +124,7 @@ internal object SessionStore {
         ))
         try {
             CFDictionarySetValue(fields, kSecClass, kSecClassGenericPassword)
-            fields.putString(kSecAttrService, "com.maticcm.openwebuiclient.session.v1")
+            fields.putString(kSecAttrService, service)
             fields.putString(kSecAttrAccount, "active")
             return action(fields)
         } finally {

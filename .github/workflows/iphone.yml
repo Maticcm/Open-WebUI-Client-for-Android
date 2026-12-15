@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: iphone-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   verify:
     strategy:
@@ -59,6 +59,7 @@ jobs:
             ONLY_ACTIVE_ARCH=YES SUPPORTER_BUILD="$SUPPORTER_BUILD" build
           app=$(find "$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
           xcrun simctl install "$device" "$app"
+          echo "PHONE_UDID=$device" >> "$GITHUB_ENV"
           python3 - "$device" "$RUNNER_TEMP" <<'PY'
           from pathlib import Path
           import os, signal, subprocess, sys, time
@@ -101,6 +102,23 @@ jobs:
           if ended_early or result not in (0, -signal.SIGINT, 130) or not video.is_file() or not video.stat().st_size:
               raise RuntimeError(f"Simulator recording failed ({result})")
           PY
+      - name: Check Keychain and draft isolation across two launches
+        if: matrix.edition == 'regular'
+        run: |
+          set -euo pipefail
+          bundle=com.maticcm.openwebuiclient
+          data=$(xcrun simctl get_app_container "$PHONE_UDID" "$bundle" data)
+          marker="$data/tmp/account-check.txt"
+          for stage in seed restore; do
+            SIMCTL_CHILD_OWUI_SESSION_PROBE="$stage" xcrun simctl launch --terminate-running-process "$PHONE_UDID" "$bundle"
+            for attempt in {1..30}; do
+              result=$(cat "$marker" 2>/dev/null || true)
+              if [[ "$result" == "$stage" ]]; then break; fi
+              if [[ "$result" == failed ]]; then exit 1; fi
+              sleep 1
+            done
+            test "$result" = "$stage"
+          done
       - name: Verify edition-specific first launch in both appearances
         run: |
           for mode in light dark; do
