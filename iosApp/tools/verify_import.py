@@ -76,16 +76,36 @@ def check_photo(fetch, filename, local, prompt=None):
             raise ValueError("The deterministic provider did not acknowledge image input")
 
 
+def check_export(fetch, title, saved):
+    """Compare a Save to Files export against an authenticated assistant attachment."""
+    chats = fetch("chats/?include_folders=true&page=1")
+    ids = [row["id"] for row in chats if row["title"] == title]
+    if len(ids) != 1 or not re.fullmatch(r"[a-zA-Z0-9_-]+", ids[0]):
+        raise ValueError("Expected one unique test chat")
+    record = fetch("chats/" + ids[0])
+    graph = record["chat"]["history"]
+    reply = graph["messages"][graph["currentId"]]
+    if record["id"] != ids[0] or reply["role"] != "assistant" or reply.get("done") is False:
+        raise ValueError("Expected a complete assistant reply")
+    refs = [file for file in reply.get("files", []) if file.get("name") == saved.name]
+    if len(refs) != 1 or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", refs[0]["id"]):
+        raise ValueError("Missing or ambiguous reply attachment")
+    remote = fetch("files/" + refs[0]["id"] + "/content", binary=True)
+    if not remote or remote != saved.read_bytes():
+        raise ValueError("Exported attachment bytes differ")
+
+
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("tag")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--create", type=Path)
     action.add_argument("--prompt")
+    action.add_argument("--export", type=Path, help="Pass the unique chat title instead of a tag and supply the exported file")
     parser.add_argument("--photo", type=Path, help="Pass the generated photo name instead of a tag and supply the original PNG")
     args = parser.parse_args()
-    if args.create and args.photo:
-        parser.error("--photo and --create are mutually exclusive")
+    if (args.create or args.export) and args.photo:
+        parser.error("--photo cannot be combined with --create or --export")
     if args.create:
         args.create.mkdir(parents=True, exist_ok=False)
         for name, body in fixtures(args.tag).items():
@@ -93,7 +113,10 @@ if __name__ == "__main__":
     else:
         fetch = lab_client()
         try:
-            if args.photo:
+            if args.export:
+                check_export(fetch, args.tag, args.export)
+                print("Verified exported assistant attachment")
+            elif args.photo:
                 check_photo(fetch, args.tag, args.photo.read_bytes(), args.prompt)
                 print("Verified exact photo bytes")
             else:

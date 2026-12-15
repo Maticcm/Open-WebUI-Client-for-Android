@@ -8,6 +8,15 @@ from unittest.mock import patch
 import build_device
 
 
+class RunnerTest(unittest.TestCase):
+    def test_xcross_has_one_controller_source(self):
+        # xcross infers the Objective-C entry class from ComposeUIViewController usage.
+        root = Path(__file__).resolve().parents[1] / "composeApp/src/iosMain/kotlin"
+        candidates = [p for p in root.rglob("*.kt") if "ComposeUIViewController" in p.read_text(encoding="utf-8")]
+        self.assertEqual(candidates, [root / "MainViewController.kt"])
+        self.assertIn("fun MainViewController()", candidates[0].read_text(encoding="utf-8"))
+
+
 class EditionBuildTest(unittest.TestCase):
     def stage(self, source, project):
         (project / "iosApp").mkdir(parents=True)

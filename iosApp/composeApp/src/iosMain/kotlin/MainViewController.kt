@@ -68,7 +68,7 @@ fun MainViewController(): UIViewController = ComposeUIViewController {
 }
 
 @Composable
-private fun PhoneSurface(state: ClientState, content: @Composable () -> Unit) {
+internal fun PhoneSurface(state: ClientState, content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val palette = paletteFor(state.reading.theme.theme)
     val colors = if (dark) palette?.dark else palette?.light
@@ -268,12 +268,16 @@ internal fun SearchField(value: String, hint: String, change: (String) -> Unit) 
 private enum class Panel { History, Archive, Models, Files }
 
 private fun UIViewController.presentPanel(chat: DarwinChat, initial: Panel) {
-    if (presentedViewController != null) return
-    view.endEditing(true)
-    val sheet = ComposeUIViewController {
+    presentPhoneSheet {
         val state by chat.state.collectAsState()
         PhoneSurface(state) { SelectionPanel(state, chat, initial) }
     }
+}
+
+internal fun UIViewController.presentPhoneSheet(content: @Composable () -> Unit) {
+    if (presentedViewController != null) return
+    view.endEditing(true)
+    val sheet = ComposeUIViewController { content() }
     sheet.modalPresentationStyle = UIModalPresentationPageSheet
     sheet.sheetPresentationController?.prefersGrabberVisible = true
     presentViewController(sheet, !UIAccessibilityIsReduceMotionEnabled(), null)
@@ -441,6 +445,7 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
     val host = LocalUIViewController.current
     val scope = rememberCoroutineScope()
     val idle = !state.isBusy
+    val files = remember(chat, state.activeProfile) { chat.serverFiles() }
     val messages = state.conversation?.messages.orEmpty()
     val temporary by chat.temporary.collectAsState()
     val list = key(state.conversation?.id) { rememberLazyListState() }
@@ -487,8 +492,10 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
                     contentPadding = PaddingValues(8.dp)) {
                     items(messages.asReversed(), key = { it.id }) { message ->
                         if (message.role == Role.USER) {
+                            message.attachments.forEach { MessageAttachment(files, it, state, true) }
                             Prompt(message)
                         } else {
+                            message.attachments.forEach { MessageAttachment(files, it, state, false) }
                             val latest = message.id == messages.lastOrNull()?.id
                             Reply(message, state.selectedModel?.id, streaming = latest && state.isStreaming,
                                 interrupted = latest && !state.isStreaming && state.conversation?.unconfirmedReply == true)
@@ -514,7 +521,7 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
         val ink = Ink.current
         var focused by remember { mutableStateOf(false) }
         if (state.draftAttachments.isNotEmpty()) {
-            DraftFiles(state.draftAttachments, idle, chat::detach)
+            DraftFiles(files, state.draftAttachments, idle, chat::detach)
             if (!state.attachmentsSupported) Label("Choose a compatible model or remove the files.", 15)
         }
         val allowFiles = state.canAttachFiles
@@ -548,13 +555,6 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
 
 @Composable
 private fun Prompt(message: ChatMessage) {
-    for (file in message.attachments) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-            SystemGlyph(if (file.isImage) "photo" else "doc", Ink.current, 16)
-            Label(file.name, 15, secondary = true, modifier = Modifier.widthIn(max = 260.dp).padding(start = 7.dp), lines = 2)
-        }
-    }
     val text = message.text
     if (text.isBlank()) return
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

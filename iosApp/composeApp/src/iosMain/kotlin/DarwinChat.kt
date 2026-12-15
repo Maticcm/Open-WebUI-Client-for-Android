@@ -8,6 +8,7 @@ import io.ktor.client.plugins.onUpload
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.utils.io.readUTF8Line
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.*
 import platform.Foundation.NSUUID
 import kotlin.time.Clock
@@ -237,7 +238,30 @@ internal class DarwinChat(persist: Boolean = true) {
     fun serverFiles(): ServerFiles {
         val owner = checkNotNull(account)
         val base = checkNotNull(current.value.activeProfile).endpoint.baseUrl
-        return ServerFiles { path, query, payload, delete ->
+        return ServerFiles(transfer = { path, write ->
+            if (owner !== account) throw CancellationException()
+            http.prepareGet(base + "/" + path.joinToString("/")) {
+                bearerAuth(owner.token)
+            }.execute { response ->
+                check(response.status == HttpStatusCode.OK)
+                val size = response.contentLength()
+                require(size == null || size in 0L..MaxAttachmentBytes.toLong())
+                val channel = response.bodyAsChannel()
+                val buffer = ByteArray(64 * 1024)
+                var received = 0L
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val count = channel.readAvailable(buffer, 0, buffer.size)
+                    if (count < 0) break
+                    if (owner !== account) throw CancellationException()
+                    received += count
+                    require(received <= MaxAttachmentBytes)
+                    if (count > 0) write(buffer, count)
+                }
+                check(size == null || received == size)
+                if (owner !== account) throw CancellationException()
+            }
+        }) { path, query, payload, delete ->
             if (owner !== account) throw CancellationException()
             val result = http.request(base + "/" + path.joinToString("/")) {
                 method = when {

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,23 +23,20 @@ import androidx.compose.ui.uikit.LocalUIViewController
 import androidx.compose.ui.unit.dp
 import com.maticcm.openwebuiclient.core.ServerFile
 import com.maticcm.openwebuiclient.core.ServerFiles
-import com.maticcm.openwebuiclient.core.previewSections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGRectMake
 import platform.UIKit.*
 
 @Composable
-internal fun DraftFiles(files: List<ChatAttachment>, enabled: Boolean, remove: (String) -> Unit) {
+internal fun DraftFiles(library: ServerFiles, files: List<ChatAttachment>, enabled: Boolean, remove: (String) -> Unit) {
     LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(files, key = { it.id }) { file ->
             Row(Modifier.background(Ink.current.copy(alpha = .07f), RoundedCornerShape(14.dp))
                 .padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                SystemGlyph(if (file.isImage) "photo" else "doc", Ink.current, 17)
+                AttachmentIcon(library, file)
                 Label(file.name, 15, modifier = Modifier.padding(start = 8.dp).widthIn(max = 176.dp), lines = 2)
                 Box(Modifier.size(44.dp).semantics { contentDescription = "Remove ${file.name}" }
                     .clickable(enabled = enabled, role = Role.Button) { remove(file.id) },
@@ -158,32 +154,9 @@ internal fun FilePanel(files: ServerFiles, state: ClientState, attach: (ServerFi
             }
         }
         if (selected != null) {
-            var preview by remember(selected) { mutableStateOf<List<String>?>(null) }
-            var error by remember(selected) { mutableStateOf(false) }
-            var attempt by remember(selected) { mutableIntStateOf(0) }
-            LaunchedEffect(selected, attempt) {
-                error = false
-                try {
-                    preview = if (selected.attachment.isImage) emptyList() else {
-                        val text = files.text(selected.id)
-                        withContext(Dispatchers.Default) { previewSections(text) }
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    error = true
-                }
-            }
             if (busy) Label("Saving changes…", 15, secondary = true, modifier = Modifier.padding(10.dp))
             notice?.let { Label(it, 15, modifier = Modifier.padding(10.dp)) }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(10.dp)) {
-                when {
-                    error -> item { Action("Couldn’t load preview. Retry") { attempt++ } }
-                    preview == null -> item { Label("Loading preview…", secondary = true) }
-                    preview.isNullOrEmpty() -> item { Label("No extracted text available.", secondary = true) }
-                    else -> items(preview.orEmpty()) { part -> SelectionContainer { Label(part) } }
-                }
-            }
+            key(selected) { FileContent(files, selected, !busy) }
             if (state.canAttachFiles) {
                 val attached = state.draftAttachments.any { it.id == selected.id }
                 Action(when {

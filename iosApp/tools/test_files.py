@@ -81,3 +81,24 @@ class FileProbeTest(unittest.TestCase):
         for rows, data in [([row, row], original), ([row], original + b"x"), ([dict(row, id="../x")], original)]:
             with self.assertRaises(ValueError):
                 check_photo(Mock(side_effect=[rows, data]), name, original)
+
+    def test_export_matches_saved_reply_and_rejects_changed_bytes(self):
+        from verify_import import check_export
+        file = Mock()
+        file.name = "test.png"
+        file.read_bytes.return_value = b"fixture"
+        reply = dict(role="assistant", files=[dict(name=file.name, id="f")])
+        graph = dict(messages=dict(a=reply), currentId="a")
+        record = dict(id="c", chat=dict(history=graph))
+
+        def run(data):
+            fetch = Mock(side_effect=[[dict(id="c", title="Test")], record, data])
+            check_export(fetch, "Test", file)
+            fetch.assert_called_with("files/f/content", binary=True)
+
+        run(b"fixture")
+        with self.assertRaises(ValueError):
+            run(b"truncated")
+        reply["role"] = "user"
+        with self.assertRaises(ValueError):
+            run(b"fixture")
