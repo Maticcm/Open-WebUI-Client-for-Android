@@ -48,12 +48,16 @@ import platform.UIKit.*
 
 fun MainViewController(): UIViewController = ComposeUIViewController {
     val chat = remember { DarwinChat() }
+    val lifecycle = rememberCoroutineScope()
     DisposableEffect(chat) {
         val center = platform.Foundation.NSNotificationCenter.defaultCenter
         val observer = center.addObserverForName(UIApplicationWillResignActiveNotification,
             null, platform.Foundation.NSOperationQueue.mainQueue) { chat.checkpoint() }
+        val foreground = center.addObserverForName(UIApplicationDidBecomeActiveNotification,
+            null, platform.Foundation.NSOperationQueue.mainQueue) { lifecycle.launch { chat.refreshIdentity() } }
         onDispose {
             center.removeObserver(observer)
+            center.removeObserver(foreground)
             chat.close()
         }
     }
@@ -110,20 +114,20 @@ internal fun Action(text: String, modifier: Modifier = Modifier, enabled: Boolea
 }
 
 @Composable
-private fun Entry(value: String, hint: String, type: KeyboardType, enabled: Boolean,
+internal fun Entry(value: String, hint: String, type: KeyboardType, enabled: Boolean,
                   modifier: Modifier = Modifier, change: (String) -> Unit) {
     val secret = type == KeyboardType.Password
-    val single = type != KeyboardType.Text
     val icon = when (type) {
         KeyboardType.Uri -> "network"
         KeyboardType.Email -> "envelope"
+        KeyboardType.Ascii, KeyboardType.Text -> "person.crop.circle"
         else -> "lock"
     }
     BasicTextField(value, change, modifier.semantics { contentDescription = hint }
         .padding(horizontal = 16.dp, vertical = 15.dp),
         enabled = enabled, textStyle = TextStyle(color = Ink.current, fontSize = 17.sp, lineHeight = 23.sp),
-        cursorBrush = SolidColor(Ink.current), singleLine = single, maxLines = if (single) 1 else 6,
-        keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = !single),
+        cursorBrush = SolidColor(Ink.current), singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = false),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         decorationBox = { field ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -138,12 +142,32 @@ private fun Entry(value: String, hint: String, type: KeyboardType, enabled: Bool
 private fun Connect(state: ClientState, chat: DarwinChat) {
     val host = LocalUIViewController.current
     val temporary by chat.temporarySession.collectAsState()
-    var address by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    val factor by chat.loginFactor.collectAsState()
+    val reconnectAddress by chat.reconnectAddress.collectAsState()
+    var address by remember(reconnectAddress) { mutableStateOf(reconnectAddress.orEmpty()) }
+    var checked by remember(reconnectAddress) { mutableStateOf<PhoneServerDiscovery?>(null) }
+    val profiles by chat.profiles.collectAsState()
+    var checking by remember { mutableStateOf(false) }
+    var checkError by remember { mutableStateOf<String?>(null) }
+    var method by remember { mutableStateOf(PhoneSignInMethod.Password) }
+    var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var submitted by remember { mutableStateOf(false) }
+    var registering by remember(reconnectAddress) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val idle = !state.isBusy
+    val focus = LocalFocusManager.current
+    val idle = !state.isBusy && !checking
     val full = Modifier.fillMaxWidth()
+    factor?.let { login ->
+        LaunchedEffect(login) {
+            password = ""
+            registering = false
+            focus.clearFocus()
+        }
+        PhoneMfaSignIn(remember(login) { chat.loginRepository(login) }, login.challenge,
+            { chat.completeFactor(login, it) }, { chat.cancelFactor(login) })
+        return
+    }
     Column(Modifier.widthIn(max = 500.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -162,40 +186,248 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
             }
             return@Column
         }
-        Label("Connect to your server", 32, strong = true)
-        val localHttp = address.trimStart().startsWith("http://", ignoreCase = true)
-        Label(if (localHttp) "HTTP is unencrypted. Use a private network address only. You’ll need to sign in again after closing the app."
-            else if (temporary) "Sign in for this session only. Keychain is unavailable, so reopening the app will require sign-in."
-            else "Use your Open WebUI email and password. Your session is stored in this iPhone’s Keychain.",
-            16, secondary = true, modifier = Modifier.padding(bottom = 16.dp))
-        Column(full.background(Ink.current.copy(alpha = .06f), tile)) {
-            Entry(address, "https://your.server", KeyboardType.Uri, idle, full) { address = it }
-            Box(Modifier.padding(start = 48.dp)) { Hairline() }
-            Entry(email, "Email", KeyboardType.Email, idle, full) { email = it }
-            Box(Modifier.padding(start = 48.dp)) { Hairline() }
-            Entry(password, "Password", KeyboardType.Password, idle, full) { password = it }
-        }
-        state.notice?.let { Label(it, 15, strong = true) }
-        Action(if (idle) "Sign in" else "Connecting…", full.padding(top = 8.dp),
-            idle && address.isNotBlank() && email.isNotBlank() && password.isNotEmpty(), filled = true) {
-            val target = try { phoneEndpoint(address) } catch (_: ApiException) { null }
-            if (target?.allowInsecure == true) {
-                val authority = target.baseUrl.substringAfter("://").substringBefore('/')
-                host.confirmLocalSignIn(authority) {
-                    scope.launch { chat.connect(address, email, password, approved = target) }
+        val resize = if (UIAccessibilityIsReduceMotionEnabled()) Modifier else Modifier.animateContentSize(tween(180))
+        Column(full.then(resize), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val server = checked
+            if (server == null) {
+                Label("Connect to your server", 32, strong = true)
+                Label("Enter the address you use to open Open WebUI, including any proxy path.",
+                    16, secondary = true)
+                if (address.trimStart().startsWith("http://", ignoreCase = true)) {
+                    Label("Private HTTP connections are unencrypted and sessions are never saved.", 14, secondary = true)
+                }
+                Column(full.background(Ink.current.copy(alpha = .06f), tile)) {
+                    Entry(address, "https://your.server", KeyboardType.Uri, idle, full) {
+                        address = it
+                        checkError = null
+                    }
+                }
+                val notice = checkError ?: state.notice
+                notice?.let {
+                    Label(it, 15, strong = true, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
+                Action(if (checking) "Checking server…" else "Check server", full,
+                    enabled = idle && address.isNotBlank(), filled = true) {
+                    focus.clearFocus()
+                    val target = try {
+                        phoneEndpoint(address)
+                    } catch (error: ApiException) {
+                        checkError = error.message
+                        return@Action
+                    }
+                    val check: () -> Unit = {
+                        checking = true
+                        checkError = null
+                        scope.launch {
+                            try {
+                                val result = chat.discover(target.baseUrl, target.takeIf { it.allowInsecure })
+                                method = if (result.methods.passwordEnabled) PhoneSignInMethod.Password else PhoneSignInMethod.Ldap
+                                checked = result
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                checkError = (error as? ApiException)?.message
+                                    ?: "Could not reach Open WebUI. Check the address and your connection."
+                            } finally {
+                                checking = false
+                            }
+                        }
+                    }
+                    if (target.allowInsecure) {
+                        val authority = target.baseUrl.substringAfter("://").substringBefore('/')
+                        host.confirmLocalSignIn(authority, check)
+                    } else check()
                 }
             } else {
-                scope.launch { chat.connect(address, email, password) }
+                Label(server.name, 30, strong = true)
+                Label("Open WebUI ${server.version} · ${server.endpoint.baseUrl}", 14, secondary = true)
+                val hasSignInForm = server.methods.passwordEnabled || server.methods.ldapEnabled
+                if (registering) {
+                    PhoneRegistrationForm(server, state, idle, chat) { registering = false }
+                    return@Column
+                }
+                if (server.setupRequired && !server.registration.available && !server.methods.ldapEnabled) {
+                    Label("Set up the first administrator in Open WebUI in your browser, then reconnect.", 15)
+                } else if (!server.accountsEnabled) {
+                    Label("This server runs without accounts. Ask your administrator about app access.", 15)
+                }
+                if (server.browserSignIn && !server.setupRequired) {
+                    if (server.endpoint.allowInsecure) {
+                        Label("Browser sign-in requires an HTTPS server address.", 15, secondary = true)
+                    } else {
+                        Action("Continue in browser", full, enabled = idle, filled = true) {
+                            scope.launch { chat.connectBrowser(server.endpoint, host) }
+                        }
+                        if (temporary && !hasSignInForm)
+                            Label("Keychain is unavailable. Sign in again after closing the app.", 15, secondary = true)
+                    }
+                }
+                if (hasSignInForm) {
+                    Label(when {
+                        server.endpoint.allowInsecure -> "This private HTTP session will not be saved."
+                        temporary -> "Sign in for this session only. Keychain is unavailable, so reopening the app will require sign-in."
+                        else -> "Your session is stored in this iPhone’s Keychain."
+                    }, 15, secondary = true)
+                    if (server.methods.passwordEnabled && server.methods.ldapEnabled) {
+                        Row(full, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PhoneSignInMethod.entries.forEach { option ->
+                                Action(if (option == PhoneSignInMethod.Password) "Email and password" else "LDAP",
+                                    Modifier.weight(1f).semantics { selected = method == option },
+                                    enabled = idle, filled = method == option) {
+                                    if (method != option) {
+                                        focus.clearFocus()
+                                        method = option
+                                        username = ""
+                                        password = ""
+                                        submitted = false
+                                    }
+                                }
+                            }
+                        }
+                    } else Label(if (server.methods.ldapEnabled) "LDAP sign-in" else "Email and password", 17, strong = true)
+                    Column(full.background(Ink.current.copy(alpha = .06f), tile)) {
+                        val ldap = method == PhoneSignInMethod.Ldap
+                        Entry(username, if (ldap) "LDAP username" else "Email",
+                            if (ldap) KeyboardType.Ascii else KeyboardType.Email, idle, full) { username = it }
+                        Box(Modifier.padding(start = 48.dp)) { Hairline() }
+                        Entry(password, "Password", KeyboardType.Password, idle, full) { password = it }
+                    }
+                    if (submitted) state.notice?.let {
+                        Label(it, 15, strong = true, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                    val canSubmit = username.isNotBlank() && if (method == PhoneSignInMethod.Ldap) {
+                        password.isNotBlank()
+                    } else password.isNotEmpty()
+                    Action(if (idle) "Sign in" else "Signing in…", full, filled = true,
+                        enabled = idle && canSubmit) {
+                        focus.clearFocus()
+                        submitted = true
+                        scope.launch {
+                            chat.connect(server.endpoint.baseUrl, username, password,
+                                approved = server.endpoint.takeIf { it.allowInsecure }, method = method)
+                        }
+                    }
+                } else if (!server.setupRequired && server.accountsEnabled) {
+                    Label("This server offers no password or LDAP sign-in. Ask your administrator about app access.", 15)
+                }
+                if (server.registration.available) {
+                    Action(if (server.registration.initialSetup) "Create administrator account" else "Create account",
+                        full, enabled = idle, filled = !hasSignInForm) {
+                        focus.clearFocus()
+                        username = ""
+                        password = ""
+                        submitted = false
+                        registering = true
+                    }
+                }
+                if (!server.endpoint.allowInsecure && !server.setupRequired) {
+                    PhoneTokenSignIn(server.endpoint, state, idle, chat)
+                }
+                Action("Change server", full, enabled = idle, filled = !hasSignInForm) {
+                    focus.clearFocus()
+                    checked = null
+                    checkError = null
+                    username = ""
+                    password = ""
+                    submitted = false
+                }
             }
+        }
+        if (checked == null && profiles.isNotEmpty()) {
+            Action("Saved accounts", full, enabled = idle) { host.presentPhoneProfiles(chat) }
         }
         Label("Independent client for Open WebUI", 13, secondary = true,
             modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
+@Composable
+private fun PhoneRegistrationForm(
+    server: PhoneServerDiscovery, state: ClientState, idle: Boolean, chat: DarwinChat, cancel: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var attempted by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf(false) }
+    val confirm = server.registration.confirmPassword
+    val matches = !confirm || password == confirmation
+    val full = Modifier.fillMaxWidth()
+    Label(if (server.registration.initialSetup) "Create administrator account" else "Create account", 20, strong = true)
+    if (pending) {
+        Label("Awaiting approval", 17, strong = true,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Label("Your account was created. Sign in with $email once an administrator approves it.", 15, secondary = true)
+        Action("Back to sign-in", full, enabled = idle, filled = true) { cancel() }
+        return
+    }
+    Column(full.background(Ink.current.copy(alpha = .06f), tile)) {
+        Entry(name, "Name", KeyboardType.Text, idle, full) { name = it.take(100) }
+        Box(Modifier.padding(start = 48.dp)) { Hairline() }
+        Entry(email, "Email", KeyboardType.Email, idle, full) { email = it.take(254) }
+        Box(Modifier.padding(start = 48.dp)) { Hairline() }
+        Entry(password, "Password", KeyboardType.Password, idle, full) { password = it.take(4096) }
+        if (confirm) {
+            Box(Modifier.padding(start = 48.dp)) { Hairline() }
+            Entry(confirmation, "Confirm password", KeyboardType.Password, idle, full) {
+                confirmation = it.take(4096)
+            }
+        }
+    }
+    if (!matches && confirmation.isNotEmpty()) Label("Passwords need to match.", 14, secondary = true)
+    if (attempted) state.notice?.let {
+        Label(it, 15, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+    Action(if (idle) "Create account" else "Creating account…", full, filled = true,
+        enabled = idle && name.isNotBlank() && email.isNotBlank() && password.isNotEmpty() && matches) {
+        val request = RegistrationRequest(name, email, password)
+        password = ""
+        confirmation = ""
+        attempted = true
+        focus.clearFocus()
+        scope.launch { chat.register(server.endpoint, request) { pending = true } }
+    }
+    Action("Back to sign-in", full, enabled = idle) { cancel() }
+}
+
+@Composable
+private fun PhoneTokenSignIn(endpoint: ServerEndpoint, state: ClientState, idle: Boolean, chat: DarwinChat) {
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    var expanded by remember(endpoint) { mutableStateOf(false) }
+    var token by remember(endpoint) { mutableStateOf("") }
+    var attempted by remember(endpoint) { mutableStateOf(false) }
+    Action(if (expanded) "Hide token sign-in" else "Use an access token or API key",
+        Modifier.fillMaxWidth(), enabled = idle) {
+        expanded = !expanded
+        token = ""
+        attempted = false
+        if (!expanded) focus.clearFocus()
+    }
+    if (expanded) {
+        Entry(token, "Access token or API key", KeyboardType.Password, idle, Modifier.fillMaxWidth()) {
+            token = it.take(16_384)
+        }
+        Action("Sign in with token", Modifier.fillMaxWidth(), enabled = idle && token.isNotBlank()) {
+            val submitted = token
+            token = ""
+            attempted = true
+            focus.clearFocus()
+            scope.launch { chat.connectToken(endpoint.baseUrl, submitted) }
+        }
+        if (attempted) state.notice?.let {
+            Label(it, 15, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
+    }
+}
+
 internal enum class Symbol(val label: String, val systemName: String) {
     History("Chat history", "sidebar.left"),
     Settings("Settings", "gearshape"),
+    RemoveProfile("Remove saved account", "ellipsis.circle"),
     Files("My files", "folder"),
     Attach("Attach from My files", "paperclip"),
     FileRefresh("Refresh files", "arrow.clockwise"),
@@ -457,12 +689,17 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
                 Action("Temporary chat", enabled = idle) { chat.newChat(true); close() }
                 Spacer(Modifier.weight(1f))
                 Control(Symbol.Files, idle) { panel = Panel.Files }
-                if (SupporterBuild.allowSupportLink) {
-                    val browser = androidx.compose.ui.platform.LocalUriHandler.current
-                    Control(Symbol.Settings, idle) {
-                        host.showAccountSettings(browser) { scope.launch { chat.disconnect() } }
+                val browser = androidx.compose.ui.platform.LocalUriHandler.current
+                Control(Symbol.Settings, idle) {
+                    host.showAccountSettings(browser, accounts = { host.presentPhoneProfiles(chat) },
+                        serverInformation = { host.presentPhoneServerInformation(chat) },
+                        mfa = chat.accountMfa()?.let { { host.presentPhoneMfa(chat) } },
+                        keys = chat.accountApiKeys()?.let { { host.presentPhoneApiKeys(chat) } },
+                        password = chat.accountPassword()?.let { { host.presentPhonePassword(chat) } },
+                        sessions = chat.accountSessions()?.let { { host.presentPhoneSessions(chat) } }) {
+                        scope.launch { chat.disconnect() }
                     }
-                } else Action("Sign out", enabled = idle) { scope.launch { chat.disconnect() } }
+                }
                 Control(Symbol.Compose, idle) { chat.newChat(); close() }
             }
         }

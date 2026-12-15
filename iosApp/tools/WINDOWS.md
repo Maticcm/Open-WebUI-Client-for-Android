@@ -36,7 +36,7 @@ Invoke-RestMethod http://127.0.0.1:18080/api/version
 python -B iosApp/tools/vphone.py --local-test status
 ```
 
-The test app restricts HTTP to the emulator host alias 10.0.2.2 on port 18080. Select **Use HTTP test server**, enter a disposable lab account and confirm **Use HTTP** only on the trusted lab network. Confirm the model list and two replies. Check keyboard behavior, draft retention, scrolling, both appearances and session removal on relaunch. The regular build defaults to HTTPS. For the private HTTP test, enter `http://10.0.2.2:18080` manually in the guest. The address is a guest alias and does not work on a physical iPhone.
+The test app restricts HTTP to the emulator host alias 10.0.2.2 on port 18080. Select **Use HTTP test server**, then **Check server**. Confirm **Use HTTP** only on the trusted lab network and sign in with a disposable lab account. Confirm the model list and two replies. Check keyboard behavior, draft retention, scrolling, both appearances and session removal on relaunch. The regular build defaults to HTTPS. For the private HTTP test, enter `http://10.0.2.2:18080` manually in the guest. The address is a guest alias and does not work on a physical iPhone.
 
 1. Before tapping Sign in, record a UTC start time in PowerShell with `$since = [DateTime]::UtcNow.ToString("o")`.
 2. Tap Sign in and Cancel. Confirm the form remains editable. Count sign-in attempts using the command below on a quiet, disposable server. Expect zero.

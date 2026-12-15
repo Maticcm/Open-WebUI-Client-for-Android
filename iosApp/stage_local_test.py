@@ -70,7 +70,10 @@ def stage(source, destination):
         }'''),
         ("Sign in for this session only. Keychain is unavailable, so reopening the app will require sign-in.",
          f"HTTP to {ENDPOINT} is unencrypted. Use a disposable account only. The HTTP session is never saved."),
-        ('Entry(address, "https://your.server", KeyboardType.Uri, idle, full) { address = it }',
+        ('Entry(address, "https://your.server", KeyboardType.Uri, idle, full) {\n'
+         '                        address = it\n'
+         '                        checkError = null\n'
+         '                    }',
          f'Action("Use HTTP test server", full, enabled = idle && address.isEmpty()) {{ address = "{ENDPOINT}" }}'),
         ('Action(if (idle) "Sign in"', 'Action(if (idle) "Sign in over HTTP"'),
     ])

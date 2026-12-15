@@ -102,6 +102,17 @@ internal class PhoneDraftWriter(private val store: PhoneDraftStore, private val 
         }
     }
 
+    suspend fun flush(rows: List<PhoneDraft>) {
+        if (closed) return
+        writing?.cancelAndJoin()
+        lock.withLock { withContext(Dispatchers.Default) { store.write(rows) } }
+    }
+
+    fun close() {
+        closed = true
+        worker.cancel()
+    }
+
     suspend fun erase() {
         closed = true
         try {

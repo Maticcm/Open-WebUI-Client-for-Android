@@ -123,12 +123,21 @@ private fun AppMark(ink: Color, modifier: Modifier) {
     }
 }
 
-internal fun UIViewController.showAccountSettings(browser: UriHandler, signOut: () -> Unit) {
+internal fun UIViewController.showAccountSettings(
+    browser: UriHandler, accounts: () -> Unit, serverInformation: () -> Unit,
+    mfa: (() -> Unit)?, keys: (() -> Unit)?, password: (() -> Unit)?, sessions: (() -> Unit)?, signOut: () -> Unit,
+) {
     if (presentedViewController != null) return
     view.endEditing(true)
     val motion = !UIAccessibilityIsReduceMotionEnabled()
     val menu = UIAlertController.alertControllerWithTitle("Settings", null, UIAlertControllerStyleActionSheet)
-    menu.addAction(UIAlertAction.actionWithTitle("Support Development", UIAlertActionStyleDefault) {
+    menu.addAction(UIAlertAction.actionWithTitle("Server accounts", UIAlertActionStyleDefault) { accounts() })
+    if (mfa != null) menu.addAction(UIAlertAction.actionWithTitle("Two-step verification", UIAlertActionStyleDefault) { mfa() })
+    if (sessions != null) menu.addAction(UIAlertAction.actionWithTitle("Signed-in devices", UIAlertActionStyleDefault) { sessions() })
+    if (password != null) menu.addAction(UIAlertAction.actionWithTitle("Change password", UIAlertActionStyleDefault) { password() })
+    if (keys != null) menu.addAction(UIAlertAction.actionWithTitle("API keys", UIAlertActionStyleDefault) { keys() })
+    menu.addAction(UIAlertAction.actionWithTitle("Server information", UIAlertActionStyleDefault) { serverInformation() })
+    if (SupporterBuild.allowSupportLink) menu.addAction(UIAlertAction.actionWithTitle("Support Development", UIAlertActionStyleDefault) {
         val info = UIAlertController.alertControllerWithTitle("Support Development",
             "Every feature is free. Give any amount on Ko-fi, or support monthly for €2.99 or once for €10 or more for lifetime support. Supporters get early builds and a one-time thank-you when they open the app.",
             UIAlertControllerStyleAlert)

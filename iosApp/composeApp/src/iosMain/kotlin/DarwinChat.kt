@@ -74,6 +74,7 @@ internal class DarwinChat(
     fun continueWithoutSaving() {
         if (!current.value.restoringSession || current.value.isBusy) return
         ephemeral.value = true
+        savedProfiles.value = emptyList()
         current.value = ClientState()
     }
 
@@ -88,6 +89,15 @@ internal class DarwinChat(
         }
     }
     private var account: Account? = null
+    private var activeStoredProfile: String? = null
+    private var activeUserId: String? = null
+    private val reconnect = MutableStateFlow<String?>(null)
+    val reconnectAddress = reconnect.asStateFlow()
+    private val savedProfiles = MutableStateFlow<List<PhoneStoredProfile>>(emptyList())
+    val profiles = savedProfiles.asStateFlow()
+
+    private val reauthDrafts = mutableMapOf<Pair<String, String>, List<PhoneDraft>>()
+
     private val current = MutableStateFlow(ClientState(restoringSession = true))
     val state = current.asStateFlow()
 
@@ -162,6 +172,127 @@ internal class DarwinChat(
         }.jsonBody()
     }, ::safeSource)
 
+    private fun accountTransport(): (suspend (List<String>, JsonObject?, Boolean) -> JsonElement)? {
+        val owner = account ?: return null
+        val server = current.value.activeProfile?.endpoint ?: return null
+        if (server.allowInsecure || owner.token.startsWith("sk-")) return null
+        return { path, body, delete ->
+            if (owner !== account) throw CancellationException()
+            val response = http.request(server.baseUrl + "/" + path.joinToString("/")) {
+                method = when {
+                    delete -> HttpMethod.Delete
+                    body != null -> HttpMethod.Post
+                    else -> HttpMethod.Get
+                }
+                bearerAuth(owner.token)
+                if (body != null) {
+                    contentType(ContentType.Application.Json)
+                    setBody(body.toString())
+                }
+            }.jsonBody()
+            if (owner !== account) throw CancellationException()
+            response
+        }
+    }
+
+    internal class LoginFactor(val server: ServerEndpoint, val challenge: MfaChallenge)
+    private val pendingFactor = MutableStateFlow<LoginFactor?>(null)
+    val loginFactor = pendingFactor.asStateFlow()
+    private var holdingIdentity = false
+    fun holdIdentityRefresh(hold: Boolean) { holdingIdentity = hold }
+    fun accountMfa() = accountTransport()?.let(::MfaRepository)
+    suspend fun mfaChanged() = passwordChanged()
+
+    private fun challenge(server: ServerEndpoint, factor: MfaChallenge) {
+        if (server.allowInsecure) throw ApiException(null, "Two-step verification requires HTTPS. Reconnect securely.")
+        pendingFactor.value = LoginFactor(server, factor)
+    }
+
+    fun cancelFactor(factor: LoginFactor) { pendingFactor.compareAndSet(factor, null) }
+
+    fun loginRepository(factor: LoginFactor) = MfaRepository { path, body, delete ->
+        if (pendingFactor.value !== factor || account != null || delete) throw CancellationException()
+        val response = http.request(factor.server.baseUrl + "/" + path.joinToString("/")) {
+            if (body != null) {
+                method = HttpMethod.Post
+                contentType(ContentType.Application.Json)
+                setBody(body.toString())
+            }
+        }.jsonBody()
+        if (pendingFactor.value !== factor || account != null) throw CancellationException()
+        response
+    }
+
+    suspend fun completeFactor(factor: LoginFactor, verified: Account) = request {
+        if (account == null && pendingFactor.compareAndSet(factor, null))
+            open(factor.server, verified, remember = !ephemeral.value)
+    }
+
+    fun accountApiKeys() = accountTransport()?.let(::AccountApiKeys)
+    fun accountPassword() = accountTransport()?.let(::AccountPassword)
+    fun accountSessions() = accountTransport()?.let { AccountSessions(browserGrant?.serverSessionId, it) }
+
+    suspend fun passwordChanged() {
+        val owner = account ?: return
+        val server = current.value.activeProfile?.endpoint ?: return
+        expireActiveSession(owner, server)
+    }
+
+    private var browserGrant: BrowserSessionRecord? = null
+    private var browserAccess: MutableStateFlow<String>? = null
+    private val browser by lazy { PhoneBrowserAuth(http) }
+
+    suspend fun connectBrowser(endpoint: ServerEndpoint, host: platform.UIKit.UIViewController) = request {
+        val server = authorizedEndpoint(endpoint.baseUrl)
+        val record = browser.authorize(server, host)
+        val access = MutableStateFlow(record.accessToken)
+        open(server, Account(access, record.displayName), !ephemeral.value, grant = record, access = access)
+    }
+
+    private suspend fun rotate(server: ServerEndpoint, id: String, snapshot: BrowserSessionSnapshot,
+                               force: Boolean = false): BrowserSessionRecord {
+        val record = snapshot.record
+        val now = Clock.System.now().epochSeconds
+        if (record.refreshExpiresAt <= now) throw ApiException(401, "Session expired. Sign in again.")
+        if (record.preparedRefresh == null && (record.accessExpiresAt == record.refreshExpiresAt ||
+                (!force && record.accessExpiresAt > now + 60))) return record
+        val prepared = if (record.preparedRefresh != null) snapshot else
+            SessionStore.prepareBrowser(id, snapshot, NSUUID().UUIDString.lowercase())
+                ?: throw ApiException(null, "Unlock your iPhone to renew this session.")
+        val result = browser.refresh(server, prepared.record)
+        return SessionStore.commitBrowser(id, prepared, result.tokens, result.verifiedUserId)?.record
+            ?: throw ApiException(null, "Couldn’t save the renewed session. Unlock your iPhone and retry.")
+    }
+
+    private suspend fun renew(owner: Account, server: ServerEndpoint, force: Boolean = false): Boolean {
+        val id = activeStoredProfile ?: return false
+        val access = browserAccess ?: return false
+        val grant = browserGrant ?: return false
+        if (account !== owner) return false
+        if (!force && grant.accessExpiresAt > Clock.System.now().epochSeconds + 60) return false
+        val snapshot = SessionStore.browserSnapshot(id)
+            ?: throw ApiException(null, "Unlock your iPhone to renew this session.")
+        if (snapshot.record.ownerId != grant.ownerId) throw CancellationException()
+        val updated = rotate(server, id, snapshot, force)
+        if (owner !== account || id != activeStoredProfile) throw CancellationException()
+        browserGrant = updated
+        access.value = updated.accessToken
+        return updated.accessToken != grant.accessToken
+    }
+
+    fun serverInformation(): ServerInformationRepository? {
+        val owner = account ?: return null
+        val server = current.value.activeProfile?.endpoint ?: return null
+        return ServerInformationRepository { path ->
+            if (owner !== account) throw CancellationException()
+            val response = http.get(server.baseUrl + "/" + path.joinToString("/")) {
+                bearerAuth(owner.token)
+            }.payload()
+            if (owner !== account) throw CancellationException()
+            response
+        }
+    }
+
     fun attachmentPicker(): (ServerFile) -> Boolean {
         val owner = account
         val chatId = current.value.conversation?.id
@@ -182,8 +313,58 @@ internal class DarwinChat(
         checkpoint()
     }
 
+    private suspend fun identity(server: ServerEndpoint, user: Account): JsonObject =
+        http.get(server.baseUrl + "/api/v1/auths/") { bearerAuth(user.token) }.payload()
+
     private suspend fun permissions(server: ServerEndpoint, user: Account) =
-        http.get(server.baseUrl + "/api/v1/auths/") { bearerAuth(user.token) }.payload().chatPermissions()
+        identity(server, user).chatPermissions()
+
+    private suspend fun sessionRejected(server: ServerEndpoint, user: Account): Boolean =
+        withTimeoutOrNull(5_000) {
+            try {
+                identity(server, user)
+                false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                (failure as? ApiException)?.status == 401
+            }
+        } ?: false
+
+    suspend fun refreshIdentity() {
+        if (holdingIdentity) return
+        val user = account ?: return
+        val server = current.value.activeProfile?.endpoint ?: return
+        if (current.value.isBusy) return
+        if (browserGrant != null) {
+            request {
+                checkIdentity(server, user)
+            }
+        } else checkIdentity(server, user)
+    }
+
+    private suspend fun checkIdentity(server: ServerEndpoint, user: Account) {
+        val result = try {
+            withTimeoutOrNull(5_000) { identity(server, user) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if ((failure as? ApiException)?.status == 401 && browserGrant != null) throw failure
+            if ((failure as? ApiException)?.status == 401 && account === user && !current.value.isBusy) {
+                expireActiveSession(user, server)
+            }
+            null
+        } ?: return
+        if (account !== user) return
+        val id = (result["id"] as? JsonPrimitive)?.contentOrNull
+        val role = (result["role"] as? JsonPrimitive)?.contentOrNull
+        if (id != activeUserId || role == "pending") {
+            if (!current.value.isBusy) expireActiveSession(user, server)
+            return
+        }
+        val grants = result.chatPermissions()
+        current.update { it.copy(fileUploadAllowed = grants.uploadFiles, chatImportAllowed = grants.importChats) }
+    }
 
     /** Bound before Files opens so a delayed picker cannot upload under another session. */
     fun documentUploader(): suspend (AttachmentInput, (String) -> Unit) -> Unit {
@@ -477,153 +658,361 @@ internal class DarwinChat(
             conversations.append(base, message, model, Clock.System.now().toEpochMilliseconds())
         }
 
-    private suspend fun clearSavedSession(stored: String?) {
-        val active = writer
-        writer = null
-        try {
-            if (active != null) active.erase()
-            else stored?.let { id -> withContext(Dispatchers.Default) { PhoneDraftStore(id).write(emptyList()) } }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
+    private fun loadProfiles(): List<PhoneStoredProfile> =
+        if (ephemeral.value) emptyList() else try {
+            SessionStore.profiles()
+        } catch (_: KeychainEntitlementUnavailable) {
+            ephemeral.value = true
+            emptyList()
         } catch (_: Exception) {
-            writer = active
-            throw ApiException(null, "Unlock your phone to remove saved drafts and sign out.")
+            throw ApiException(null, "Unlock your iPhone to open the saved accounts.")
         }
-        if (!SessionStore.clear()) throw ApiException(null, "Unlock your phone and try signing out again.")
+
+    private fun publishProfiles() {
+        // A failed refresh must not undo an already saved profile selection.
+        runCatching { loadProfiles() }.onSuccess { savedProfiles.value = it }
     }
 
-    suspend fun disconnect() = request {
-        if (current.value.activeProfile?.endpoint?.allowInsecure != true && !ephemeral.value) {
-            val stored = if (writer == null) SessionStore.load()?.draftsId else null
-            clearSavedSession(stored)
-        }
-        val user = account
-        val server = current.value.activeProfile?.endpoint
+    private fun clearEditor() {
+        writer?.close()
+        writer = null
         drafts.clear()
         privateChat.value = false
         more.value = null
+        pendingFactor.value = null
+        browserGrant = null
+        browserAccess = null
         account = null
-        current.value = ClientState(isBusy = true)
-        if (user != null && server != null) {
-            val confirmed = kotlinx.coroutines.withTimeoutOrNull(5_000) {
+        activeStoredProfile = null
+        activeUserId = null
+        current.value = ClientState(isBusy = current.value.isBusy, reading = current.value.reading)
+    }
+
+    private suspend fun expireActiveSession(user: Account, server: ServerEndpoint) {
+        if (account !== user) return
+        val rows = drafts.snapshot(current.value, privateChat.value)
+        val ownerId = activeUserId
+        val ownerProfile = activeStoredProfile
+        val oldWriter = writer
+        val wasBusy = current.value.isBusy
+        writer = null
+        clearEditor()
+        reconnect.value = server.baseUrl
+        val draftKey = ownerId?.let { server.baseUrl to it }
+        if (draftKey != null && rows.isNotEmpty()) reauthDrafts[draftKey] = rows
+        current.update { it.copy(isBusy = true, notice = "Your session expired. Sign in again.") }
+        try {
+            val removed = ownerProfile == null || SessionStore.expire(ownerProfile, user.token)
+            if (oldWriter != null) {
+                oldWriter.flush(rows)
+                if (draftKey != null) reauthDrafts.remove(draftKey)
+            }
+            if (!removed) current.update {
+                it.copy(notice = "Your session expired. Unlock your iPhone to clear the saved login.")
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            current.update { it.copy(notice = "Your session expired. Keep the app open to recover your draft after signing in.") }
+        } finally {
+            oldWriter?.close()
+            publishProfiles()
+            current.update { it.copy(isBusy = wasBusy) }
+        }
+    }
+
+    private suspend fun eraseDrafts(scope: String?) {
+        if (scope != null) withContext(Dispatchers.Default) { PhoneDraftStore(scope).write(emptyList()) }
+    }
+
+    suspend fun disconnect() = request(refresh = false) {
+        val user = account
+        val server = current.value.activeProfile?.endpoint
+        val grant = browserGrant
+        val stored = loadProfiles().find { it.id == activeStoredProfile || (user == null && it.isActive) }
+        if (stored != null && !SessionStore.forget(stored.id))
+            throw ApiException(null, "Unlock your iPhone and try signing out again.")
+        val oldWriter = writer
+        writer = null
+        val draftOwner = activeUserId
+        clearEditor()
+        reconnect.value = null
+        if (server != null && draftOwner != null) reauthDrafts.remove(server.baseUrl to draftOwner)
+        stored?.userId?.let { reauthDrafts.remove(stored.server to it) }
+        publishProfiles()
+        val draftsCleared = try {
+            if (oldWriter != null) oldWriter.erase() else eraseDrafts(stored?.draftsId)
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        } finally {
+            oldWriter?.close()
+        }
+        val serverConfirmed = if (user == null || server == null) true else withTimeoutOrNull(5_000) {
+            try {
+                if (grant != null) {
+                    browser.revoke(server, grant)
+                    return@withTimeoutOrNull true
+                }
+                http.post(server.baseUrl + "/api/v1/auths/signout") {
+                    bearerAuth(user.token)
+                    contentType(ContentType.Application.Json)
+                    setBody("{}")
+                }.payload()["status"]?.jsonPrimitive?.booleanOrNull == true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+        } == true
+        val note = when {
+            !draftsCleared -> "Signed out. The protected drafts couldn’t be erased."
+            !serverConfirmed -> "Signed out on this iPhone. The server couldn’t confirm sign-out."
+            else -> null
+        }
+        current.update { it.copy(notice = note) }
+    }
+
+    suspend fun switchProfile(id: String): Boolean {
+        var switched = false
+        request(refresh = false) {
+            val selected = loadProfiles().find { it.id == id } ?: return@request
+            if (selected.id == activeStoredProfile) return@request
+            val credentials = SessionStore.credentials(id)
+            if (credentials == null) {
+                showSignInFor(selected.server)
+            } else {
+                val server = authorizedEndpoint(selected.server)
+                val access = MutableStateFlow(credentials.token)
+                val user = Account(access, credentials.name)
                 try {
-                    http.post(server.baseUrl + "/api/v1/auths/signout") {
-                        bearerAuth(user.token)
-                        contentType(ContentType.Application.Json)
-                        setBody("{}")
-                    }.payload()["status"]?.jsonPrimitive?.booleanOrNull == true
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    false
+                    val grant = credentials.grant?.let { rotate(server, selected.id, it) }
+                    if (grant != null) access.value = grant.accessToken
+                    open(server, user, remember = true, expected = selected, grant = grant, access = access)
+                } catch (failure: ApiException) {
+                    if (failure.status != 401 || !sessionRejected(server, user)) throw failure
+                    if (user === account) {
+                        expireActiveSession(user, server)
+                    } else {
+                        if (!SessionStore.expire(selected.id, user.token))
+                            throw ApiException(null, "Unlock your iPhone to clear this expired login.")
+                        publishProfiles()
+                        showSignInFor(selected.server)
+                        current.update { it.copy(notice = "This account’s session expired. Sign in again.") }
+                    }
                 }
             }
-            if (confirmed != true) current.update {
-                it.copy(notice = "Signed out on this iPhone. The server couldn’t confirm sign-out.")
-            }
+            switched = true
         }
+        return switched
+    }
+
+    suspend fun addAccount() = request(refresh = false) { showSignInFor(null) }
+
+    private suspend fun showSignInFor(server: String?) {
+        writer?.flush(drafts.snapshot(current.value, privateChat.value))
+        clearEditor()
+        reconnect.value = server
+    }
+
+    suspend fun removeProfile(id: String) = request {
+        if (id == activeStoredProfile) return@request
+        val selected = loadProfiles().find { it.id == id } ?: return@request
+        if (!SessionStore.forget(id)) throw ApiException(null, "Unlock your iPhone to remove this account.")
+        publishProfiles()
+        selected.userId?.let { reauthDrafts.remove(selected.server to it) }
+        eraseDrafts(selected.draftsId)
     }
 
     suspend fun restore() = request {
         current.update { it.copy(restoringSession = true) }
-        if (ephemeral.value) {
-            current.update { it.copy(restoringSession = false) }
-            return@request
-        }
-        val saved = try {
-            SessionStore.load()
-        } catch (_: KeychainEntitlementUnavailable) {
-            // Some externally signed builds cannot use a Keychain access group.
-            ephemeral.value = true
-            null
-        } catch (_: Exception) {
-            throw ApiException(null, "Unable to open the saved session. Unlock your iPhone and retry.")
-        }
-        if (saved != null) {
+        val profiles = loadProfiles()
+        savedProfiles.value = profiles
+        val active = profiles.firstOrNull(PhoneStoredProfile::isActive)
+        val saved = active?.let { SessionStore.credentials(it.id) }
+        if (active != null && saved != null) {
+            val server = authorizedEndpoint(saved.server)
+            val access = MutableStateFlow(saved.token)
+            val user = Account(access, saved.name)
             try {
-                open(authorizedEndpoint(saved.server), Account(saved.token, saved.name), remember = false, restored = saved)
+                val grant = saved.grant?.let { rotate(server, active.id, it) }
+                if (grant != null) access.value = grant.accessToken
+                open(server, user, remember = true, expected = active, grant = grant, access = access)
             } catch (failure: ApiException) {
-                if (failure.status != 401) throw failure
-                clearSavedSession(saved.draftsId)
-                drafts.clear()
-                account = null
-                current.value = ClientState(isBusy = true)
-                current.update { it.copy(notice = "Your session expired. Sign in again.") }
+                if (failure.status != 401 || !sessionRejected(server, user)) throw failure
+                if (user === account) {
+                    expireActiveSession(user, server)
+                } else {
+                    if (!SessionStore.expire(active.id, user.token))
+                        throw ApiException(null, "Unlock your iPhone to clear this expired login.")
+                    publishProfiles()
+                    reconnect.value = active.server
+                    current.update { it.copy(notice = "Your session expired. Sign in again.") }
+                }
             }
         }
         current.update { it.copy(restoringSession = false) }
     }
 
-    private suspend fun request(action: suspend () -> Unit) {
+    private suspend fun request(refresh: Boolean = true, action: suspend () -> Unit) {
         if (current.value.isBusy) return
+        val owner = account
+        val server = current.value.activeProfile?.endpoint
         current.update { it.copy(isBusy = true, notice = null) }
         try {
+            if (owner != null && server != null && browserGrant != null && refresh) renew(owner, server)
             action()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
-            current.update { it.copy(notice = (e as? ApiException)?.message
-                ?: "Couldn’t load the response. Check your connection and server address.") }
+            if (e is ApiException && e.status == 401 && owner != null && server != null &&
+                owner === account && sessionRejected(server, owner)) {
+                try {
+                    if (renew(owner, server, force = true)) {
+                        current.update { it.copy(notice = "Session renewed. Check the last action before retrying.") }
+                    } else expireActiveSession(owner, server)
+                } catch (failure: ApiException) {
+                    if (failure.status == 401) expireActiveSession(owner, server)
+                    else current.update { it.copy(notice = failure.message) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    current.update { it.copy(notice = "Couldn’t renew this session. Check your connection and retry.") }
+                }
+            } else {
+                current.update { it.copy(notice = (e as? ApiException)?.message
+                    ?: "Couldn’t load the response. Check your connection and server address.") }
+            }
         } finally {
             current.update { it.copy(isBusy = false) }
         }
     }
 
-    suspend fun connect(address: String, email: String, password: String, approved: ServerEndpoint? = null) = request {
+    suspend fun discover(address: String, approved: ServerEndpoint? = null): PhoneServerDiscovery =
+        http.discoverPhoneServer(authorizedEndpoint(address, approved))
+
+    suspend fun connect(
+        address: String,
+        username: String,
+        password: String,
+        approved: ServerEndpoint? = null,
+        method: PhoneSignInMethod = PhoneSignInMethod.Password,
+    ) = request {
         val server = authorizedEndpoint(address, approved)
-        val auth = http.post(server.baseUrl + "/api/v1/auths/signin") {
+        val route = if (method == PhoneSignInMethod.Ldap) "ldap" else "signin"
+        val body = if (method == PhoneSignInMethod.Ldap) buildJsonObject {
+            put("user", username.trim())
+            put("password", password)
+        } else passwordRequest(username, password)
+        val auth = http.post(server.baseUrl + "/api/v1/auths/" + route) {
             contentType(ContentType.Application.Json)
-            setBody(passwordRequest(email, password).toString())
+            setBody(body.toString())
         }.payload()
+        parseMfaChallenge(auth)?.let {
+            challenge(server, it)
+            return@request
+        }
+        if (auth["next_step"]?.jsonPrimitive?.contentOrNull == "pending")
+            throw ApiException(403, "An administrator needs to approve this account.")
         val token = auth["token"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: throw ApiException(null, "This server did not return a session. Check password sign-in support.")
-        val user = Account(token, auth["name"]?.jsonPrimitive?.contentOrNull ?: email.trim())
+            ?: throw ApiException(null, "This server did not return a session. Check which sign-in methods it supports.")
+        val user = Account(token, auth["name"]?.jsonPrimitive?.contentOrNull ?: username.trim())
         open(server, user, remember = !server.allowInsecure && !ephemeral.value)
     }
 
-    private suspend fun open(server: ServerEndpoint, user: Account, remember: Boolean, restored: PhoneSession? = null) {
+    suspend fun register(
+        endpoint: ServerEndpoint, registration: RegistrationRequest, onPending: () -> Unit,
+    ) = request {
+        val server = authorizedEndpoint(endpoint.baseUrl, endpoint.takeIf { it.allowInsecure })
+        val result = http.post(server.baseUrl + "/api/v1/auths/signup") {
+            contentType(ContentType.Application.Json)
+            setBody(registration.body().toString())
+        }.payload()
+        parseMfaChallenge(result)?.let {
+            challenge(server, it)
+            return@request
+        }
+        when (val completed = parseRegistrationResult(result)) {
+            RegistrationResult.PendingApproval -> onPending()
+            RegistrationResult.VerificationRequired -> current.update {
+                it.copy(notice = "Your account needs verification. Continue in your server’s browser sign-in.")
+            }
+            is RegistrationResult.SignedIn -> open(server, completed.account,
+                remember = !server.allowInsecure && !ephemeral.value)
+        }
+    }
+
+    suspend fun connectToken(address: String, credential: String) = request {
+        val server = authorizedEndpoint(address)
+        val token = normalizeAccessCredential(credential)
+        open(server, Account(token, "Open WebUI"), remember = !ephemeral.value)
+    }
+
+    private suspend fun open(
+        server: ServerEndpoint, user: Account, remember: Boolean, expected: PhoneStoredProfile? = null,
+        grant: BrowserSessionRecord? = null, access: MutableStateFlow<String>? = null,
+    ) {
+        val identity = identity(server, user)
+        val userId = identity["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: throw ApiException(null, "The server did not confirm the account identity.")
+        if ((expected?.userId != null && expected.userId != userId) || (grant != null && grant.userId != userId))
+            throw ApiException(403, "The saved login belongs to a different account. Sign in again.")
+        if (identity["role"]?.jsonPrimitive?.contentOrNull == "pending")
+            throw ApiException(403, "An administrator needs to approve this account.")
         val list = http.get(server.baseUrl + "/api/models") { bearerAuth(user.token) }.payload()
         val models = parseChatModels(list.getValue("data").jsonArray)
-        val grants = try {
-            permissions(server, user)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            if (e is ApiException && e.status == 401) throw e
-            ChatPermissions()
-        }
-        drafts.clear()
-        if (remember || restored != null) {
-            val scope = restored?.draftsId ?: NSUUID().UUIDString
-            val session = PhoneSession(server.baseUrl, user.token, user.displayName, scope)
-            if (remember && !SessionStore.save(session)) {
-                throw ApiException(null, "Unable to save the session in Keychain. Unlock your iPhone and retry.")
-            }
-            if (restored != null && restored.draftsId == null && !SessionStore.upgrade(session)) {
-                throw ApiException(null, "Unlock your iPhone to enable draft recovery.")
-            }
-            val store = PhoneDraftStore(scope)
-            val rows = if (restored?.draftsId == null) emptyList() else try {
-                withContext(Dispatchers.Default) { store.read() }
+        val grants = identity.chatPermissions()
+        val name = (identity["name"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: user.displayName
+        writer?.flush(drafts.snapshot(current.value, privateChat.value))
+        val prior = if (remember) {
+            loadProfiles().find { it.server == server.baseUrl && it.userId == userId }
+                ?: expected?.takeIf { it.userId == null }
+        } else null
+        val rows = prior?.draftsId?.let { scope ->
+            try {
+                withContext(Dispatchers.Default) { PhoneDraftStore(scope).read() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 throw ApiException(null, "Couldn’t open saved drafts. Unlock your iPhone and retry.")
             }
-            rows.forEach { drafts.retain(it.chat, EditorDraft(it.text, it.files.map(PhoneFileRef::attachment), it.model)) }
-            writer = PhoneDraftWriter(store) {
-                if (account === user) current.update { it.copy(notice = "Couldn’t save drafts on this iPhone. Keep the app open.") }
+        }.orEmpty()
+        val stored = if (remember) {
+            when {
+                grant == null -> SessionStore.remember(PhoneSession(server.baseUrl, user.token, name), userId)
+                expected != null -> expected.takeIf { SessionStore.activate(it.id, user.token) }
+                else -> SessionStore.rememberBrowser(server.baseUrl, grant)
             }
+                ?: throw ApiException(null, "Unable to save the session in Keychain. Unlock your iPhone and retry.")
+        } else null
+        val retained = reauthDrafts.remove(server.baseUrl to userId).orEmpty()
+        clearEditor()
+        (rows + retained).forEach {
+            drafts.retain(it.chat, EditorDraft(it.text, it.files.map(PhoneFileRef::attachment), it.model))
         }
         val welcome = drafts.take(null) ?: EditorDraft()
         account = user
+        browserGrant = grant
+        browserAccess = access
+        activeStoredProfile = stored?.id
+        activeUserId = userId
+        reconnect.value = null
+        stored?.draftsId?.let { scope ->
+            writer = PhoneDraftWriter(PhoneDraftStore(scope)) {
+                if (account === user) current.update { it.copy(notice = "Couldn’t save drafts on this iPhone. Keep the app open.") }
+            }
+        }
         current.update {
-            it.copy(activeProfile = ServerProfile(server.baseUrl, Url(server.baseUrl).host, server),
-                accountName = user.displayName, models = models, draft = welcome.text,
+            it.copy(activeProfile = ServerProfile(stored?.id ?: server.baseUrl, Url(server.baseUrl).host, server),
+                accountName = name, models = models, draft = welcome.text,
                 draftAttachments = welcome.files, fileUploadAllowed = grants.uploadFiles, chatImportAllowed = grants.importChats,
                 selectedModel = welcome.resolveModel(models, null) ?: models.firstOrNull(),
                 destination = Destination.CHAT, restoringSession = false)
         }
+        publishProfiles()
+        if (retained.isNotEmpty()) checkpoint()
         history(1)
     }
 
@@ -755,6 +1144,8 @@ internal class DarwinChat(
                     notice = if (temporary) reason else "$reason Your prompt was saved. Reopen to check the conversation.")
             }
             if (error is CancellationException) throw error
+            if (error is ApiException && error.status == 401 && sessionRejected(server, user))
+                expireActiveSession(user, server)
         } finally {
             replyJob = null
         }
