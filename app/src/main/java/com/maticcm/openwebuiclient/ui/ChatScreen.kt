@@ -161,6 +161,13 @@ internal fun ChatScreen(
             }
         }
     }
+    val pendingFile = state.processingFile
+    LaunchedEffect(state.captureSessionId, state.conversation?.id, pendingFile?.id, state.isBusy) {
+        if (pendingFile != null && !state.isBusy && state.attachmentError == null && state.fileUploadAllowed &&
+            !state.pendingUserSave && !state.isTemporary) {
+            onAction(ClientAction.ResumeProcessing(pendingFile.id))
+        }
+    }
     val messages = state.conversation?.messages.orEmpty()
     val welcome = messages.isEmpty() && state.selectedModel != null && !state.isBusy
     var editorFocused by remember { mutableStateOf(false) }
@@ -361,7 +368,8 @@ internal fun ChatScreen(
             attachmentError = state.attachmentError,
             onDismissAttachmentError = { onAction(ClientAction.DismissAttachmentError) },
             onCancelUpload = { onAction(ClientAction.CancelUpload) },
-            blockedByModel = !state.attachmentsSupported,
+            onCheckProcessing = { onAction(ClientAction.ResumeProcessing(it)) },
+            blockedByModel = !state.attachmentsSupported && (pendingFile == null || !state.canAttachFiles),
         )
         if (messages.isEmpty()) {
             WelcomeFooter(
@@ -1059,6 +1067,7 @@ private fun Composer(
     attachmentError: String?,
     onDismissAttachmentError: () -> Unit,
     onCancelUpload: () -> Unit,
+    onCheckProcessing: (String) -> Unit,
     blockedByModel: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1082,9 +1091,12 @@ private fun Composer(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 4.dp, top = 4.dp, end = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    attachments.forEach { file ->
+                    attachments.filterNot { it.id == progress?.fileId }.forEach { file ->
                         Row(Modifier.background(colors.surfaceContainerHigh, RoundedCornerShape(8.dp)).padding(start = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
+                            if (file.processing && canAttach && !blockedByModel) {
+                                IconAction(Glyph.Refresh, "Check processing for ${file.name}", { onCheckProcessing(file.id) })
+                            }
                             FileLabel(file, Modifier.widthIn(max = 168.dp))
                             IconAction(Glyph.Close, "Remove ${file.name}", { onRemove(file.id) }, enabled = canAttach)
                         }

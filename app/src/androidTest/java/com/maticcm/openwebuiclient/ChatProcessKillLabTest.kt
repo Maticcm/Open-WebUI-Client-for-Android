@@ -6,6 +6,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.maticcm.openwebuiclient.core.*
 import com.maticcm.openwebuiclient.data.local.ClientStore
 import com.maticcm.openwebuiclient.data.network.OpenWebUiApi
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -25,6 +29,85 @@ class ChatProcessKillLabTest {
     private fun requireLab() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("chatBetaLab") == "true")
         check(Build.HARDWARE.startsWith("ranchu") || Build.HARDWARE.startsWith("goldfish"))
+    }
+
+    @Test fun documentReceiptAcrossProcesses() {
+        requireLab()
+        val stage = InstrumentationRegistry.getArguments().getString("receiptStage")
+        assumeTrue(stage == "upload" || stage == "restore")
+        val file = File(context.filesDir, "document-receipt.json")
+        val store = ClientStore(context)
+        runBlocking(Dispatchers.Main) {
+            val saved = store.load()
+            val active = saved.profiles.single { it.id == saved.activeId }
+            val server = active.endpoint
+            check(server.baseUrl.trimEnd('/') == "http://10.0.2.2:18080")
+            val session = checkNotNull(store.loadSession(active))
+            val api = OpenWebUiApi()
+            val draft = "Document recovery test"
+            if (stage == "upload") {
+                check(!file.exists())
+                val lab = active.copy(id = UUID.randomUUID().toString(), name = "Document receipt lab",
+                    defaultModelId = "fixture-model")
+                val record = JSONObject().put("pid", Process.myPid()).put("original", active.id).put("lab", lab.id)
+                file.writeText(record.toString())
+                store.saveProfiles(saved.profiles + lab, lab.id)
+                store.saveSession(lab, session)
+                val owner = checkNotNull(store.loadSession(lab))
+                val durable = kotlinx.coroutines.CompletableDeferred<String>()
+                val gate = object : OpenWebUiGateway by api {
+                    override suspend fun uploadAttachment(server: ServerEndpoint, token: String,
+                        file: AttachmentInput, onProcessing: suspend (ChatAttachment) -> Unit): ChatAttachment {
+                        return api.uploadAttachment(server, token, file) { receipt ->
+                            onProcessing(receipt)
+                            check(store.loadUnsent(lab, owner).single().files.single().id == receipt.id)
+                            durable.complete(receipt.id)
+                            kotlinx.coroutines.awaitCancellation()
+                        }
+                    }
+                }
+                val model = ClientViewModel(gate, store)
+                withTimeout(30_000) {
+                    model.state.first { !it.isBusy && it.canAttachFiles }
+                    model.dispatch(ClientAction.Draft(draft))
+                    model.dispatch(ClientAction.AttachFiles(lab.id, listOf(AttachmentSource {
+                        AttachmentInput("receipt.txt", "text/plain", draft.encodeToByteArray())
+                    })))
+                    val receipt = checkNotNull(model.state.first { it.processingFile != null || !it.isBusy }.processingFile)
+                    check(!model.state.value.attachmentsSupported)
+                    check(durable.await() == receipt.id)
+                    check(store.loadUnsent(lab, owner).single().files.single().processing)
+                    file.writeText(record.put("receipt", receipt.id).toString())
+                }
+                // Force-stop from the host only after the encrypted receipt is durable.
+                delay(90_000)
+                error("Expected host force-stop")
+            }
+            val record = JSONObject(file.readText())
+            check(record.getString("lab") == active.id && record.getInt("pid") != Process.myPid())
+            val receipt = record.getString("receipt")
+            try {
+                withContext(Dispatchers.IO) {
+                    ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                        lateinit var model: ClientViewModel
+                        scenario.onActivity { model = ViewModelProvider(it)[ClientViewModel::class.java] }
+                        withTimeout(75_000) {
+                            val restored = model.state.first { it.attachmentError != null ||
+                                (!it.isBusy && it.draft == draft && it.processingFile == null) }
+                            check(restored.attachmentError == null) { restored.attachmentError.orEmpty() }
+                            check(restored.draftAttachments.single().id == receipt && restored.attachmentsSupported)
+                            while (store.loadUnsent(active, session).none { it.text == draft &&
+                                    it.files.singleOrNull()?.let { f -> !f.processing && f.id == receipt } == true }) delay(50)
+                        }
+                        delay(4_000)
+                    }
+                }
+            } finally {
+                store.saveProfiles(saved.profiles.filterNot { it.id == active.id }, record.getString("original"))
+                api.request(server, listOf("api", "v1", "files", receipt), session.token, delete = true)
+                check(file.delete())
+            }
+        }
     }
 
     @Test fun unsentTextAcrossProcesses() {

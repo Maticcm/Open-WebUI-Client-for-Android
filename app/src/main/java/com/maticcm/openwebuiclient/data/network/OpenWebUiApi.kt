@@ -410,7 +410,7 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
         server: ServerEndpoint,
         token: String,
         file: AttachmentInput,
-        onProcessing: () -> Unit,
+        onProcessing: suspend (ChatAttachment) -> Unit,
     ): ChatAttachment {
         val process = !isRasterAttachmentType(file.contentType)
         val multipart = MultipartBody.Builder().setType(MultipartBody.FORM)
@@ -422,11 +422,16 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
         val attachment = ChatAttachment(id, uploaded.string("filename") ?: file.name,
             uploaded.nested("meta")?.string("content_type") ?: file.contentType)
         if (!process) return attachment
-        onProcessing()
-        awaitAttachmentProcessing(uploaded.nested("data")?.string("status")) {
-            request(server, FILE_PATH + listOf(id, "process", "status"), token).objectValue().string("status")
-        }
+        val status = uploaded.nested("data")?.string("status")
+        if (status != "completed" && status != "failed") onProcessing(attachment.copy(processing = true))
+        awaitUploadedFile(server, token, id, status)
         return attachment
+    }
+
+    override suspend fun awaitUploadedFile(server: ServerEndpoint, token: String, fileId: String, initial: String?) {
+        suspend fun status() = request(server, FILE_PATH + listOf(fileId, "process", "status"), token)
+            .objectValue().string("status")
+        awaitAttachmentProcessing(initial ?: status()) { status() }
     }
 
     override suspend fun searchChats(

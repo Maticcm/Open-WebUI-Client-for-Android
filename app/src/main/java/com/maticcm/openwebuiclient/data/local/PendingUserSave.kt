@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-internal data class PendingAttachment(val id: String, val name: String, val contentType: String)
+internal data class PendingAttachment(val id: String, val name: String, val contentType: String, val processing: Boolean = false)
 
 @Serializable
 internal data class PendingUserSaveRecord(

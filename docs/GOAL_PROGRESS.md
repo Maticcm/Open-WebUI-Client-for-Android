@@ -2,6 +2,14 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## Document receipt recovery · 15 December 2026
+
+The Android client stores a processing file ID in the encrypted editor for its signed-in session. Send, background queueing and voice submission require ready attachments. Opening the editor resumes a status GET. A transient failure leaves the file available for rechecking or removal. Completed files retain their original ID. The client does not persist raw upload bytes in this recovery record.
+
+On the disposable Pixel 10 API 37.2 with a synthetic login on Open WebUI 0.14.0, run `ChatProcessKillLabTest#documentReceiptAcrossProcesses` with `chatBetaLab=true` and `receiptStage=upload`. The test pauses the client after the real upload receipt. Wait for the private marker `files/document-receipt.json` to contain a receipt, force-stop the app and run the same test with `receiptStage=restore` before using the profile again. The restore stage verifies a fresh PID, one ready attachment with the same ID, the matching text and the updated encrypted draft. It removes the synthetic profile and uploaded file.
+
+Three trials passed. The final test also read the receipt from encrypted storage before the processing callback returned. Server logs showed one upload POST, one status GET and one cleanup DELETE per trial, all successful. The restored screen showed one receipt.txt chip and the original draft with Send enabled. The original signed-in profile retained its separate draft. Debug and instrumentation APKs built. All 143 shared JVM and 130 Android unit tests passed. CHAT-02.07 remains partial for process loss before receipt storage. The new status retry control, pending-file cancellation, saved chat and multi-file failure paths still need separate device evidence.
+
 ## Document processing · 15 December 2026
 
 The Android upload gateway now delegates status polling to the shared core. The 0.14.0 files router returns status from the upload data and from the authenticated file processing endpoint. The old loop discarded its final GET result. Four virtual-time tests in `AttachmentProcessingTest` cover receipt completion, last-poll completion, failure versus timeout and cancellation. The existing multipart network test also passed. All 142 shared JVM and 130 Android debug unit tests passed, with debug and instrumentation builds successful. The 60th-poll boundary was exercised with deterministic responses only. Recovery across an interrupted upload remains open.

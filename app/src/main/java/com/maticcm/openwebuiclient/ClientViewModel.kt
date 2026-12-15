@@ -27,6 +27,7 @@ import com.maticcm.openwebuiclient.core.TitleSuggestion
 import com.maticcm.openwebuiclient.core.AttachmentProgress
 import com.maticcm.openwebuiclient.core.AttachmentStage
 import com.maticcm.openwebuiclient.core.ChatAttachment
+import com.maticcm.openwebuiclient.core.AttachmentProcessingFailed
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.beginTemporaryChat
 import com.maticcm.openwebuiclient.core.forEachRecoverableDraft
@@ -126,6 +127,7 @@ internal class ClientViewModel(
     private val cache = com.maticcm.openwebuiclient.core.ConversationCache()
     private var reloadChatId: String? = null
     private var draftWrite: Job? = null
+    private var receiptCheckpoint: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     private var draftsReady = false
     private var draftRevision = 0L
     private val drafts = ChatEditors()
@@ -448,9 +450,12 @@ internal class ClientViewModel(
             ClientAction.SignOut -> signOut()
             ClientAction.DismissNotice -> update { it.copy(notice = null) }
             ClientAction.CancelUpload -> if (current.attachmentProgress != null) {
+                val fileId = current.attachmentProgress?.fileId
                 work?.cancel()
-                update { it.copy(attachmentError = "Upload canceled. Choose the file again to retry.") }
+                update { it.copy(draftAttachments = it.draftAttachments.filterNot { file -> file.processing && file.id == fileId },
+                    attachmentError = "Upload canceled. Choose the file again to retry.") }
             }
+            is ClientAction.ResumeProcessing -> resumeProcessing(action.fileId)
             ClientAction.RetryRecording -> {
                 val retry = recordingRetry ?: return
                 if (retry.matches(current) && current.canAttachRecording() && work?.isCompleted != false && account != null) {
@@ -671,7 +676,7 @@ internal class ClientViewModel(
     private suspend fun restoreEditors(profile: ServerProfile, session: Account) {
         val saved = recoveryOrNull { store.loadUnsent(profile, session) }
         for (entry in saved.orEmpty()) {
-            val files = entry.files.map { ChatAttachment(it.id, it.name, it.contentType) }
+            val files = entry.files.map { ChatAttachment(it.id, it.name, it.contentType, it.processing) }
             val editor = EditorDraft(entry.text, files, entry.modelId)
             if (entry.chatId != null) drafts.retain(entry.chatId, editor)
             else if (current.draft.isEmpty() && current.draftAttachments.isEmpty()) update { state ->
@@ -1285,6 +1290,35 @@ internal class ClientViewModel(
         }
     }
 
+    private fun resumeProcessing(id: String) {
+        val file = current.processingFile?.takeIf { it.id == id } ?: return
+        if (current.isBusy || current.pendingUserSave || current.isTemporary || !current.fileUploadAllowed) return
+        authenticated { profile, session ->
+            update { it.copy(attachmentError = null,
+                attachmentProgress = AttachmentProgress(file.name, AttachmentStage.PROCESSING, id)) }
+            try {
+                gateway.awaitUploadedFile(profile.endpoint, session.token, id)
+                update { it.copy(draftAttachments = it.draftAttachments.map { item ->
+                    if (item == file) item.copy(processing = false) else item
+                }) }
+            } catch (error: Exception) {
+                if (error is CancellationException || (error is ApiException && error.status == 401)) throw error
+                processingFailure(file, error)
+            } finally {
+                update { it.copy(attachmentProgress = null) }
+            }
+        }
+    }
+
+    private fun processingFailure(file: ChatAttachment, error: Exception): String {
+        val terminal = error is AttachmentProcessingFailed || (error is ApiException && error.status == 404)
+        val reason = if (terminal) failure(error) else "Check processing again when the server is ready."
+        val message = "${file.name} · $reason"
+        update { it.copy(attachmentError = message,
+            draftAttachments = if (terminal) it.draftAttachments - file else it.draftAttachments) }
+        return message
+    }
+
     private fun attachFiles(action: ClientAction.AttachFiles) {
         if (action.profileId != current.activeProfile?.id || account == null || !current.canAttachFiles ||
             (action.captureSessionId != null && (action.captureSessionId != current.captureSessionId ||
@@ -1306,6 +1340,7 @@ internal class ClientViewModel(
                 var failure: String? = null
                 for (source in action.sources.take(space)) {
                     var name: String? = null
+                    var receipt: ChatAttachment? = null
                     try {
                         val file = source.read()
                         name = file.name
@@ -1313,13 +1348,24 @@ internal class ClientViewModel(
                             (!current.canAttachImages || !isRasterAttachmentType(file.contentType))
                         ) throw ApiException(null, "This model or server does not support the selected image.")
                         update { it.copy(attachmentProgress = AttachmentProgress(file.name, AttachmentStage.UPLOADING)) }
-                        val saved = gateway.uploadAttachment(profile.endpoint, session.token, file) {
-                            update { it.copy(attachmentProgress = AttachmentProgress(file.name, AttachmentStage.PROCESSING)) }
+                        val saved = gateway.uploadAttachment(profile.endpoint, session.token, file) { pending ->
+                            receipt = pending
+                            update { it.copy(draftAttachments = it.draftAttachments + pending,
+                                attachmentProgress = AttachmentProgress(file.name, AttachmentStage.PROCESSING, pending.id)) }
+                            // Wait for this write attempt only, never for a pause in typing.
+                            receiptCheckpoint?.await()
                         }
-                        update { it.copy(draftAttachments = it.draftAttachments + saved) }
+                        update { it.copy(draftAttachments = it.draftAttachments.filterNot { item ->
+                            item.processing && item.id == saved.id
+                        } + saved) }
                     } catch (error: Exception) {
                         if (error is CancellationException || (error is ApiException && error.status == 401)) throw error
-                        if (source is RecordedAudioSource && name != null && action.sources.size == 1) {
+                        val pending = receipt
+                        if (pending != null && (source !is RecordedAudioSource ||
+                            (error !is AttachmentProcessingFailed && (error !is ApiException || error.status != 404)))) {
+                            failure = processingFailure(pending, error)
+                        } else if (source is RecordedAudioSource && name != null && action.sources.size == 1) {
+                            if (pending != null) update { it.copy(draftAttachments = it.draftAttachments - pending) }
                             val retry = RecordingRetry(action, generation)
                             if (!retry.matches(current)) throw error
                             failure = this@ClientViewModel.failure(error)
@@ -1914,7 +1960,7 @@ internal class ClientViewModel(
     private fun ServerProfile.requiresHttpConsent() = endpoint.baseUrl.startsWith("http://") && !endpoint.allowInsecure
     private fun unsentSnapshot(): List<UnsentText> = buildList {
         drafts.forEachRecoverableDraft(current) { id, editor ->
-            add(UnsentText(id, editor.text, editor.files.map { PendingAttachment(it.id, it.name, it.contentType) },
+            add(UnsentText(id, editor.text, editor.files.map { PendingAttachment(it.id, it.name, it.contentType, it.processing) },
                 editor.modelId))
         }
     }
@@ -1930,6 +1976,9 @@ internal class ClientViewModel(
         draftRevision++
         if (!immediate && draftWrite?.isActive == true) return
         draftWrite?.cancel()
+        val checkpoint = if (immediate && current.processingFile != null)
+            kotlinx.coroutines.CompletableDeferred<Unit>() else null
+        receiptCheckpoint = checkpoint
         draftWrite = viewModelScope.launch {
             // Save the first edit immediately. Continuous typing must not postpone every checkpoint.
             while (account === owner && draftsReady) {
@@ -1939,9 +1988,12 @@ internal class ClientViewModel(
                 val editors = unsentSnapshot()
                 val snapshot = if (pending == null) editors else editors.filterNot(pending.record()::owns)
                 recoveryOrNull { store.saveUnsent(profile, owner, snapshot, expected) }
+                checkpoint?.complete(Unit)
                 kotlinx.coroutines.delay(300)
                 if (revision == draftRevision) break
             }
+        }.also { job ->
+            if (checkpoint != null) job.invokeOnCompletion { checkpoint.complete(Unit) }
         }
     }
 
