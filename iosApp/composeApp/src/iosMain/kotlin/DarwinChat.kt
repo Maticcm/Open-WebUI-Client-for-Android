@@ -15,6 +15,9 @@ import kotlin.time.Clock
 import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.*
 
@@ -331,6 +334,43 @@ internal class DarwinChat(
             }
         } ?: false
 
+    suspend fun monitorAccess() = coroutineScope {
+        val owner = account ?: return@coroutineScope
+        val endpoint = current.value.activeProfile?.endpoint ?: return@coroutineScope
+        if (owner.token.startsWith("sk-")) return@coroutineScope
+        val changes = Channel<Unit>(Channel.CONFLATED)
+        launch {
+            owner.access.collectLatest { token ->
+                phoneAccessEvents(endpoint, token).collect { changes.trySend(Unit) }
+            }
+        }
+        for (signal in changes) {
+            delay(350)
+            changes.tryReceive()
+            current.first { !it.isBusy }
+            if (owner !== account) break
+            if (holdingIdentity) continue
+            try {
+                checkIdentity(endpoint, owner)
+                if (owner !== account) break
+                val response = http.get(endpoint.baseUrl + "/api/models") { bearerAuth(owner.token) }.payload()
+                val models = parseChatModels(response.getValue("data").jsonArray)
+                if (owner !== account) break
+                current.update { state ->
+                    val id = state.selectedModel?.id
+                    val retained = models.find { it.id == id }
+                    state.copy(models = models, selectedModel = retained ?: models.firstOrNull()?.takeIf { id == null },
+                        notice = if (id != null && retained == null)
+                            "Your model access changed. Choose an available model." else state.notice)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (owner === account && (failure as? ApiException)?.status == 401) refreshIdentity()
+            }
+        }
+    }
+
     suspend fun refreshIdentity() {
         if (holdingIdentity) return
         val user = account ?: return
@@ -359,7 +399,7 @@ internal class DarwinChat(
         val id = (result["id"] as? JsonPrimitive)?.contentOrNull
         val role = (result["role"] as? JsonPrimitive)?.contentOrNull
         if (id != activeUserId || role == "pending") {
-            if (!current.value.isBusy) expireActiveSession(user, server)
+            if (!current.value.isBusy || browserGrant != null) expireActiveSession(user, server)
             return
         }
         val grants = result.chatPermissions()

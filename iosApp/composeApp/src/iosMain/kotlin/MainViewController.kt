@@ -49,12 +49,13 @@ import platform.UIKit.*
 fun MainViewController(): UIViewController = ComposeUIViewController {
     val chat = remember { DarwinChat() }
     val lifecycle = rememberCoroutineScope()
+    var foregroundActive by remember { mutableStateOf(true) }
     DisposableEffect(chat) {
         val center = platform.Foundation.NSNotificationCenter.defaultCenter
         val observer = center.addObserverForName(UIApplicationWillResignActiveNotification,
-            null, platform.Foundation.NSOperationQueue.mainQueue) { chat.checkpoint() }
+            null, platform.Foundation.NSOperationQueue.mainQueue) { foregroundActive = false; chat.checkpoint() }
         val foreground = center.addObserverForName(UIApplicationDidBecomeActiveNotification,
-            null, platform.Foundation.NSOperationQueue.mainQueue) { lifecycle.launch { chat.refreshIdentity() } }
+            null, platform.Foundation.NSOperationQueue.mainQueue) { foregroundActive = true; lifecycle.launch { chat.refreshIdentity() } }
         onDispose {
             center.removeObserver(observer)
             center.removeObserver(foreground)
@@ -63,6 +64,9 @@ fun MainViewController(): UIViewController = ComposeUIViewController {
     }
     LaunchedEffect(chat) { chat.restore() }
     val state by chat.state.collectAsState()
+    LaunchedEffect(foregroundActive, state.activeProfile, state.accountName) {
+        if (foregroundActive && state.accountName != null) chat.monitorAccess()
+    }
     PhoneSurface(state) {
         SupporterWelcome(Ink.current, Paper.current) {
             if (state.destination == Destination.CHAT) Transcript(state, chat)
