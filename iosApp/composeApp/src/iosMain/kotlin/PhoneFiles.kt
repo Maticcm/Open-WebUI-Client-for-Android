@@ -18,6 +18,10 @@ import com.maticcm.openwebuiclient.core.previewSections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGRectMake
 import platform.UIKit.*
 
 @Composable
@@ -63,6 +67,9 @@ internal fun FilePanel(files: ServerFiles, back: () -> Unit, close: () -> Unit) 
             Label(selected?.name ?: "My files", if (selected == null) 23 else 17,
                 strong = true, modifier = Modifier.weight(1f), lines = 2)
             if (selected == null) Control(Symbol.FileRefresh) { revision++ }
+            else Control(Symbol.FileActions, !busy) {
+                host.fileActions(selected) { change(selected, it) }
+            }
             Control(Symbol.Close, !busy, close)
         }
         if (selected == null) SearchField(query, "Search files") { query = it.take(255) }
@@ -120,17 +127,17 @@ internal fun FilePanel(files: ServerFiles, back: () -> Unit, close: () -> Unit) 
             LaunchedEffect(selected, attempt) {
                 error = false
                 try {
-                    preview = if (selected.attachment.isImage) emptyList() else previewSections(files.text(selected.id))
+                    preview = if (selected.attachment.isImage) emptyList() else {
+                        val text = files.text(selected.id)
+                        withContext(Dispatchers.Default) { previewSections(text) }
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     error = true
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Action("Rename", enabled = !busy) { host.editFile(selected, false) { change(selected, it) } }
-                Action("Delete", enabled = !busy) { host.editFile(selected, true) { change(selected, it) } }
-            }
+            if (busy) Label("Saving changes…", 15, secondary = true, modifier = Modifier.padding(10.dp))
             notice?.let { Label(it, 15, modifier = Modifier.padding(10.dp)) }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(10.dp)) {
                 when {
@@ -144,8 +151,25 @@ internal fun FilePanel(files: ServerFiles, back: () -> Unit, close: () -> Unit) 
     }
 }
 
-private fun UIViewController.editFile(file: ServerFile, delete: Boolean, commit: (String?) -> Unit) {
+private fun UIViewController.fileActions(file: ServerFile, commit: (String?) -> Unit) {
     if (presentedViewController != null) return
+    view.endEditing(true)
+    val menu = UIAlertController.alertControllerWithTitle(file.name, null, UIAlertControllerStyleActionSheet)
+    menu.addAction(UIAlertAction.actionWithTitle("Rename", UIAlertActionStyleDefault) {
+        editFile(file, false, commit)
+    })
+    menu.addAction(UIAlertAction.actionWithTitle("Delete from Server", UIAlertActionStyleDestructive) {
+        editFile(file, true, commit)
+    })
+    menu.addAction(UIAlertAction.actionWithTitle("Cancel", UIAlertActionStyleCancel, null))
+    menu.popoverPresentationController?.let { popover ->
+        popover.sourceView = view
+        popover.sourceRect = view.bounds.useContents { CGRectMake(size.width - 104.0, 12.0, 44.0, 44.0) }
+    }
+    presentViewController(menu, !UIAccessibilityIsReduceMotionEnabled(), null)
+}
+
+private fun UIViewController.editFile(file: ServerFile, delete: Boolean, commit: (String?) -> Unit) {
     val dialog = UIAlertController.alertControllerWithTitle(if (delete) "Delete file?" else "Rename file",
         if (delete) "“${file.name}” will be permanently removed from the server. Chats that use it may lose access." else null,
         UIAlertControllerStyleAlert)

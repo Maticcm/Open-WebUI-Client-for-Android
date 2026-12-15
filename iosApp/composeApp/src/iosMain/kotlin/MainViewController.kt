@@ -198,6 +198,7 @@ internal enum class Symbol(val label: String, val systemName: String) {
     Settings("Settings", "gearshape"),
     Files("My files", "folder"),
     FileRefresh("Refresh files", "arrow.clockwise"),
+    FileActions("File actions", "ellipsis.circle"),
     FileBack("Back", "chevron.left"),
     Compose("New chat", "square.and.pencil"),
     Send("Send", "arrow.up"),
