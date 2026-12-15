@@ -4,7 +4,7 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 
 ## Paired development phases
 
-The [phase plan](DEVELOPMENT_PHASES.md) assigns all 632 existing requirements. Phase 1 covers connection and account access. Android server information and iPhone discovery, Keychain profiles and foreground session recovery are the first implementation slices. Assemble and test both platforms when the phase implementation is ready.
+The [phase plan](DEVELOPMENT_PHASES.md) assigns all 632 existing requirements. Phase 1 covers connection and account access. Android c0bb3d8 passed shared JVM and Android unit tests, debug and instrumentation builds, three LDAP UI checks and the native loopback device test. Pixel10_API37_2 restored the existing draft and showed server information and release notes on v0.14. Paired sign-in, session renewal, MFA and account management remain open.
 
 [iPhone chat actions and upload recovery](PLATFORMS.md#iphone-chat-actions-and-upload-recovery) preserve the earlier evidence. The system Read Aloud work remains in the iOS checkout for the voice phase.
 
@@ -113,14 +113,14 @@ On API 37, ThemePaletteUiTest covered 28 light and dark chat captures, doubled t
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 199/632 | 31.49% |
+| Functional implementation | 213/632 | 33.70% |
 | Verified feature parity | 121/632 | 19.15% |
 | UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 147/632 | 23.26% |
-| Multiplatform portability | 81/632 | 12.82% |
+| Multiplatform portability | 98/632 | 15.51% |
 
-121 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 407 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+121 VERIFIED · 92 IMPLEMENTED · 26 PARTIAL · 391 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).

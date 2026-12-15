@@ -76,14 +76,14 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 199/632 | 31.49% |
+| Functional implementation | 213/632 | 33.70% |
 | Verified feature parity | 121/632 | 19.15% |
 | UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
 | Automated test coverage | 147/632 | 23.26% |
-| Multiplatform portability | 81/632 | 12.82% |
+| Multiplatform portability | 98/632 | 15.51% |
 
-121 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 407 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+121 VERIFIED · 92 IMPLEMENTED · 26 PARTIAL · 391 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -120,9 +120,9 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [x] Keep proxy prefix · CONNECT-01.06 · verified
 - [ ] Bind encrypted tokens to server identity · CONNECT-01.07 · implemented
 - [x] Prevent cross-account draft reuse · CONNECT-01.08 · verified
-- [ ] Load authenticated config · CONNECT-02.01 · missing
-- [ ] Show instance branding · CONNECT-02.02 · missing
-- [ ] Display server release notes · CONNECT-02.03 · missing
+- [ ] Load authenticated config · CONNECT-02.01 · implemented
+- [ ] Show instance branding · CONNECT-02.02 · partial
+- [ ] Display server release notes · CONNECT-02.03 · implemented
 
 </details>
 
@@ -131,9 +131,9 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [x] Password sign-in · AUTH-01.01 · verified
 - [x] Restore session · AUTH-01.02 · verified
 - [x] Handle expired token · AUTH-01.03 · verified
-- [ ] Manual bearer token sign-in · AUTH-01.04 · missing
-- [ ] Authenticate using API key · AUTH-01.05 · missing
-- [ ] Register · AUTH-02.01 · missing
+- [ ] Manual bearer token sign-in · AUTH-01.04 · implemented
+- [ ] Authenticate using API key · AUTH-01.05 · partial
+- [ ] Register · AUTH-02.01 · implemented
 - [ ] Accept invitation · AUTH-02.02 · missing
 - [ ] Show pending approval · AUTH-02.03 · implemented
 - [ ] LDAP sign-in · AUTH-03.01 · implemented
@@ -143,14 +143,14 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] SAML federation · AUTH-03.05 · missing
 - [ ] External gateway return to app · AUTH-03.06 · missing
 - [ ] Recognize MFA challenge · AUTH-04.01 · implemented
-- [ ] Complete challenge · AUTH-04.02 · missing
-- [ ] Enroll factor · AUTH-04.03 · missing
-- [ ] Recover account · AUTH-04.04 · missing
-- [ ] Replace factor · AUTH-04.05 · missing
+- [ ] Complete challenge · AUTH-04.02 · implemented
+- [ ] Enroll factor · AUTH-04.03 · implemented
+- [ ] Recover account · AUTH-04.04 · implemented
+- [ ] Replace factor · AUTH-04.05 · implemented
 - [ ] Clear local login · AUTH-05.01 · implemented
 - [ ] End remote session · AUTH-05.02 · partial
-- [ ] List active sessions · AUTH-05.03 · missing
-- [ ] Revoke another session · AUTH-05.04 · missing
+- [ ] List active sessions · AUTH-05.03 · implemented
+- [ ] Revoke another session · AUTH-05.04 · implemented
 - [ ] Approve new session · AUTH-05.05 · missing
 - [ ] Refresh identity grants · AUTH-06.01 · partial
 - [ ] Handle access change event · AUTH-06.02 · missing
@@ -635,7 +635,7 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Set timezone · ACCT-01.03 · missing
 - [ ] Update status · ACCT-01.04 · missing
 - [ ] Change banner · ACCT-01.05 · missing
-- [ ] Change password · ACCT-02.01 · missing
+- [ ] Change password · ACCT-02.01 · implemented
 - [ ] Link OAuth account · ACCT-02.02 · missing
 - [ ] Unlink OAuth account · ACCT-02.03 · missing
 - [ ] Sync user settings · ACCT-03.01 · missing
@@ -655,9 +655,9 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] Sync memory · ACCT-04.09 · missing
 - [ ] Delete all conversations · ACCT-05.01 · missing
 - [ ] Read user usage · ACCT-05.02 · missing
-- [ ] List API keys · ACCT-06.01 · missing
-- [ ] Create API key · ACCT-06.02 · missing
-- [ ] Delete API key · ACCT-06.03 · missing
+- [ ] List API keys · ACCT-06.01 · implemented
+- [ ] Create API key · ACCT-06.02 · implemented
+- [ ] Delete API key · ACCT-06.03 · implemented
 - [ ] Authorize external app · ACCT-07.01 · missing
 - [ ] List connected apps · ACCT-07.02 · missing
 - [ ] Revoke authorization · ACCT-07.03 · missing

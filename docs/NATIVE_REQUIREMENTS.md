@@ -14,9 +14,9 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | CONNECT-01.06 | Keep proxy prefix | V | V | - | Onboard | - | [Prefix lab](../test-infrastructure/openwebui/PREFIX_LAB.md) on Android API 37.2 with v0.14.0. Caddy accepted version and config calls on both nested paths and rejected the unprefixed control. See also ClientSecurityTest. |
 | CONNECT-01.07 | Bind encrypted tokens to server identity | I | - | - | Security | - | See family |
 | CONNECT-01.08 | Prevent cross-account draft reuse | V | - | - | DraftLab | - | DraftIsolationLabTest passed on Pixel 10 API 37 against 0.13.5 and 0.14.0. Two users with identical display names signed in A → B → A on one profile. Typed and shared text cleared on sign-out. CameraRecoveryUiTest separately checked delayed picker and camera results. |
-| CONNECT-02.01 | Load authenticated config | M | M | - | - | - | No native flow |
-| CONNECT-02.02 | Show instance branding | M | M | - | - | - | No native flow |
-| CONNECT-02.03 | Display server release notes | M | M | - | - | - | No native flow |
+| CONNECT-02.01 | Load authenticated config | I | P | - | - | K | ServerInformationRepository reads authenticated config. Android c0bb3d8. Paired runtime checks pending. |
+| CONNECT-02.02 | Show instance branding | P | P | - | - | K | Server information displays instance name and metadata. Custom assets remain unverified. Android c0bb3d8. Paired runtime checks pending. |
+| CONNECT-02.03 | Display server release notes | I | P | - | - | K | Server information displays release notes when supplied. Android c0bb3d8. Paired runtime checks pending. |
 
 ## AUTH
 
@@ -25,9 +25,9 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | AUTH-01.01 | Password sign-in | V | V | V | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
 | AUTH-01.02 | Restore session | V | V | - | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
 | AUTH-01.03 | Handle expired token | V | V | - | Onboard | - | OnboardingLabTest, onboarding-2.txt and onboarding-2.mp4 on v0.14.0 |
-| AUTH-01.04 | Manual bearer token sign-in | M | M | - | - | - | API authorization differs from interactive login. Verify allowed routes |
-| AUTH-01.05 | Authenticate using API key | M | M | - | - | - | API authorization differs from interactive login. Verify allowed routes |
-| AUTH-02.01 | Register | M | M | - | - | - | No native flow |
+| AUTH-01.04 | Manual bearer token sign-in | I | P | - | - | K | HTTPS token entry validates identity before session storage. Android c0bb3d8. Paired runtime checks pending. |
+| AUTH-01.05 | Authenticate using API key | P | P | - | - | K | HTTPS API key entry uses the identity endpoint. Restricted key routes need server testing. Android c0bb3d8. Paired runtime checks pending. |
+| AUTH-02.01 | Register | I | P | - | - | K | Registration form uses server flags, password confirmation and pending approval handling. Android c0bb3d8. Paired runtime checks pending. |
 | AUTH-02.02 | Accept invitation | M | M | - | - | - | No native flow |
 | AUTH-02.03 | Show pending approval | I | I | - | - | - | See family |
 | AUTH-03.01 | LDAP sign-in | I | I | - | API | - | LDAP-only native sign-in and session restore checked on v0.14; directory binds and invalid passwords checked on v0.13.5 and v0.14. Light/dark fixture UI tested. Real enterprise directories, MFA, restricted users and more Android versions remain open. |
@@ -36,15 +36,15 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | AUTH-03.04 | Trusted reverse-proxy identity | M | M | - | - | - | No native flow |
 | AUTH-03.05 | SAML federation | M | M | - | - | - | No native flow |
 | AUTH-03.06 | External gateway return to app | M | M | - | - | - | Gateway requirement including Pangolin. No dedicated v14 route established |
-| AUTH-04.01 | Recognize MFA challenge | I | I | - | - | - | See family |
-| AUTH-04.02 | Complete challenge | M | M | - | - | - | No native flow |
-| AUTH-04.03 | Enroll factor | M | M | - | - | - | No native flow |
-| AUTH-04.04 | Recover account | M | M | - | - | - | No native flow |
-| AUTH-04.05 | Replace factor | M | M | - | - | - | No native flow |
+| AUTH-04.01 | Recognize MFA challenge | I | I | - | - | K | MfaRepository recognizes enrollment, verification and reset challenges. Android c0bb3d8. Paired runtime checks pending. |
+| AUTH-04.02 | Complete challenge | I | P | - | - | K | MfaRepository verifies an authenticator or single-use code. Android c0bb3d8. Paired runtime checks pending. |
+| AUTH-04.03 | Enroll factor | I | P | - | - | K | Manual setup key, confirmation and recovery code display. Android c0bb3d8. Paired runtime checks pending. |
+| AUTH-04.04 | Recover account | I | P | - | - | K | Operator reset token and single-use recovery flow. Android c0bb3d8. Paired runtime checks pending. |
+| AUTH-04.05 | Replace factor | I | P | - | - | K | Replace an enrolled factor and regenerate codes. Android c0bb3d8. Paired runtime checks pending. |
 | AUTH-05.01 | Clear local login | I | I | - | - | - | See family |
 | AUTH-05.02 | End remote session | P | P | - | API | - | Sends upstream sign-out; password token revocation depends on server configuration |
-| AUTH-05.03 | List active sessions | M | M | - | - | - | No native flow |
-| AUTH-05.04 | Revoke another session | M | M | - | - | - | No native flow |
+| AUTH-05.03 | List active sessions | I | P | - | - | K | AccountSessions lists refresh-backed sessions for the authenticated user. Android c0bb3d8. Paired runtime checks pending. |
+| AUTH-05.04 | Revoke another session | I | P | - | - | K | AccountSessions confirms revocation and reloads the device list. Android c0bb3d8. Paired runtime checks pending. |
 | AUTH-05.05 | Approve new session | M | M | - | - | - | No native flow |
 | AUTH-06.01 | Refresh identity grants | P | P | - | - | - | Chat permissions only, no global refresh |
 | AUTH-06.02 | Handle access change event | M | M | - | - | - | No native flow |
@@ -529,7 +529,7 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | ACCT-01.03 | Set timezone | M | M | - | - | - | No native flow |
 | ACCT-01.04 | Update status | M | M | - | - | - | No native flow |
 | ACCT-01.05 | Change banner | M | M | - | - | - | No native flow |
-| ACCT-02.01 | Change password | M | M | - | - | - | No native flow |
+| ACCT-02.01 | Change password | I | P | - | - | K | AccountPassword submits current and new passwords and requests sign-out. Android c0bb3d8. Paired runtime checks pending. |
 | ACCT-02.02 | Link OAuth account | M | M | - | - | - | No native flow |
 | ACCT-02.03 | Unlink OAuth account | M | M | - | - | - | No native flow |
 | ACCT-03.01 | Sync user settings | M | M | - | - | - | No native flow |
@@ -549,9 +549,9 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | ACCT-04.09 | Sync memory | M | M | - | - | - | No native flow |
 | ACCT-05.01 | Delete all conversations | M | M | - | - | - | No native flow |
 | ACCT-05.02 | Read user usage | M | M | - | - | - | No native flow |
-| ACCT-06.01 | List API keys | M | M | - | - | - | No native flow |
-| ACCT-06.02 | Create API key | M | M | - | - | - | No native flow |
-| ACCT-06.03 | Delete API key | M | M | - | - | - | No native flow |
+| ACCT-06.01 | List API keys | I | P | - | - | K | AccountApiKeys displays the single key hint exposed by Open WebUI. Android c0bb3d8. Paired runtime checks pending. |
+| ACCT-06.02 | Create API key | I | P | - | - | K | AccountApiKeys supports creation and secret reveal. Android c0bb3d8. Paired runtime checks pending. |
+| ACCT-06.03 | Delete API key | I | P | - | - | K | AccountApiKeys checks key identity before deletion. Android c0bb3d8. Paired runtime checks pending. |
 | ACCT-07.01 | Authorize external app | M | M | - | - | - | No native flow |
 | ACCT-07.02 | List connected apps | M | M | - | - | - | No native flow |
 | ACCT-07.03 | Revoke authorization | M | M | - | - | - | No native flow |
