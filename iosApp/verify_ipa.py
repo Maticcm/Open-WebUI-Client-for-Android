@@ -31,6 +31,7 @@ def inspect_ipa(path, *, local_test=False):
         directory = plists[0].removesuffix("Info.plist")
         info = plistlib.loads(archive.read(plists[0]))
         require(info["CFBundleIdentifier"] == (TEST_BUNDLE if local_test else BUNDLE), "Wrong app ID")
+        require(bool(info.get("NSCameraUsageDescription", "").strip()), "Missing camera purpose string")
         if local_test:
             require(info["CFBundleDisplayName"] == TEST_NAME, "Expected test-only display name")
             require(info.get("NSAppTransportSecurity") == TEST_ATS, "Unexpected test transport policy")

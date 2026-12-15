@@ -64,6 +64,41 @@ def lab_client():
     return fetch
 
 
+def verify_fork(fetch, original, fork_id, branch_id):
+    """Prove that a server-created copy contains only the original path to the chosen message."""
+    source_id = original["id"]
+    if fork_id == source_id or not re.fullmatch(r"[a-zA-Z0-9_-]+", fork_id):
+        raise ValueError("Expected a distinct fork identifier")
+    fork = fetch("chats/" + fork_id)
+    if fork["id"] != fork_id:
+        raise ValueError("Fork ID mismatch")
+    chat = fork["chat"]
+    if chat.get("originalChatId") != source_id or chat.get("branchPointMessageId") != branch_id:
+        raise ValueError("Fork provenance mismatch")
+    source = original["chat"]["history"]
+    result = chat["history"]
+    if result["currentId"] != branch_id:
+        raise ValueError("Wrong fork leaf")
+
+    expected = []
+    cursor = branch_id
+    while cursor is not None:
+        if cursor in expected or cursor not in source["messages"]:
+            raise ValueError("Invalid source branch")
+        expected.append(cursor)
+        cursor = source["messages"][cursor].get("parentId")
+    if set(result["messages"]) != set(expected):
+        raise ValueError("Fork contains the wrong messages")
+    for node_id in expected:
+        fresh = result["messages"][node_id]
+        old = source["messages"][node_id]
+        if any(fresh.get(key) != old.get(key) for key in ("parentId", "role", "content", "files")):
+            raise ValueError("A forked message changed")
+    if fetch("chats/" + source_id)["chat"]["history"] != source:
+        raise ValueError("Original history changed during fork")
+    return len(expected)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("first")

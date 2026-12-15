@@ -1,5 +1,6 @@
+from copy import deepcopy
 import unittest
-from verify_history import verify
+from verify_history import verify, verify_fork
 import review_draft
 
 
@@ -21,6 +22,21 @@ class HistoryTest(unittest.TestCase):
         leaf = "1234ABCD-075E-4634-9493-80A3956638D4"
         self.assertEqual(leaf, review_draft.validated_id(leaf))
         self.assertRaises(ValueError, review_draft.validated_id, leaf.replace("-", ""))
+
+    def test_fork_prunes_future_nodes_and_preserves_original(self):
+        original = dict(self.chat, id="original")
+        fork_history = {"currentId": "1", "messages": {k: deepcopy(self.nodes[k]) for k in ("0", "1")}}
+        fork = {"id": "copy", "chat": {"history": fork_history, "originalChatId": "original",
+                                       "branchPointMessageId": "1"}}
+        routes = {"chats/copy": fork, "chats/original": deepcopy(original)}
+        self.assertEqual(verify_fork(routes.__getitem__, original, "copy", "1"), 2)
+        fork_history["messages"]["2"] = self.nodes["2"]
+        with self.assertRaisesRegex(ValueError, "wrong messages"):
+            verify_fork(routes.__getitem__, original, "copy", "1")
+        del fork_history["messages"]["2"]
+        routes["chats/original"]["chat"]["history"]["currentId"] = "1"
+        with self.assertRaisesRegex(ValueError, "Original history changed"):
+            verify_fork(routes.__getitem__, original, "copy", "1")
 
     def test_exact_history(self):
         self.assertEqual(self.check_graph(), 4)

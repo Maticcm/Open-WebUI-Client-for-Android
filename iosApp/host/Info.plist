@@ -18,6 +18,8 @@
             <dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
         </dict>
     </dict>
+    <key>NSCameraUsageDescription</key>
+    <string>Take a photo to upload to your Open WebUI server and attach to this conversation.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Check the Open WebUI server you enter on your local network.</string>
     <key>UILaunchScreen</key>

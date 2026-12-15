@@ -46,7 +46,7 @@ def check(fetch, tag, prompt=None):
                 raise ValueError("Uploaded IDs differ from message or web context")
 
 
-def check_photo(fetch, filename, local, prompt=None):
+def check_photo(fetch, filename, local, prompt=None, expected_id=None):
     """Match the actual picker representation to a known unmodified PNG fixture."""
     if not re.fullmatch(r"Photo-[a-fA-F0-9]{8}\.png", filename):
         raise ValueError("Expected a single generated PNG name")
@@ -57,6 +57,8 @@ def check_photo(fetch, filename, local, prompt=None):
     key = rows[0]["id"]
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", key):
         raise ValueError("Invalid photo ID")
+    if expected_id is not None and key != expected_id:
+        raise ValueError("Retry changed the saved file ID")
     remote = fetch(f"files/{key}/content", binary=True)
     if not remote.startswith(b"\x89PNG\r\n\x1a\n") or sha256(remote).digest() != sha256(local).digest():
         raise ValueError("Unexpected photo content")
@@ -103,7 +105,10 @@ if __name__ == "__main__":
     action.add_argument("--prompt")
     action.add_argument("--export", type=Path, help="Pass the unique chat title instead of a tag and supply the exported file")
     parser.add_argument("--photo", type=Path, help="Pass the generated photo name instead of a tag and supply the original PNG")
+    parser.add_argument("--receipt", help="Require the same server photo ID observed before retry")
     args = parser.parse_args()
+    if args.receipt is not None and not args.photo:
+        parser.error("--receipt requires --photo")
     if (args.create or args.export) and args.photo:
         parser.error("--photo cannot be combined with --create or --export")
     if args.create:
@@ -117,7 +122,7 @@ if __name__ == "__main__":
                 check_export(fetch, args.tag, args.export)
                 print("Verified exported assistant attachment")
             elif args.photo:
-                check_photo(fetch, args.tag, args.photo.read_bytes(), args.prompt)
+                check_photo(fetch, args.tag, args.photo.read_bytes(), args.prompt, args.receipt)
                 print("Verified exact photo bytes")
             else:
                 check(fetch, args.tag, args.prompt)

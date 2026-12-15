@@ -208,6 +208,8 @@ internal enum class Symbol(val label: String, val systemName: String) {
     Clear("Clear search", "xmark.circle.fill"),
     Refresh("Refresh models", "arrow.clockwise"),
     Copy("Copy response", "doc.on.doc"),
+    ShareResponse("Share response", "square.and.arrow.up"),
+    MessageActions("Message actions", "ellipsis.circle"),
     CopyCode("Copy code", "doc.on.doc"),
     Copied("Copied", "checkmark"),
     Latest("Jump to latest", "arrow.down")
@@ -241,7 +243,8 @@ internal fun Control(symbol: Symbol, enabled: Boolean = true, onClick: () -> Uni
                 symbol == Symbol.Stop -> 12
                 symbol == Symbol.CopyCode || symbol == Symbol.Copied -> 16
                 symbol == Symbol.Close -> 16
-                compact || symbol == Symbol.Clear || symbol == Symbol.Copy -> 20
+                compact || symbol == Symbol.Clear || symbol == Symbol.Copy ||
+                    symbol == Symbol.ShareResponse || symbol == Symbol.MessageActions -> 20
                 else -> 25
             })
         }
@@ -291,7 +294,9 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
     var panel by remember { mutableStateOf(initial) }
     val next by chat.nextPage.collectAsState()
     fun close() = host.dismissViewControllerAnimated(!UIAccessibilityIsReduceMotionEnabled(), null)
-    SideEffect { host.modalInPresentation = !idle }
+    if (panel != Panel.Files || state.destination != Destination.CHAT) {
+        SideEffect { host.modalInPresentation = !idle }
+    }
     LaunchedEffect(initial) { if (initial == Panel.History) chat.refreshHistory() }
     LaunchedEffect(state.destination, idle) { if (idle && state.destination != Destination.CHAT) close() }
     if (panel == Panel.Files && state.destination == Destination.CHAT) {
@@ -305,6 +310,8 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
         val archive = panel == Panel.Archive
         var query by remember(panel) { mutableStateOf("") }
         var revision by remember { mutableStateOf(0) }
+        var renameRow by remember(panel, state.activeProfile) { mutableStateOf<ConversationSummary?>(null) }
+        val listState = rememberLazyListState()
         var matches by remember(query) { mutableStateOf<ChatSearchPage?>(null) }
         var searchPage by remember(query) { mutableStateOf(1) }
         var searchError by remember(query) { mutableStateOf(false) }
@@ -326,6 +333,28 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
                 searching = false
             }
         }
+        val editing = renameRow
+        if (editing != null) {
+            val suggest = remember(chat, editing.id) { chat.titleSuggester(editing.id) }
+            RenameChatEditor(
+                row = editing,
+                busy = !idle,
+                notice = state.notice,
+                suggest = suggest,
+                close = { renameRow = null },
+                save = { title ->
+                    chat.manage(editing, ChatOperation.Rename, title, archive)
+                    if (chat.state.value.notice == null) {
+                        if (remote) {
+                            searchPage = 1
+                            revision++
+                        }
+                        renameRow = null
+                    }
+                },
+            )
+            return@Column
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Label(if (archive) "Archived" else if (history) "Chats" else "Models", 25, strong = true,
                 modifier = Modifier.weight(1f).padding(start = 10.dp))
@@ -339,7 +368,7 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
         SearchField(query, if (archive) "Filter loaded titles" else if (history) "Search chats" else "Search models") { query = it }
         state.notice?.let { Label(it, 14, modifier = Modifier.padding(10.dp)) }
         val calendar = remember { NSCalendar.currentCalendar }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 10.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(vertical = 10.dp)) {
             if (history) {
                 val loaded = if (archive) state.archivedHistory.orEmpty() else state.history
                 val results = matches?.chats ?: loaded.filter { it.title.contains(query.trim(), true) }
@@ -373,7 +402,7 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
                                 .background(Ink.current.copy(alpha = if (active) .08f else 0f))
                                 .combinedClickable(enabled = idle, onLongClickLabel = "Chat actions",
                                     onLongClick = {
-                                        host.showChatActions(row, anchor.value) { action, title ->
+                                        host.showChatActions(row, anchor.value, rename = { renameRow = row }) { action, title ->
                                             scope.launch {
                                                 chat.manage(row, action, title, archive)
                                                 if (remote) {
@@ -448,6 +477,9 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
     val files = remember(chat, state.activeProfile) { chat.serverFiles() }
     val messages = state.conversation?.messages.orEmpty()
     val temporary by chat.temporary.collectAsState()
+    val forkId = state.conversation?.id?.takeIf {
+        it.isNotBlank() && state.chatImportAllowed && !temporary && !state.staleConversation && idle
+    }
     val list = key(state.conversation?.id) { rememberLazyListState() }
     val motion = !UIAccessibilityIsReduceMotionEnabled()
     val focus = LocalFocusManager.current
@@ -491,14 +523,18 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
                     verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Top),
                     contentPadding = PaddingValues(8.dp)) {
                     items(messages.asReversed(), key = { it.id }) { message ->
+                        val onFork: (() -> Unit)? = forkId?.let { id ->
+                            { scope.launch { chat.forkConversation(id, message.id) } }
+                        }
                         if (message.role == Role.USER) {
                             message.attachments.forEach { MessageAttachment(files, it, state, true) }
-                            Prompt(message)
+                            Prompt(message, onFork)
                         } else {
                             message.attachments.forEach { MessageAttachment(files, it, state, false) }
                             val latest = message.id == messages.lastOrNull()?.id
                             Reply(message, state.selectedModel?.id, streaming = latest && state.isStreaming,
-                                interrupted = latest && !state.isStreaming && state.conversation?.unconfirmedReply == true)
+                                interrupted = latest && !state.isStreaming && state.conversation?.unconfirmedReply == true,
+                                onFork = onFork)
                         }
                     }
                 }
@@ -554,18 +590,22 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
 }
 
 @Composable
-private fun Prompt(message: ChatMessage) {
+private fun Prompt(message: ChatMessage, onFork: (() -> Unit)?) {
     val text = message.text
-    if (text.isBlank()) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        Label(text, modifier = Modifier.widthIn(max = 300.dp)
+    if (text.isBlank() && onFork == null) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        if (onFork != null) ForkMessage(onFork)
+        if (text.isNotBlank()) Label(text, modifier = Modifier.widthIn(max = 300.dp)
             .background(Ink.current.copy(alpha = .075f), RoundedCornerShape(PhoneStyle.bubble))
             .padding(horizontal = PhoneStyle.gutter, vertical = 10.dp))
     }
 }
 
 @Composable
-private fun Reply(message: ChatMessage, currentModel: String?, streaming: Boolean, interrupted: Boolean) {
+private fun Reply(
+    message: ChatMessage, currentModel: String?, streaming: Boolean, interrupted: Boolean,
+    onFork: (() -> Unit)?,
+) {
     var expanded by remember(message.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         message.modelId?.takeIf { it != currentModel }?.let { Label(it, 14, secondary = true, lines = 1) }
@@ -594,10 +634,16 @@ private fun Reply(message: ChatMessage, currentModel: String?, streaming: Boolea
             Label("Thinking…", 15, secondary = true)
         }
         if (message.text.isNotBlank()) Answer(message.text, streaming)
-        if (!streaming && message.text.isNotBlank()) {
-            Control(Symbol.Copy) {
-                UIPasteboard.generalPasteboard.string = message.text
-                UISelectionFeedbackGenerator().selectionChanged()
+        if (!streaming && (message.text.isNotBlank() || onFork != null)) {
+            Row {
+                if (message.text.isNotBlank()) {
+                    Control(Symbol.Copy) {
+                        UIPasteboard.generalPasteboard.string = message.text
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    }
+                    ShareResponse(message.text)
+                }
+                if (onFork != null) ForkMessage(onFork)
             }
         }
         if (!streaming && message.citations.isNotEmpty()) {

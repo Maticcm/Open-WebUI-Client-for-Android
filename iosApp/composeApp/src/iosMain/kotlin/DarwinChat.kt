@@ -64,7 +64,10 @@ private fun safeSource(raw: String): String? {
 }
 
 /** Session persistence and server conversation persistence are independent. */
-internal class DarwinChat(persist: Boolean = true) {
+internal class DarwinChat(
+    persist: Boolean = true,
+    private val onUploadReceipt: (String) -> Unit = {},
+) {
     private val ephemeral = MutableStateFlow(!persist)
     val temporarySession = ephemeral.asStateFlow()
 
@@ -193,7 +196,7 @@ internal class DarwinChat(persist: Boolean = true) {
             if (owner !== account || state.conversation?.id != now.conversation?.id ||
                 state.selectedModel?.id != now.selectedModel?.id || !now.canAttachFiles || now.isBusy ||
                 now.draftAttachments.size >= MaxDraftAttachments)
-                throw ApiException(null, "Reopen Files for the current conversation.")
+                throw ApiException(409, "Reopen Files for the current conversation.")
         }
         return { input, progress ->
             validate()
@@ -218,20 +221,39 @@ internal class DarwinChat(persist: Boolean = true) {
             }.payload()
             val id = response.getValue("id").jsonPrimitive.content
             require(id.matches(Regex("[a-zA-Z0-9_-]{1,128}")))
-            validate()
-            if (!photo) {
-                progress("Processing")
-                val status = (response["data"] as? JsonObject)?.get("status")?.jsonPrimitive?.contentOrNull
-                awaitAttachmentProcessing(status) {
+            suspend fun finish(initial: String?) {
+                validate()
+                if (!photo) {
+                    suspend fun status(): String? {
+                        validate()
+                        return http.get(base + id + "/process/status") { bearerAuth(owner.token) }
+                            .payload()["status"]?.jsonPrimitive?.contentOrNull
+                    }
+                    awaitAttachmentProcessing(initial ?: status()) { status() }
+                }
+                validate()
+                val file = serverFiles().detail(id)
+                validate()
+                if (!attach(file)) throw ApiException(409, "Uploaded. Open My files to attach it.")
+            }
+            suspend fun finishOrSave(initial: String?, firstAttempt: Boolean) {
+                try {
                     validate()
-                    http.get(base + id + "/process/status") { bearerAuth(owner.token) }
-                        .payload()["status"]?.jsonPrimitive?.contentOrNull
+                    if (firstAttempt) onUploadReceipt(state.draft)
+                    finish(initial)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failed: AttachmentProcessingFailed) {
+                    throw failed
+                } catch (failure: Exception) {
+                    val status = (failure as? ApiException)?.status
+                    if (status != null && status < 500 && status != 408 && status != 429) throw failure
+                    throw SavedUpload { finishOrSave(null, firstAttempt = false) }
                 }
             }
-            validate()
-            val file = serverFiles().detail(id)
-            validate()
-            if (!attach(file)) throw ApiException(null, "Uploaded. Open My files to attach it.")
+            if (!photo) progress("Processing")
+            finishOrSave((response["data"] as? JsonObject)?.get("status")?.jsonPrimitive?.contentOrNull,
+                firstAttempt = true)
         }
     }
 
@@ -286,6 +308,60 @@ internal class DarwinChat(persist: Boolean = true) {
         switchTo(conversation)
     }
 
+    suspend fun forkConversation(id: String, messageId: String) = request {
+        val snapshot = current.value
+        val source = snapshot.conversation ?: return@request
+        val owner = account ?: return@request
+        if (!snapshot.chatImportAllowed || privateChat.value || snapshot.staleConversation ||
+            snapshot.isStreaming || source.id != id || source.messages.none { it.id == messageId }
+        ) return@request
+
+        val endpoint = checkNotNull(snapshot.activeProfile).endpoint
+        if (!permissions(endpoint, owner).importChats)
+            throw ApiException(403, "Your account doesn’t have permission to fork chats.")
+
+        val url = path(id) + "/fork"
+        val payload = buildJsonObject { put("message_id", messageId) }
+        val copy = try {
+            val result = http.post(url) {
+                bearerAuth(owner.token)
+                contentType(ContentType.Application.Json)
+                setBody(payload.toString())
+            }.payload()
+            val newId = (result["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (newId.isNullOrBlank() || newId == id)
+                throw ApiException(null, "The server did not confirm a separate chat. Refresh your chats before retrying.")
+            val chat = result["chat"] as? JsonObject
+            val fork = if (chat?.get("history") is JsonObject || chat?.get("messages") is JsonArray) {
+                result.readConversationGraph(::safeSource)
+            } else {
+                conversations.load(newId)
+            }
+            if (fork.id != newId || fork.messages.lastOrNull()?.id != messageId)
+                throw ApiException(null, "The fork could not be confirmed. Refresh your chats before retrying.")
+            fork
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: ApiException) {
+            throw when (e.status) {
+                404 -> ApiException(404, "The message is unavailable or this server does not support forking.")
+                405 -> ApiException(405, "This server does not support forking.")
+                409 -> ApiException(409, "Wait for the current response to finish.")
+                else -> if ((e.status ?: 0) >= 500) {
+                    ApiException(e.status, "The fork could not be confirmed. Refresh your chats before retrying.")
+                } else e
+            }
+        } catch (_: Exception) {
+            // The server might have committed the fork before the response was lost.
+            throw ApiException(null, "The fork could not be confirmed. Refresh your chats before retrying.")
+        }
+
+        if (owner !== account || current.value.conversation?.id != id) return@request
+        switchTo(copy)
+        val summary = ConversationSummary(copy.id, copy.title, copy.pinned, copy.archived, copy.folderId, copy.updatedAt)
+        current.update { it.copy(history = listOf(summary) + it.history.filterNot { row -> row.id == copy.id }) }
+    }
+
     suspend fun refreshHistory(page: Int = 1, archived: Boolean = false) = request { history(page, archived) }
 
     private suspend fun history(page: Int, archived: Boolean = false) {
@@ -332,6 +408,68 @@ internal class DarwinChat(persist: Boolean = true) {
             )) else state
         }
         history(1, archived)
+    }
+
+    fun titleSuggester(id: String): suspend () -> String {
+        val owner = checkNotNull(account)
+        val server = checkNotNull(current.value.activeProfile).endpoint
+        fun verifySession() {
+            if (owner !== account || server != current.value.activeProfile?.endpoint) throw CancellationException()
+        }
+        return {
+            verifySession()
+            val conversation = conversations.load(id)
+            verifySession()
+            val snapshot = current.value
+            val model = conversation.messages.lastOrNull { it.role == Role.ASSISTANT }?.modelId
+                ?: conversation.modelId ?: snapshot.selectedModel?.id
+            if (model == null || snapshot.models.none { it.id == model })
+                throw ApiException(null, "The conversation’s model is unavailable.")
+            if (conversation.messages.isEmpty()) throw ApiException(null, "Add a message before generating a title.")
+            val body = buildJsonObject {
+                put("model", model)
+                putJsonArray("messages") {
+                    conversation.messages.forEach { message ->
+                        add(buildJsonObject {
+                            put("role", message.role.name.lowercase())
+                            put("content", message.text)
+                        })
+                    }
+                }
+            }
+            suspend fun complete(route: String): JsonObject {
+                verifySession()
+                val response = http.post(server.baseUrl + "/api/v1/" + route + "/title/completions") {
+                    bearerAuth(owner.token)
+                    contentType(ContentType.Application.Json)
+                    setBody(body.toString())
+                }
+                if (response.status.value in listOf(404, 405))
+                    throw ApiException(response.status.value, "Title generation is unavailable on this server.")
+                return response.payload()
+            }
+            val response = try {
+                complete("system_model")
+            } catch (failure: ApiException) {
+                if (failure.status !in listOf(404, 405)) throw failure
+                complete("tasks")
+            }
+            verifySession()
+            (response["detail"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?.let { throw ApiException(null, it) }
+            val message = ((response["choices"] as? JsonArray)?.firstOrNull() as? JsonObject)
+                ?.get("message") as? JsonObject
+            val content = (message?.get("content") as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+            val start = content.indexOf('{')
+            val end = content.lastIndexOf('}')
+            val block = if (start >= 0 && end > start) content.substring(start, end + 1) else ""
+            fun parseTitle(input: String) =
+                runCatching { Json.parseToJsonElement(input) as? JsonObject }.getOrNull()
+            val suggestion = parseTitle(block) ?: parseTitle(block.replace(Regex("['‘’`]"), "\""))
+            (suggestion?.get("title") as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                ?.takeIf { it.length in 1..100 }
+                ?: throw ApiException(null, "The model did not return a usable title.")
+        }
     }
 
     private suspend fun append(base: Conversation?, message: ChatMessage, model: String) =
@@ -482,7 +620,7 @@ internal class DarwinChat(persist: Boolean = true) {
         current.update {
             it.copy(activeProfile = ServerProfile(server.baseUrl, Url(server.baseUrl).host, server),
                 accountName = user.displayName, models = models, draft = welcome.text,
-                draftAttachments = welcome.files, fileUploadAllowed = grants.uploadFiles,
+                draftAttachments = welcome.files, fileUploadAllowed = grants.uploadFiles, chatImportAllowed = grants.importChats,
                 selectedModel = welcome.resolveModel(models, null) ?: models.firstOrNull(),
                 destination = Destination.CHAT, restoringSession = false)
         }

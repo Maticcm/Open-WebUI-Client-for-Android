@@ -45,28 +45,14 @@ internal fun SystemGlyph(name: String, tint: Color, points: Int = 20) {
 }
 
 internal fun UIViewController.showChatActions(
-    row: ConversationSummary, anchorY: Double, perform: (ChatOperation, String) -> Unit,
+    row: ConversationSummary, anchorY: Double, rename: () -> Unit, perform: (ChatOperation, String) -> Unit,
 ) {
     view.endEditing(true)
     val sheet = UIAlertController.alertControllerWithTitle(row.title, null, UIAlertControllerStyleActionSheet)
     fun item(title: String, action: () -> Unit) {
         sheet.addAction(UIAlertAction.actionWithTitle(title, UIAlertActionStyleDefault) { action() })
     }
-    item("Rename") {
-        val editor = UIAlertController.alertControllerWithTitle("Rename Chat", null, UIAlertControllerStyleAlert)
-        editor.addTextFieldWithConfigurationHandler { field ->
-            field?.text = row.title
-            field?.placeholder = "Chat title"
-            field?.clearButtonMode = UITextFieldViewMode.UITextFieldViewModeWhileEditing
-        }
-        val field = editor.textFields?.firstOrNull() as? UITextField
-        editor.addAction(UIAlertAction.actionWithTitle("Cancel", UIAlertActionStyleCancel, null))
-        editor.addAction(UIAlertAction.actionWithTitle("Save", UIAlertActionStyleDefault) {
-            val value = field?.text.orEmpty().trim()
-            if (value.isNotEmpty() && value != row.title) perform(ChatOperation.Rename, value)
-        })
-        presentViewController(editor, true, null)
-    }
+    item("Rename", rename)
     if (!row.archived) item(if (row.pinned) "Unpin" else "Pin") { perform(ChatOperation.Pin, row.title) }
     item(if (row.archived) "Restore" else "Archive") { perform(ChatOperation.Archive, row.title) }
     sheet.addAction(UIAlertAction.actionWithTitle("Cancel", UIAlertActionStyleCancel, null))

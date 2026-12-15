@@ -59,7 +59,15 @@ def stage(source, destination):
                     catch (_: Exception) { "Draft check failed" }
             }
         }'''),
-        ("remember { DarwinChat() }", "remember { DarwinChat(persist = false) }"),
+        ("remember { DarwinChat() }", '''remember {
+            var interruptReceipt = true
+            DarwinChat(persist = false, onUploadReceipt = { draft ->
+                if (interruptReceipt && draft == "retry probe") {
+                    interruptReceipt = false
+                    throw ApiException(503, "local-test-receipt-failure")
+                }
+            })
+        }'''),
         ("Sign in for this session only. Keychain is unavailable, so reopening the app will require sign-in.",
          f"HTTP to {ENDPOINT} is unencrypted. Use a disposable account only. The HTTP session is never saved."),
         ('Entry(address, "https://your.server", KeyboardType.Uri, idle, full) { address = it }',

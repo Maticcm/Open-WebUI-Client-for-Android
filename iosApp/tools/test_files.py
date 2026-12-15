@@ -72,6 +72,16 @@ class FileProbeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             run(rows, docs.values())
 
+    def test_retry_cannot_replace_the_original_receipt(self):
+        from verify_import import check_photo
+        name = "Photo-123456AB.png"
+        data = b"\x89PNG\r\n\x1a\nfixture"
+        row = dict(id="original", filename=name)
+        check_photo(Mock(side_effect=[[row], data]), name, data, expected_id="original")
+        for rows in ([dict(row, id="replacement")], [row, dict(row, id="duplicate")]):
+            with self.assertRaises(ValueError):
+                check_photo(Mock(side_effect=[rows, data]), name, data, expected_id="original")
+
     def test_photo_requires_a_unique_row_and_matching_bytes(self):
         from verify_import import check_photo
         name = "Photo-123456AB.png"

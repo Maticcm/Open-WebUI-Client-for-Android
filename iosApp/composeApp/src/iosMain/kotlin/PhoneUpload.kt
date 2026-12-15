@@ -14,6 +14,7 @@ import kotlinx.coroutines.*
 import platform.Foundation.*
 import platform.UIKit.*
 import platform.PhotosUI.*
+import platform.AVFoundation.*
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import platform.UniformTypeIdentifiers.*
@@ -35,7 +36,40 @@ private class PhotoSelection(private val selected: (List<NSItemProvider>) -> Uni
     }
 }
 
-private data class ImportItem(val name: String, val url: NSURL? = null, val photo: NSItemProvider? = null)
+private class CameraSelection(private val finish: (UIImage?) -> Unit) :
+    NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol {
+    override fun imagePickerControllerDidCancel(picker: UIImagePickerController) {
+        picker.dismissViewControllerAnimated(!UIAccessibilityIsReduceMotionEnabled(), null)
+    }
+
+    override fun imagePickerController(picker: UIImagePickerController, didFinishPickingMediaWithInfo: Map<Any?, *>) {
+        val image = didFinishPickingMediaWithInfo[UIImagePickerControllerOriginalImage] as? UIImage
+        picker.dismissViewControllerAnimated(!UIAccessibilityIsReduceMotionEnabled()) { finish(image) }
+    }
+}
+
+private data class ImportItem(val name: String, val url: NSURL? = null, val photo: NSItemProvider? = null,
+                              val capture: UIImage? = null)
+
+private data class ImportRecovery(
+    val receipt: SavedUpload,
+    val filename: String,
+    val remaining: List<ImportItem>,
+    val total: Int,
+)
+
+private fun List<ImportItem>.discardCopies() = forEach { it.url?.let(::discardCopy) }
+
+private suspend fun cameraInput(name: String, image: UIImage): AttachmentInput = withContext(Dispatchers.Default) {
+    // Re-encode pixels without copying camera location metadata or writing to the photo library.
+    val jpeg = UIImageJPEGRepresentation(image, 0.88) ?: throw ApiException(null, "Couldn’t prepare the photo.")
+    if (jpeg.length == 0uL || jpeg.length > MaxAttachmentBytes.toULong())
+        throw ApiException(null, "Choose a photo under 16 MB.")
+    AttachmentInput(name, "image/jpeg", checkNotNull(jpeg.bytes).readBytes(jpeg.length.toInt()))
+}
+
+internal class SavedUpload(val resumeAttachment: suspend () -> Unit) :
+    Exception("The server saved this file. Retry attaching it without uploading again.")
 
 // The provider owns its URL only for the lifetime of the callback. Copy a bounded
 // representation before returning and clean it up even if cancellation wins.
@@ -110,22 +144,38 @@ internal fun UploadFromFiles(
     var stage by remember { mutableStateOf("") }
     var filename by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf<String?>(null) }
-    fun start(items: List<ImportItem>) {
-        if (items.isEmpty() || items.size > remaining || job != null) {
-            items.forEach { it.url?.let(::discardCopy) }
-            notice = "Choose up to $remaining more files."
-            return
+    var saved by remember(upload) { mutableStateOf<ImportRecovery?>(null) }
+    DisposableEffect(upload) {
+        onDispose {
+            job?.cancel()
+            saved?.remaining?.discardCopies()
         }
+    }
+
+    fun runBatch(items: List<ImportItem>, recovery: ImportRecovery? = null) {
+        saved = null
         notice = null
         onBusy(true)
-        job = scope.launch {
+        job = scope.launch(start = CoroutineStart.LAZY) {
+            var next = 0
+            var paused = false
+            val total = recovery?.total ?: items.size
             try {
-                for ((index, item) in items.withIndex()) {
+                if (recovery != null) {
+                    filename = recovery.filename
+                    stage = "Checking saved file"
+                    recovery.receipt.resumeAttachment()
+                }
+                while (next < items.size) {
+                    val item = items[next++]
                     filename = item.name
-                    val prefix = if (items.size > 1) "${index + 1} of ${items.size} · " else ""
+                    val position = total - items.size + next
+                    val prefix = if (total > 1) "$position of $total · " else ""
                     stage = prefix + "Opening"
-                    val url = item.url ?: checkNotNull(item.photo).photoCopy()
-                    val input = try { readCopy(url) } finally { if (item.photo != null) discardCopy(url) }
+                    val input = if (item.capture != null) cameraInput(item.name, item.capture) else {
+                        val url = item.url ?: checkNotNull(item.photo).photoCopy()
+                        try { readCopy(url) } finally { discardCopy(url) }
+                    }
                     filename = input.name
                     stage = prefix + "Uploading"
                     upload(input) { stage = prefix + it }
@@ -134,23 +184,47 @@ internal fun UploadFromFiles(
             } catch (cancelled: CancellationException) {
                 notice = "Cancelled. Completed uploads remain in My files."
                 throw cancelled
+            } catch (e: SavedUpload) {
+                ensureActive()
+                val remainingItems = items.drop(next)
+                saved = ImportRecovery(e, filename, remainingItems, total)
+                paused = true
+                notice = e.message + if (remainingItems.isEmpty()) "" else " Then the other selected files will upload."
             } catch (e: Exception) {
-                notice = (e as? ApiException)?.message ?: "Check My files before trying again."
+                val message = (e as? ApiException)?.message ?: "Check My files before trying again."
+                notice = message + if (next == items.size) "" else " The remaining files were not uploaded."
             } finally {
-                items.forEach { it.url?.let(::discardCopy) }
-                onBusy(false)
+                if (!paused) items.drop(next).discardCopies()
                 job = null
+                onBusy(paused)
                 refresh()
             }
         }
+        job?.start()
     }
+
+    fun start(items: List<ImportItem>) {
+        if (!scope.isActive || job != null || saved != null || items.isEmpty() || items.size > remaining) {
+            items.discardCopies()
+            if (scope.isActive && job == null && saved == null) notice = "Choose up to $remaining more files."
+            return
+        }
+        runBatch(items)
+    }
+
     val selection = remember(remaining, upload) {
         DocumentSelection { urls -> start(urls.map { ImportItem(it.lastPathComponent.orEmpty(), url = it) }) }
+    }
+    val camera = remember(remaining, upload) {
+        CameraSelection { image ->
+            if (image == null) notice = "Couldn’t read the photo. Try again."
+            else start(listOf(ImportItem("Camera-" + NSUUID().UUIDString.take(8) + ".jpg", capture = image)))
+        }
     }
     val photoSelection = remember(remaining, upload) {
         PhotoSelection { providers -> start(providers.map { ImportItem("Photo", photo = it) }) }
     }
-    Row(Modifier.fillMaxWidth().clickable(enabled = job == null && remaining > 0, role = Role.Button) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = job == null && saved == null && remaining > 0, role = Role.Button) {
         notice = null
         host.view.endEditing(true)
         val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeData), asCopy = true)
@@ -162,12 +236,17 @@ internal fun UploadFromFiles(
         SystemGlyph("arrow.up.doc", Ink.current, 20)
         Column(Modifier.weight(1f)) {
             Label(if (job == null) "Upload from Files" else filename, 16, strong = true, lines = 1)
-            Label(if (job != null) stage else if (remaining > 0) "Upload to this server and attach" else "Attachment limit reached",
+            Label(when {
+                job != null -> stage
+                saved != null -> "Finish attaching the saved file first"
+                remaining > 0 -> "Upload to this server and attach"
+                else -> "Attachment limit reached"
+            },
                 13, secondary = true, lines = 2)
         }
         if (job != null) Action("Cancel") { job?.cancel() }
     }
-    if (photos && job == null && remaining > 0) {
+    if (photos && job == null && saved == null && remaining > 0) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
             notice = null
             host.view.endEditing(true)
@@ -182,6 +261,46 @@ internal fun UploadFromFiles(
             SystemGlyph("photo.on.rectangle", Ink.current, 20)
             Label("Upload from Photos", 16, strong = true)
         }
+        if (UIImagePickerController.isSourceTypeAvailable(UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera)) {
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                host.view.endEditing(true)
+                notice = null
+                fun present() {
+                    if (host.view.window == null || host.presentedViewController != null || !scope.isActive) return
+                    val picker = UIImagePickerController()
+                    picker.sourceType = UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera
+                    picker.delegate = camera
+                    picker.modalPresentationStyle = UIModalPresentationFullScreen
+                    host.presentViewController(picker, !UIAccessibilityIsReduceMotionEnabled(), null)
+                }
+                val denied = "Allow camera access in Settings or choose an existing photo."
+                when (AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo)) {
+                    AVAuthorizationStatusAuthorized -> present()
+                    AVAuthorizationStatusNotDetermined -> AVCaptureDevice.requestAccessForMediaType(AVMediaTypeVideo) { granted ->
+                        scope.launch { if (granted) present() else notice = denied }
+                    }
+                    else -> notice = denied
+                }
+            }.heightIn(min = 50.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SystemGlyph("camera", Ink.current, 20)
+                Label("Take a photo", 16, strong = true)
+            }
+        }
     }
     notice?.let { Label(it, 15, modifier = Modifier.padding(10.dp)) }
+    val retry = saved
+    if (retry != null && job == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Action("Stop") {
+            if (job == null && saved === retry) {
+                retry.remaining.discardCopies()
+                saved = null
+                notice = "The saved file is available in My files."
+                onBusy(false)
+            }
+        }
+        Action("Retry attachment") {
+            if (job == null && saved === retry) runBatch(retry.remaining, retry)
+        }
+    }
 }

@@ -131,6 +131,9 @@ class VphoneTest(unittest.TestCase):
             root = Path(folder) / "isolated"
             source = vphone.APP.parent
             stage(source, root)
+            chat = Path("iosApp/composeApp/src/iosMain/kotlin/MainViewController.kt")
+            self.assertNotIn("local-test-receipt-failure", (source / chat).read_text(encoding="utf-8"))
+            self.assertEqual((root / chat).read_text(encoding="utf-8").count("local-test-receipt-failure"), 1)
             info = Path("iosApp/host/Info.plist")
             self.assertEqual(plistlib.loads((source / info).read_bytes())["NSAppTransportSecurity"], LAN_ATS)
             self.assertEqual(plistlib.loads((root / info).read_bytes())["NSAppTransportSecurity"], TEST_ATS)
@@ -140,7 +143,7 @@ class VphoneTest(unittest.TestCase):
             self.assertIn("host.confirmLocalSignIn", (root / kotlin / "MainViewController.kt").read_text(encoding="utf-8"))
             self.assertNotIn(ENDPOINT, (source / kotlin / "DarwinChat.kt").read_text(encoding="utf-8"))
             ui = (root / kotlin / "MainViewController.kt").read_text(encoding="utf-8")
-            self.assertIn("DarwinChat(persist = false)", ui)
+            self.assertIn("DarwinChat(persist = false, onUploadReceipt =", ui)
             self.assertIn('Action("Use HTTP test server"', ui)
             self.assertIn("Sign in over HTTP", ui)
             self.assertIn("probeDraftStorage()", ui)
@@ -155,6 +158,7 @@ class VphoneTest(unittest.TestCase):
         info = {
             "CFBundleIdentifier": vphone.TEST_BUNDLE, "CFBundleDisplayName": vphone.TEST_NAME,
             "CFBundleExecutable": "Runner", "CFBundlePackageType": "APPL",
+            "NSCameraUsageDescription": "Take photos for this chat.",
             "CADisableMinimumFrameDurationOnPhone": True, "NSAppTransportSecurity": TEST_ATS,
             "CFBundleVersion": "2", "CFBundleShortVersionString": "2.0", "MinimumOSVersion": "15.0",
         }
@@ -184,6 +188,14 @@ class VphoneTest(unittest.TestCase):
             vphone.cli(["--local-test", "install", str(path)])
             self.assertEqual(self.daemon.call_args.args[-1], vphone.TEST_BUNDLE)
             self.daemon.reset_mock()
+            purpose = info.pop("NSCameraUsageDescription")
+            fixture()
+            with self.assertRaisesRegex(ValueError, "Missing camera purpose"):
+                vphone.inspect_ipa(path, local_test=True)
+            with self.assertRaises(ValueError):
+                vphone.cli(["--local-test", "install", str(path)])
+            self.daemon.assert_not_called()
+            info["NSCameraUsageDescription"] = purpose
             info["NSAppTransportSecurity"] = {"NSAllowsArbitraryLoads": True}
             fixture()
             with self.assertRaises(ValueError):

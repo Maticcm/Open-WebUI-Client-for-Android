@@ -60,7 +60,7 @@ internal fun FilePanel(files: ServerFiles, state: ClientState, attach: (ServerFi
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val selected = selection
-    SideEffect { host.modalInPresentation = busy }
+    SideEffect { host.modalInPresentation = busy || state.isBusy }
     fun change(file: ServerFile, name: String?) {
         if (busy || file != selection) return
         if (name != null && !ServerFiles.validName(name)) {
