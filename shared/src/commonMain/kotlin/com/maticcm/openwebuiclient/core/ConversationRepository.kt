@@ -49,6 +49,20 @@ class ConversationRepository(
 
     suspend fun load(id: String) = call(id).readConversationGraph(normalizeCitation)
 
+    suspend fun selectBranch(id: String, fromMessageId: String, toMessageId: String): Conversation {
+        fun conflict(): Nothing = throw ApiException(409, "This conversation changed. Reopen it to see the latest replies.")
+        if (id.isBlank() || fromMessageId.isBlank() || toMessageId.isBlank()) conflict()
+        val leaf = call(id).selectedChatLeaf(fromMessageId, toMessageId)
+        val patch = buildJsonObject {
+            putJsonObject("chat") { putJsonObject("history") { put("currentId", leaf) } }
+        }
+        val response = call(id, patch)
+        if (response["current_message_id"] != JsonPrimitive(leaf)) conflict()
+        return response.readConversationGraph(normalizeCitation).also { chat ->
+            if (chat.messages.lastOrNull()?.id != leaf || chat.messages.none { it.id == toMessageId }) conflict()
+        }
+    }
+
     suspend fun rename(id: String, title: String): Conversation {
         require(title.isNotBlank())
         val body = buildJsonObject { putJsonObject("chat") { put("title", title.trim()) } }

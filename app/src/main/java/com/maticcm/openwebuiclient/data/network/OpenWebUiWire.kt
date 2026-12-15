@@ -6,7 +6,6 @@ import com.maticcm.openwebuiclient.core.ChatFolder
 import com.maticcm.openwebuiclient.core.ChatMessage
 import com.maticcm.openwebuiclient.core.chatSummary
 import com.maticcm.openwebuiclient.core.readConversationGraph
-import com.maticcm.openwebuiclient.core.selectedChatLeaf
 import com.maticcm.openwebuiclient.core.chatPatch
 import com.maticcm.openwebuiclient.core.chatFile
 import com.maticcm.openwebuiclient.core.completionMessage

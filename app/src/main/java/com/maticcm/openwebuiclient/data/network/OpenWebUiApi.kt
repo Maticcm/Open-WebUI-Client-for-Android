@@ -670,18 +670,7 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
     override suspend fun selectBranch(
         server: ServerEndpoint, token: String, id: String, fromMessageId: String, toMessageId: String,
     ): Conversation = withChatAccess(server, token) {
-        if (id.isBlank() || fromMessageId.isBlank() || toMessageId.isBlank()) throw branchConflict()
-        val source = readConversation(server, token, id)
-        val leaf = source.selectedLeaf(fromMessageId, toMessageId)
-        val payload = buildJsonObject {
-            put("chat", buildJsonObject { put("history", buildJsonObject { put("currentId", leaf) }) })
-        }
-        val response = request(server, CHAT_PATH + id, token, body = payload).objectValue()
-        if (response.requiredString("id") != id) throw invalidResponse()
-        if (response.string("current_message_id") != leaf) throw branchConflict()
-        response.toConversation().also { chat ->
-            if (chat.messages.lastOrNull()?.id != leaf || chat.messages.none { it.id == toMessageId }) throw branchConflict()
-        }
+        conversations(server, token).selectBranch(id, fromMessageId, toMessageId)
     }
 
     override suspend fun duplicateConversation(server: ServerEndpoint, token: String, id: String): Conversation =
