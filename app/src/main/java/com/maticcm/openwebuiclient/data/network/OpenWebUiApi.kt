@@ -34,6 +34,7 @@ import com.maticcm.openwebuiclient.core.replyEvents
 import com.maticcm.openwebuiclient.core.ServerEndpoint
 import com.maticcm.openwebuiclient.core.SignInCapabilities
 import com.maticcm.openwebuiclient.core.isRasterAttachmentType
+import com.maticcm.openwebuiclient.core.awaitAttachmentProcessing
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -48,7 +49,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
@@ -422,17 +422,11 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
         val attachment = ChatAttachment(id, uploaded.string("filename") ?: file.name,
             uploaded.nested("meta")?.string("content_type") ?: file.contentType)
         if (!process) return attachment
-        var processingState = uploaded.nested("data")
         onProcessing()
-        repeat(60) {
-            when (processingState?.string("status")) {
-                "completed" -> return attachment
-                "failed" -> throw ApiException(null, "The server could not process this file.")
-            }
-            delay(1000)
-            processingState = request(server, FILE_PATH + listOf(id, "process", "status"), token).objectValue()
+        awaitAttachmentProcessing(uploaded.nested("data")?.string("status")) {
+            request(server, FILE_PATH + listOf(id, "process", "status"), token).objectValue().string("status")
         }
-        throw ApiException(null, "The file is still processing on the server.")
+        return attachment
     }
 
     override suspend fun searchChats(

@@ -2,6 +2,10 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## Document processing · 15 December 2026
+
+The Android upload gateway now delegates status polling to the shared core. The 0.14.0 files router returns status from the upload data and from the authenticated file processing endpoint. The old loop discarded its final GET result. Four virtual-time tests in `AttachmentProcessingTest` cover receipt completion, last-poll completion, failure versus timeout and cancellation. The existing multipart network test also passed. All 142 shared JVM and 130 Android debug unit tests passed, with debug and instrumentation builds successful. The 60th-poll boundary was exercised with deterministic responses only. Recovery across an interrupted upload remains open.
+
 ## Edits during session restoration · 15 December 2026
 
 The Android composer accepts input while the sidebar and permissions load. Checkpoint the merged editor once recovery is ready, including an alternate draft when new text would otherwise displace it. The checkpoint skips unreadable snapshots and temporary sessions. Debug and instrumentation APKs built and debug unit tests passed. On the disposable Pixel 10 API 37.2 against Open WebUI 0.14.0, `ChatBetaLabTest.earlyTypingSurvivesRestoreWithoutAnotherEdit` paused permissions, typed in the new chat, resumed and verified both encrypted editors using a new controller. After removing the test profile the original draft and model were visible again.
