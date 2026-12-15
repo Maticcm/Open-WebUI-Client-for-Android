@@ -64,7 +64,6 @@ internal fun Response.readJson(): JsonElement {
 
 internal fun JsonObject.toConversation(): Conversation = readConversationGraph(::normalizeCitationUrl)
 internal fun branchConflict() = ApiException(409, "This conversation changed. Reopen it to see the latest replies.")
-internal fun JsonObject.selectedLeaf(from: String, to: String): String = selectedChatLeaf(from, to)
 internal fun Conversation.toChatPayload(existing: JsonObject?, timestampMillis: Long = System.currentTimeMillis()) =
     chatPatch(existing, timestampMillis)
 internal fun ChatAttachment.toWireFile() = chatFile()

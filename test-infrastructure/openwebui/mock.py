@@ -76,7 +76,12 @@ class FixtureHandler(BaseHTTPRequestHandler):
             for part in last_user
         )
         document_retrieved = "marmalade-orbit-624" in json.dumps(messages)
-        if reading_demo:
+        title_task = isinstance(last_user, str) and last_user.startswith(
+            "### Task:\nGenerate a concise title summarizing the chat history."
+        )
+        if title_task:
+            answer = json.dumps({"title": "Mobile fixture conversation"})
+        elif reading_demo:
             answer = READING_DEMO
         elif long_demo:
             answer = LONG_DEMO

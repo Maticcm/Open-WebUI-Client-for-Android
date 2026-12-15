@@ -123,7 +123,7 @@ private fun JsonObject.siblings(id: String): List<String> {
     return if (siblings.size > 1 && id in siblings) siblings else emptyList()
 }
 
-private fun branchConflict() = ApiException(409, "This conversation changed. Reopen it to see the latest replies.")
+internal fun branchConflict() = ApiException(409, "This conversation changed. Reopen it to see the latest replies.")
 
 fun JsonObject.selectedChatLeaf(from: String, to: String): String {
     if (boolean("write_access") == false) throw ApiException(403, "You cannot change this conversation.")
