@@ -7,6 +7,12 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## Live permission changes
+
+On 15 December 2026 two regular test accounts connected to an isolated Open WebUI 0.14.0 server. After signing in with an empty catalog on Android, the tester granted the fixture model to both users. The administrator disabled and restored file uploads through the default permissions API. Both clients fetched identity and model data on the access event without a manual refresh. The Android menu changed while open. The iPhone composer kept its draft and cursor while the attachment control disappeared and returned.
+
+Local evidence for shared revision 13488b0 includes Android API 37 folder `owui-13488b0-access` (toggle.mp4, menu-revoked.png and menu-restored.png) and vphone run `20261215-225840` (before.jpg, revoked.jpg and restored.jpg). The Android and iPhone interactions verify the same permission change. A separate model-loss test found stale notices and inconsistent selection after access returned. Shared revision bedc7a7 corrected both. The tester removed and restored the only model grant and emitted an access update after each change. Both apps retained the unsent draft and kept Send disabled until explicit selection. The warning then cleared and the attachment control returned. Android folder `owui-bedc7a7-access` and vphone run `20261215-230951` contain the draft-before, draft-revoked, draft-restored and draft-selected captures. The unsigned iPhone test archive has SHA-256 `0e772769c7f014d0ef9cd0619a398e246e2b9e3d84d8626382512823fc34e41b`.
+
 ## Account access on vphone
 
 On 15 December 2026 the isolated ARM64 build in run 20261215-223059 reached Open WebUI 0.14.0 after explicit HTTP consent. A new synthetic account received pending approval, and a subsequent sign-in correctly stayed outside chat. Evidence includes http-consent.jpg, discovered.jpg, registered.jpg and signin-pending.jpg. The regular unsigned build in run 20261215-224102 identified the server and rendered the revised grouped registration fields (regular-discovery.jpg and regular-register.jpg). These are local captures. Both builds used the allowlisted shared source from c0bb3d8.
@@ -201,13 +207,13 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 59/632 | 9.34% |
-| Runtime verified | 32/632 | 5.06% |
+| Implementation | 60/632 | 9.49% |
+| Runtime verified | 34/632 | 5.38% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
 | Automated coverage | 13/632 | 2.06% |
-| Verified against implemented Android features | 32/213 | 15.02% |
-| Matched cross-platform comparisons | 0/213 | 0.00% |
+| Verified against implemented Android features | 34/215 | 15.81% |
+| Matched cross-platform comparisons | 3/215 | 1.40% |
 <!-- ios-coverage:end -->
 
 These figures are lower bounds from the [iPhone evidence ledger](IOS_REQUIREMENTS.md). The last two rows compare the same requirement IDs against implemented Android functionality. Missing iOS evidence never inherits Android or shared test credit. See the [audit](IOS_AUDIT.md) for reproduction steps.

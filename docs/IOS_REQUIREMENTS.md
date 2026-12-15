@@ -29,6 +29,7 @@ Use the IDs in [Native requirements](NATIVE_REQUIREMENTS.md). Missing rows are u
 | AUTH-05.03 | I | P | - | - | - | AccountSessions lists refresh-backed sessions for the authenticated user. |
 | AUTH-05.04 | I | P | - | - | - | AccountSessions confirms revocation and reloads the device list. |
 | AUTH-06.01 | P | P | - | - | - | Foreground identity refresh checks account ID and chat grants. |
+| AUTH-06.02 | V | P | - | - | V | [Paired access test](PLATFORMS.md#live-permission-changes). Upload control removed and restored with the unsent draft intact. |
 | CONNECT-01.01 | P | P | - | - | - | PhoneProfiles and SessionStore store HTTPS profiles in Keychain. |
 | CONNECT-01.02 | P | P | - | - | - | DarwinChat.switchProfile checks stored identity before switching. |
 | CONNECT-01.03 | P | P | - | - | - | PhoneProfiles asks for confirmation before removing the selected account. |
@@ -38,8 +39,8 @@ Use the IDs in [Native requirements](NATIVE_REQUIREMENTS.md). Missing rows are u
 | CONNECT-02.01 | I | P | - | - | - | ServerInformationRepository reads authenticated config. |
 | CONNECT-02.02 | P | P | - | - | - | Server information displays instance name and metadata. Custom assets remain unverified. |
 | CONNECT-02.03 | I | P | - | - | - | Server information displays release notes when supplied. |
-| MODEL-01.01 | I | P | - | - | - | DarwinChat.open, 13 December fixture catalog. |
-| MODEL-01.02 | V | P | - | - | - | Run 20261214-090300 models.jpg, temp-reply.jpg and back.jpg. Selected fixture-notes, sent a turn and reopened a saved chat with fixture-model. |
+| MODEL-01.01 | V | P | - | - | V | [Paired access test](PLATFORMS.md#live-permission-changes). Catalog matched the regular user’s permitted model and became empty when access was removed. |
+| MODEL-01.02 | V | P | - | - | V | [Paired access test](PLATFORMS.md#live-permission-changes). Selected the restored model explicitly and kept the unsent draft. |
 | CHAT-03.01 | I | P | - | - | - | DarwinChat.readReplies. Incremental delivery needs device evidence. |
 | CHAT-01.01 | V | P | - | V | - | [Run 20261214-090300](PLATFORMS.md), second.jpg and verify_history.py with a fresh server session. Four unique linked nodes. |
 | CHAT-01.02 | V | P | - | - | - | Run 20261214-090300 restart.jpg and reopened.jpg after process termination and fresh sign-in. |

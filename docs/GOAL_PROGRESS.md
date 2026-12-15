@@ -4,7 +4,7 @@ Deliver all applicable upstream workflows in a production-quality native Compose
 
 ## Paired development phases
 
-The [phase plan](DEVELOPMENT_PHASES.md) assigns all 632 existing requirements. Phase 1 covers connection and account access. Android c0bb3d8 passed shared JVM and Android unit tests, debug and instrumentation builds, three LDAP UI checks and the native loopback device test. Pixel10_API37_2 restored the existing draft and showed server information and release notes on v0.14. Paired sign-in, session renewal, MFA and account management remain open.
+The [phase plan](DEVELOPMENT_PHASES.md) assigns all 632 existing requirements. Phase 1 covers connection and account access. Android c0bb3d8 passed shared JVM and Android unit tests, debug and instrumentation builds, three LDAP UI checks and the native loopback device test. Pixel10_API37_2 restored the existing draft and showed server information and release notes on v0.14. [Live grant and model access changes](PLATFORMS.md#live-permission-changes) passed on both platforms with the isolated v0.14 server. Shared and Android tests passed (301) at bedc7a7. Signed session renewal, MFA and account management still need paired testing.
 
 [iPhone chat actions and upload recovery](PLATFORMS.md#iphone-chat-actions-and-upload-recovery) preserve the earlier evidence. The system Read Aloud work remains in the iOS checkout for the voice phase.
 
@@ -113,14 +113,14 @@ On API 37, ThemePaletteUiTest covered 28 light and dark chat captures, doubled t
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 213/632 | 33.70% |
-| Verified feature parity | 121/632 | 19.15% |
+| Functional implementation | 215/632 | 34.02% |
+| Verified feature parity | 122/632 | 19.30% |
 | UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 147/632 | 23.26% |
-| Multiplatform portability | 99/632 | 15.66% |
+| Automated test coverage | 149/632 | 23.58% |
+| Multiplatform portability | 100/632 | 15.82% |
 
-121 VERIFIED · 92 IMPLEMENTED · 27 PARTIAL · 390 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+122 VERIFIED · 93 IMPLEMENTED · 26 PARTIAL · 389 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
