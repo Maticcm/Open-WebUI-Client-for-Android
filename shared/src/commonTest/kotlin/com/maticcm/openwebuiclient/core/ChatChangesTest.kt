@@ -4,6 +4,16 @@ import kotlin.test.*
 import kotlin.time.Duration.Companion.seconds
 
 class ChatChangesTest {
+    @Test fun accessEventsRefreshGrantsWithoutInvalidatingTranscripts() {
+        val signal = """42["events",{"data":{"type":"access:updated"}}]"""
+        val event = assertNotNull(ChatChangeFeed().receive(signal))
+        assertTrue(event.accessChanged)
+        assertFalse(event.history)
+        assertFalse(event.affects("visible"))
+        assertNull(chatChange(signal.replaceFirst("{", """{"internal":true,""")))
+        assertNull(chatChange(signal.replaceFirst("{", """{"chat_id":"a",""")))
+    }
+
     @Test fun onlyPairMatchingRoomDeliveriesInTheSameConnection() {
         val clock = kotlin.time.TestTimeSource()
         val feed = ChatChangeFeed(clock)

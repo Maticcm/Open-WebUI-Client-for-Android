@@ -9,9 +9,9 @@ interface ChatChanges {
     fun changes(server: ServerEndpoint, token: String, openChat: Flow<String?>): Flow<ChatChange>
 }
 
-/** A null ID is reserved for local connection establishment, never an unscoped server event. */
+/** Only local connection establishment may invalidate all conversations. Access changes invalidate grants only. */
 data class ChatChange(val id: String?, val history: Boolean, val conversation: Boolean,
-                      val terminal: Boolean = false) {
+                      val terminal: Boolean = false, val accessChanged: Boolean = false) {
     fun affects(chatId: String) = conversation && chatId.isNotBlank() && (id == null || id == chatId)
 }
 
@@ -70,6 +70,10 @@ private fun decodeChange(packet: String, feed: ChatChangeFeed?): ChatChange? {
     } ?: return null
     if (event.firstOrNull() != JsonPrimitive("events")) return null
     val item = event.getOrNull(1) as? JsonObject ?: return null
+    if ("chat_id" !in item && item["internal"] != JsonPrimitive(true) &&
+        (item["data"] as? JsonObject)?.get("type") == JsonPrimitive("access:updated")) {
+        return ChatChange(null, history = false, conversation = false, accessChanged = true)
+    }
     val id = (item["chat_id"] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content ?: return null
     if (item["internal"] == JsonPrimitive(true)) return null
     val data = item["data"] as? JsonObject ?: return null
