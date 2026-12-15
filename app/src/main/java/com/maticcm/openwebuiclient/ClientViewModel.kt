@@ -898,6 +898,40 @@ internal class ClientViewModel(
         }
     }
 
+    private fun applyPermissions(permissions: ChatPermissions) {
+        if (!permissions.workspacePrompts) promptEditor.value = null
+        update { it.copy(fileUploadAllowed = permissions.uploadFiles, chatEditAllowed = permissions.editChats, chatDeleteMessageAllowed = permissions.deleteMessages, chatDeleteResponseAllowed = permissions.deleteResponses,
+            temporaryChatAllowed = permissions.temporaryChatAllowed, temporaryChatEnforced = permissions.temporaryChatEnforced,
+            chatExportAllowed = permissions.exportChats, chatSharingAllowed = permissions.shareChats,
+            workspacePrompts = permissions.workspacePrompts, chatImportAllowed = permissions.importChats) }
+    }
+
+    private suspend fun monitorGrants(profile: ServerProfile, session: Account, signals: Channel<Unit>) {
+        for (signal in signals) {
+            kotlinx.coroutines.delay(350)
+            signals.tryReceive()
+            if (session !== account || profile.id != current.activeProfile?.id) return
+            try {
+                val grants = gateway.getChatPermissions(profile.endpoint, session.token)
+                if (session !== account) return
+                applyPermissions(grants)
+                val catalog = gateway.getModels(profile.endpoint, session.token)
+                if (session !== account) return
+                update { state ->
+                    val selected = state.selectedModel?.id
+                    val retained = catalog.firstOrNull { it.id == selected }
+                    state.copy(models = catalog, selectedModel = retained,
+                        notice = if (selected != null && retained == null)
+                            "Your model access changed. Choose an available model." else state.notice)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (session === account) update { it.copy(notice = "Access changed. Refresh your account to check permissions.") }
+            }
+        }
+    }
+
     private suspend fun loadCatalog(profile: ServerProfile, session: Account, opening: Boolean = false) {
         val models = gateway.getModels(profile.endpoint, session.token)
         update {
@@ -914,11 +948,7 @@ internal class ClientViewModel(
             if (failure.status == 401) throw failure
             ChatPermissions()
         }
-        if (!permissions.workspacePrompts) promptEditor.value = null
-        update { it.copy(fileUploadAllowed = permissions.uploadFiles, chatEditAllowed = permissions.editChats, chatDeleteMessageAllowed = permissions.deleteMessages, chatDeleteResponseAllowed = permissions.deleteResponses,
-            temporaryChatAllowed = permissions.temporaryChatAllowed, temporaryChatEnforced = permissions.temporaryChatEnforced,
-            chatExportAllowed = permissions.exportChats, chatSharingAllowed = permissions.shareChats,
-            workspacePrompts = permissions.workspacePrompts, chatImportAllowed = permissions.importChats) }
+        applyPermissions(permissions)
         if (!opening && current.temporaryChatEnforced && current.conversation == null) startTemporaryChat()
     }
 
@@ -1022,6 +1052,7 @@ internal class ClientViewModel(
             val profile = current.activeProfile ?: return@collectLatest
             val session = account ?: return@collectLatest
             kotlinx.coroutines.coroutineScope {
+                val grants = Channel<Unit>(Channel.CONFLATED)
                 val sidebar = Channel<Unit>(Channel.CONFLATED)
                 val transcript = Channel<String>(Channel.CONFLATED)
                 val completion = Channel<String>(Channel.CONFLATED)
@@ -1034,6 +1065,7 @@ internal class ClientViewModel(
                         }.distinctUntilChanged()
                         session.access.collectLatest { token ->
                             source.changes(profile.endpoint, token, room).collect { change ->
+                                if (change.accessChanged) grants.trySend(Unit)
                                 if (change.history) sidebar.trySend(Unit)
                                 current.visibleChat()?.id?.takeIf(change::affects)?.let { id ->
                                     transcript.trySend(id)
@@ -1043,6 +1075,7 @@ internal class ClientViewModel(
                             }
                         }
                     }
+                    launch { monitorGrants(profile, session, grants) }
                     launch { refreshSidebarOnChange(profile, session, sidebar) }
                 }
                 var resumedId = current.visibleChat()?.id
