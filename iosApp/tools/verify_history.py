@@ -47,10 +47,15 @@ def lab_client():
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     headers = {"Content-Type": "application/json"}
 
-    def fetch(path, payload=None):
+    def fetch(path, payload=None, *, binary=False):
         data = json.dumps(payload).encode() if payload is not None else None
         req = urllib.request.Request("http://127.0.0.1:18080/api/v1/" + path, data=data, headers=headers)
         with client.open(req, timeout=15) as response:
+            if binary:
+                data = response.read(16 * 1024 * 1024 + 1)
+                if len(data) > 16 * 1024 * 1024:
+                    raise ValueError("Unexpectedly large photo")
+                return data
             return json.load(response)
 
     login = fetch("auths/signin", {"email": os.environ["OWUI_LAB_EMAIL"],

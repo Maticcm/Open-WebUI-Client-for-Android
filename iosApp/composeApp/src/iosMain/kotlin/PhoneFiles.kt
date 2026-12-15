@@ -106,6 +106,7 @@ internal fun FilePanel(files: ServerFiles, state: ClientState, attach: (ServerFi
             SearchField(query, "Search files") { query = it.take(255) }
             if (state.canAttachFiles) UploadFromFiles(
                 remaining = MaxDraftAttachments - state.draftAttachments.size, upload = upload,
+                photos = state.canAttachImages,
                 onBusy = { busy = it }, refresh = { revision++ }, close = close,
             )
         }

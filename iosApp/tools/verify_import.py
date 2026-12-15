@@ -1,6 +1,7 @@
 """Generate and independently validate disposable iPhone Files imports."""
 from argparse import ArgumentParser
 from pathlib import Path
+from hashlib import sha256
 import re
 from urllib.parse import urlencode
 
@@ -45,13 +46,46 @@ def check(fetch, tag, prompt=None):
                 raise ValueError("Uploaded IDs differ from message or web context")
 
 
+def check_photo(fetch, filename, local, prompt=None):
+    """Match the actual picker representation to a known unmodified PNG fixture."""
+    if not re.fullmatch(r"Photo-[a-fA-F0-9]{8}\.png", filename):
+        raise ValueError("Expected a single generated PNG name")
+    query = urlencode({"filename": filename, "content": "false", "skip": 0, "limit": 2})
+    rows = fetch("files/user/search?" + query)
+    if len(rows) != 1 or rows[0]["filename"] != filename:
+        raise ValueError("Expected one uploaded photo")
+    key = rows[0]["id"]
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", key):
+        raise ValueError("Invalid photo ID")
+    remote = fetch(f"files/{key}/content", binary=True)
+    if not remote.startswith(b"\x89PNG\r\n\x1a\n") or sha256(remote).digest() != sha256(local).digest():
+        raise ValueError("Unexpected photo content")
+    if prompt:
+        rows = fetch("chats/?include_folders=true&page=1")
+        matches = [r["id"] for r in rows if r["title"] == prompt]
+        if len(matches) != 1 or not re.fullmatch(r"[a-zA-Z0-9_-]+", matches[0]):
+            raise ValueError("Expected one unique photo chat")
+        record = fetch("chats/" + matches[0])
+        verify(record, [prompt], "fixture-model")
+        graph = record["chat"]["history"]
+        answer = graph["messages"][graph["currentId"]]
+        user = graph["messages"][answer["parentId"]]
+        if [f["id"] for f in user.get("files", [])] != [key]:
+            raise ValueError("Saved prompt has the wrong attachment")
+        if answer["content"].strip() != "Open WebUI resolved the attached image and sent its pixels to the provider.":
+            raise ValueError("The deterministic provider did not acknowledge image input")
+
+
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("tag")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--create", type=Path)
     action.add_argument("--prompt")
+    parser.add_argument("--photo", type=Path, help="Pass the generated photo name instead of a tag and supply the original PNG")
     args = parser.parse_args()
+    if args.create and args.photo:
+        parser.error("--photo and --create are mutually exclusive")
     if args.create:
         args.create.mkdir(parents=True, exist_ok=False)
         for name, body in fixtures(args.tag).items():
@@ -59,7 +93,11 @@ if __name__ == "__main__":
     else:
         fetch = lab_client()
         try:
-            check(fetch, args.tag, args.prompt)
-            print("Verified both uploads" + (" and saved references" if args.prompt else ""))
+            if args.photo:
+                check_photo(fetch, args.tag, args.photo.read_bytes(), args.prompt)
+                print("Verified exact photo bytes")
+            else:
+                check(fetch, args.tag, args.prompt)
+                print("Verified both uploads" + (" and saved references" if args.prompt else ""))
         finally:
             fetch("auths/signout", {})

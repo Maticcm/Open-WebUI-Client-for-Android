@@ -71,3 +71,13 @@ class FileProbeTest(unittest.TestCase):
         user["files"] = files[:1]
         with self.assertRaises(ValueError):
             run(rows, docs.values())
+
+    def test_photo_requires_a_unique_row_and_matching_bytes(self):
+        from verify_import import check_photo
+        name = "Photo-123456AB.png"
+        row = dict(id="photo", filename=name)
+        original = b"\x89PNG\r\n\x1a\nfixture"
+        check_photo(Mock(side_effect=[[row], original]), name, original)
+        for rows, data in [([row, row], original), ([row], original + b"x"), ([dict(row, id="../x")], original)]:
+            with self.assertRaises(ValueError):
+                check_photo(Mock(side_effect=[rows, data]), name, original)
