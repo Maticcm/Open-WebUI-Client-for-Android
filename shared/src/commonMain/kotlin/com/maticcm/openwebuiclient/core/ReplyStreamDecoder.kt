@@ -30,6 +30,7 @@ fun JsonObject.citations(normalizeUrl: (String) -> String?): List<Citation> =
 fun JsonObject.replyEvents(container: String, normalizeUrl: (String) -> String? = { null }): List<ReplyEvent> {
     val choice = primaryChoice()
     if (get("error")?.let { it != JsonNull } == true || choice?.string("finish_reason") == "error") {
+        modelFailure(null)?.let { throw it }
         throw ApiException(null, "The model provider could not complete this response.")
     }
     if (choice?.string("finish_reason") in setOf("tool_calls", "function_call")) {
@@ -72,6 +73,7 @@ class ReplyStreamDecoder(private val normalizeUrl: (String) -> String? = { null 
         }
         if (errorEvent) {
             // A named error can contain arbitrary provider text, including sensitive data.
+            if (event.length <= MAX_COMPLETION_ERROR_BYTES) completionFailure(null, event.toString())?.let { throw it }
             throw ApiException(null, "The model provider could not complete this response.")
         }
         if (event.isEmpty()) return emptyList()

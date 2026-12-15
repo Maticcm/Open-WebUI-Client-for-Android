@@ -46,6 +46,8 @@ import com.maticcm.openwebuiclient.core.ChatExtensionsGateway
 import com.maticcm.openwebuiclient.core.Citation
 import com.maticcm.openwebuiclient.core.ClientAction
 import com.maticcm.openwebuiclient.core.ClientState
+import com.maticcm.openwebuiclient.core.reconcileModelAccess
+import com.maticcm.openwebuiclient.core.chooseAvailableModel
 import com.maticcm.openwebuiclient.core.Conversation
 import com.maticcm.openwebuiclient.core.ConversationSummary
 import com.maticcm.openwebuiclient.core.ConversationSearch
@@ -580,7 +582,7 @@ internal class ClientViewModel(
                 current.models.find { it.id == action.id }?.let { model ->
                     val unchanged = current.selectedModel?.id == model.id
                     if (!current.isTemporary) drafts.select(current.conversation, model.id)
-                    update { it.copy(selectedModel = model) }
+                    update { it.chooseAvailableModel(model) }
                     // The picker can confirm the already displayed fallback.
                     if (!current.isTemporary && unchanged && current.conversation != null) queueDraftWrite(immediate = true)
                 }
@@ -917,13 +919,7 @@ internal class ClientViewModel(
                 applyPermissions(grants)
                 val catalog = gateway.getModels(profile.endpoint, session.token)
                 if (session !== account) return
-                update { state ->
-                    val selected = state.selectedModel?.id
-                    val retained = catalog.firstOrNull { it.id == selected }
-                    state.copy(models = catalog, selectedModel = retained,
-                        notice = if (selected != null && retained == null)
-                            "Your model access changed. Choose an available model." else state.notice)
-                }
+                update { it.reconcileModelAccess(catalog) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

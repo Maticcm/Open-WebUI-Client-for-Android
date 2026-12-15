@@ -504,6 +504,13 @@ private fun EmptyChat(state: ClientState, onAction: (ClientAction) -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally) {
         if (state.activeProfile == null) {
             InkButton("Connect server", { onAction(ClientAction.OpenServers) }, leading = Glyph.Server)
+        } else if (state.models.isNotEmpty()) {
+            var choosing by rememberSaveable { mutableStateOf(false) }
+            InkButton("Choose model", { choosing = true })
+            if (choosing) ModelPicker(state, { choosing = false }, { id ->
+                choosing = false
+                onAction(ClientAction.SelectModel(id))
+            })
         } else {
             Text("No models available", style = MaterialTheme.typography.titleMedium)
             Text("Check model access with your server administrator, then refresh.",

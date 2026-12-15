@@ -1,6 +1,8 @@
 package com.maticcm.openwebuiclient.data.network
 
 import com.maticcm.openwebuiclient.core.Account
+import com.maticcm.openwebuiclient.core.MAX_COMPLETION_ERROR_BYTES
+import com.maticcm.openwebuiclient.core.completionFailure
 import com.maticcm.openwebuiclient.core.ServerRuns
 import com.maticcm.openwebuiclient.core.RunProtocol
 import com.maticcm.openwebuiclient.core.backgroundTurnBody
@@ -110,7 +112,7 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
         val submitted = java.util.concurrent.atomic.AtomicBoolean()
         return {
             if (chatConnection.get() !== active || !submitted.compareAndSet(false, true)) throw branchConflict()
-            request(server, listOf("api", "chat", "completions"), token, body = body)
+            request(server, COMPLETIONS_PATH, token, body = body)
                 .objectValue().backgroundReceipt(previous?.id)
         }
     }
@@ -150,7 +152,7 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
         val submitted = java.util.concurrent.atomic.AtomicBoolean()
         return {
             if (chatConnection.get() !== active || !submitted.compareAndSet(false, true)) throw branchConflict()
-            val receipt = request(server, listOf("api", "chat", "completions"), token, body = body).objectValue()
+            val receipt = request(server, COMPLETIONS_PATH, token, body = body).objectValue()
             val started = (receipt["run_ids"] as? JsonArray)?.isNotEmpty() == true
             if (receipt.string("chat_id") != chatId || receipt.boolean("status") != true ||
                 (receipt.boolean("queued") != true && !started)) throw invalidResponse()
@@ -761,13 +763,13 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
             put("stream", true)
             putCompletionInputs(messages, extensions, catalog)
         }
-        val request = buildRequest(server, listOf("api", "chat", "completions"), token, body)
+        val request = buildRequest(server, COMPLETIONS_PATH, token, body)
             .newBuilder().header("Accept", "text/event-stream, application/json").build()
         val call = streamingHttp.newCall(request)
         launch(Dispatchers.IO) {
             try {
                 call.execute().use { response ->
-                    response.requireSuccess()
+                    response.requireSuccess(completion = true)
                     val contentType = response.body?.contentType()
                     if (contentType?.type == "text" && contentType.subtype == "event-stream") {
                         response.readChatEvents { send(it) }
@@ -847,7 +849,7 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
             override fun onResponse(call: Call, response: Response) {
                 try {
                     val payload = response.use {
-                        it.requireSuccess()
+                        it.requireSuccess(completion = path == COMPLETIONS_PATH)
                         when {
                             // Open WebUI 0.13 serves its HTML app shell for unknown GET routes.
                             htmlAsMissing && request.method == "GET" && it.body?.contentType()?.subtype == "html" ->
@@ -941,8 +943,18 @@ private fun Response.readOnboardingResponse(): JsonObject {
     return result ?: throw ApiException(code, "Expected an Open WebUI response. Check the server address and proxy path.")
 }
 
-private fun Response.requireSuccess() {
+private val COMPLETIONS_PATH = listOf("api", "chat", "completions")
+
+private fun Response.requireSuccess(completion: Boolean = false) {
     if (isSuccessful) return
+    if (completion && code in setOf(400, 403, 404, 500, 502, 503, 504)) {
+        val bounded = try {
+            peekBody(MAX_COMPLETION_ERROR_BYTES + 1L).bytes().decodeToString()
+        } catch (_: IOException) {
+            ""
+        }
+        completionFailure(code, bounded)?.let { throw it }
+    }
     val explanation = when (code) {
         in 300..399 -> "The server redirected this request. Check the full server address or sign-in setup."
         401 -> "The server did not accept the credentials or the session expired."
