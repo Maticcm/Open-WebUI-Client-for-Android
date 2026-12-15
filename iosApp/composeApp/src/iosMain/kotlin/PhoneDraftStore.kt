@@ -10,12 +10,22 @@ import kotlinx.serialization.json.Json
 import platform.Foundation.*
 
 @Serializable
-internal data class PhoneDraft(val chat: String?, val text: String, val model: String?)
+internal data class PhoneDraft(
+    val chat: String?, val text: String, val model: String?,
+    val files: List<PhoneFileRef> = emptyList(),
+)
+
+@Serializable
+internal data class PhoneFileRef(val id: String, val name: String, val type: String) {
+    fun attachment() = ChatAttachment(id, name, type)
+}
 
 internal fun ChatEditors.snapshot(state: ClientState, temporary: Boolean): List<PhoneDraft> = buildList {
     fun keep(id: String?, editor: EditorDraft) {
-        if (editor.text.isNotEmpty() || (id != null && editor.modelId != null))
-            add(PhoneDraft(id, editor.text, editor.modelId))
+        if (editor.hasContent || (id != null && editor.modelId != null))
+            add(PhoneDraft(id, editor.text, editor.modelId, editor.files.map {
+                PhoneFileRef(it.id, it.name, it.contentType)
+            }))
     }
     for ((id, editor) in inactive) {
         if (temporary || state.conversation?.id != id) keep(id, editor)

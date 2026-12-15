@@ -197,6 +197,7 @@ internal enum class Symbol(val label: String, val systemName: String) {
     History("Chat history", "sidebar.left"),
     Settings("Settings", "gearshape"),
     Files("My files", "folder"),
+    Attach("Attach from My files", "paperclip"),
     FileRefresh("Refresh files", "arrow.clockwise"),
     FileActions("File actions", "ellipsis.circle"),
     FileBack("Back", "chevron.left"),
@@ -291,7 +292,8 @@ private fun SelectionPanel(state: ClientState, chat: DarwinChat, initial: Panel)
     LaunchedEffect(state.destination, idle) { if (idle && state.destination != Destination.CHAT) close() }
     if (panel == Panel.Files && state.destination == Destination.CHAT) {
         val files = remember(chat, state.activeProfile) { chat.serverFiles() }
-        FilePanel(files, { panel = Panel.History }, ::close)
+        val attach = remember(files) { chat.attachmentPicker() }
+        FilePanel(files, state, attach, if (initial == Panel.Files) null else ({ panel = Panel.History }), ::close)
         return
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 12.dp)) {
@@ -485,7 +487,7 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
                     contentPadding = PaddingValues(8.dp)) {
                     items(messages.asReversed(), key = { it.id }) { message ->
                         if (message.role == Role.USER) {
-                            Prompt(message.text)
+                            Prompt(message)
                         } else {
                             val latest = message.id == messages.lastOrNull()?.id
                             Reply(message, state.selectedModel?.id, streaming = latest && state.isStreaming,
@@ -511,14 +513,23 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
         }
         val ink = Ink.current
         var focused by remember { mutableStateOf(false) }
+        if (state.draftAttachments.isNotEmpty()) {
+            DraftFiles(state.draftAttachments, idle, chat::detach)
+            if (!state.attachmentsSupported) Label("Choose a compatible model or remove the files.", 15)
+        }
+        val allowFiles = state.canAttachFiles
         val outline = RoundedCornerShape(PhoneStyle.composer)
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)
             .background(ink.copy(alpha = if (PhoneStyle.highContrast) .13f else .055f), outline)
             .border(if (PhoneStyle.highContrast) 1.5.dp else .75.dp,
                 ink.copy(alpha = if (PhoneStyle.highContrast) .55f else if (focused) .24f else .10f), outline)
             .then(if (motion) Modifier.animateContentSize(tween(PhoneStyle.resizeMs)) else Modifier)
-            .padding(start = 17.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+            .padding(start = if (allowFiles) 2.dp else 17.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.Bottom) {
+            if (allowFiles) Control(Symbol.Attach, idle && state.draftAttachments.size < MaxDraftAttachments) {
+                focus.clearFocus()
+                host.presentPanel(chat, Panel.Files)
+            }
             BasicTextField(state.draft, chat::draft, Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.semantics {
                 contentDescription = "Message"
             }.padding(vertical = 11.dp), maxLines = 6,
@@ -527,7 +538,8 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
                     Box { if (state.draft.isEmpty()) Label("Message", secondary = true); field() }
                 })
             if (state.isStreaming) Control(Symbol.Stop, onClick = chat::stop)
-            else Control(Symbol.Send, idle && state.draft.isNotBlank() && state.selectedModel != null) {
+            else Control(Symbol.Send, idle && state.attachmentsSupported &&
+                (state.draft.isNotBlank() || state.draftAttachments.isNotEmpty()) && state.selectedModel != null) {
                 scope.launch { chat.send() }
             }
         }
@@ -535,7 +547,16 @@ private fun Transcript(state: ClientState, chat: DarwinChat) {
 }
 
 @Composable
-private fun Prompt(text: String) {
+private fun Prompt(message: ChatMessage) {
+    for (file in message.attachments) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+            SystemGlyph(if (file.isImage) "photo" else "doc", Ink.current, 16)
+            Label(file.name, 15, secondary = true, modifier = Modifier.widthIn(max = 260.dp).padding(start = 7.dp), lines = 2)
+        }
+    }
+    val text = message.text
+    if (text.isBlank()) return
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Label(text, modifier = Modifier.widthIn(max = 300.dp)
             .background(Ink.current.copy(alpha = .075f), RoundedCornerShape(PhoneStyle.bubble))

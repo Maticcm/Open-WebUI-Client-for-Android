@@ -1,6 +1,14 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.maticcm.openwebuiclient.core.ChatAttachment
+import com.maticcm.openwebuiclient.core.ClientState
+import com.maticcm.openwebuiclient.core.canReuse
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,7 +33,26 @@ import platform.CoreGraphics.CGRectMake
 import platform.UIKit.*
 
 @Composable
-internal fun FilePanel(files: ServerFiles, back: () -> Unit, close: () -> Unit) {
+internal fun DraftFiles(files: List<ChatAttachment>, enabled: Boolean, remove: (String) -> Unit) {
+    LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(files, key = { it.id }) { file ->
+            Row(Modifier.background(Ink.current.copy(alpha = .07f), RoundedCornerShape(14.dp))
+                .padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                SystemGlyph(if (file.isImage) "photo" else "doc", Ink.current, 17)
+                Label(file.name, 15, modifier = Modifier.padding(start = 8.dp).widthIn(max = 176.dp), lines = 2)
+                Box(Modifier.size(44.dp).semantics { contentDescription = "Remove ${file.name}" }
+                    .clickable(enabled = enabled, role = Role.Button) { remove(file.id) },
+                    contentAlignment = Alignment.Center) {
+                    SystemGlyph("xmark.circle.fill", Ink.current.copy(alpha = .58f), 18)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FilePanel(files: ServerFiles, state: ClientState, attach: (ServerFile) -> Boolean,
+                       back: (() -> Unit)?, close: () -> Unit) {
     val host = LocalUIViewController.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
@@ -59,10 +86,10 @@ internal fun FilePanel(files: ServerFiles, back: () -> Unit, close: () -> Unit) 
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Control(Symbol.FileBack, !busy) {
+            if (back != null || selected != null) Control(Symbol.FileBack, !busy) {
                 host.view.endEditing(true)
                 notice = null
-                if (selected == null) back() else selection = null
+                if (selected == null) back?.invoke() else selection = null
             }
             Label(selected?.name ?: "My files", if (selected == null) 23 else 17,
                 strong = true, modifier = Modifier.weight(1f), lines = 2)
@@ -145,6 +172,19 @@ internal fun FilePanel(files: ServerFiles, back: () -> Unit, close: () -> Unit) 
                     preview == null -> item { Label("Loading preview…", secondary = true) }
                     preview.isNullOrEmpty() -> item { Label("No extracted text available.", secondary = true) }
                     else -> items(preview.orEmpty()) { part -> SelectionContainer { Label(part) } }
+                }
+            }
+            if (state.canAttachFiles) {
+                val attached = state.draftAttachments.any { it.id == selected.id }
+                Action(when {
+                    attached -> "Already attached"
+                    selected.failed -> "Processing failed"
+                    selected.attachment.processing -> "Still processing"
+                    !state.canReuse(selected) -> "Cannot attach this file"
+                    else -> "Attach to message"
+                }, Modifier.fillMaxWidth().padding(bottom = 10.dp), enabled = !busy && state.canReuse(selected),
+                    filled = true) {
+                    if (attach(selected)) close() else notice = "Reopen My files for the current conversation."
                 }
             }
         }

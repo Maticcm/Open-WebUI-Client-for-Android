@@ -124,7 +124,7 @@ internal class DarwinChat(persist: Boolean = true) {
         current.update { state ->
             val selected = editor.resolveModel(state.models, conversation?.modelId)
                 ?: if (conversation?.modelId == null) state.selectedModel ?: state.models.firstOrNull() else null
-            state.copy(conversation = conversation, notice = null, selectedModel = selected,
+            state.copy(conversation = conversation, isTemporary = temporary, notice = null, selectedModel = selected,
                 draft = editor.text, draftAttachments = editor.files)
         }
         checkpoint()
@@ -155,6 +155,29 @@ internal class DarwinChat(persist: Boolean = true) {
             }
         }.jsonBody()
     }, ::safeSource)
+
+    fun attachmentPicker(): (ServerFile) -> Boolean {
+        val owner = account
+        val chatId = current.value.conversation?.id
+        return { file ->
+            val editor = current.value
+            if (owner == null || owner !== account || chatId != editor.conversation?.id ||
+                privateChat.value || !editor.canReuse(file)) false
+            else {
+                current.value = editor.copy(draftAttachments = editor.draftAttachments + file.attachment, notice = null)
+                checkpoint()
+                true
+            }
+        }
+    }
+
+    fun detach(id: String) {
+        current.update { it.removeDraftFile(id).copy(notice = null) }
+        checkpoint()
+    }
+
+    private suspend fun permissions(server: ServerEndpoint, user: Account) =
+        http.get(server.baseUrl + "/api/v1/auths/") { bearerAuth(user.token) }.payload().chatPermissions()
 
     fun serverFiles(): ServerFiles {
         val owner = checkNotNull(account)
@@ -344,6 +367,14 @@ internal class DarwinChat(persist: Boolean = true) {
     private suspend fun open(server: ServerEndpoint, user: Account, remember: Boolean, restored: PhoneSession? = null) {
         val list = http.get(server.baseUrl + "/api/models") { bearerAuth(user.token) }.payload()
         val models = parseChatModels(list.getValue("data").jsonArray)
+        val grants = try {
+            permissions(server, user)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            if (e is ApiException && e.status == 401) throw e
+            ChatPermissions()
+        }
         drafts.clear()
         if (remember || restored != null) {
             val scope = restored?.draftsId ?: NSUUID().UUIDString
@@ -362,7 +393,7 @@ internal class DarwinChat(persist: Boolean = true) {
             } catch (_: Exception) {
                 throw ApiException(null, "Couldn’t open saved drafts. Unlock your iPhone and retry.")
             }
-            rows.forEach { drafts.retain(it.chat, EditorDraft(it.text, modelId = it.model)) }
+            rows.forEach { drafts.retain(it.chat, EditorDraft(it.text, it.files.map(PhoneFileRef::attachment), it.model)) }
             writer = PhoneDraftWriter(store) {
                 if (account === user) current.update { it.copy(notice = "Couldn’t save drafts on this iPhone. Keep the app open.") }
             }
@@ -372,6 +403,7 @@ internal class DarwinChat(persist: Boolean = true) {
         current.update {
             it.copy(activeProfile = ServerProfile(server.baseUrl, Url(server.baseUrl).host, server),
                 accountName = user.displayName, models = models, draft = welcome.text,
+                draftAttachments = welcome.files, fileUploadAllowed = grants.uploadFiles,
                 selectedModel = welcome.resolveModel(models, null) ?: models.firstOrNull(),
                 destination = Destination.CHAT, restoringSession = false)
         }
@@ -397,13 +429,29 @@ internal class DarwinChat(persist: Boolean = true) {
         val server = snapshot.activeProfile?.endpoint ?: return@request
         val model = snapshot.selectedModel ?: return@request
         val user = account ?: return@request
-        if (snapshot.draft.isBlank()) return@request
+        if (snapshot.draft.isBlank() && snapshot.draftAttachments.isEmpty()) return@request
+        val documents = snapshot.draftAttachments
+        if (documents.isNotEmpty()) {
+            if (privateChat.value || !snapshot.attachmentsSupported || !permissions(server, user).uploadFiles)
+                throw ApiException(null, "Remove the attachments or choose a model that supports them.")
+            val library = serverFiles()
+            for (file in documents) {
+                val remote = try {
+                    library.detail(file.id)
+                } catch (e: ApiException) {
+                    if (e.status != 404) throw e
+                    throw ApiException(null, "A file was deleted. Remove it before sending.")
+                }
+                if (remote.failed || remote.attachment.processing || remote.attachment.contentType != file.contentType)
+                    throw ApiException(null, "A file changed or is still processing. Review your attachments.")
+            }
+        }
 
         val temporary = privateChat.value
         val previous = snapshot.conversation
         if (previous?.unconfirmedReply == true && !temporary)
             throw ApiException(null, "Reopen the saved conversation to check its latest reply first.")
-        val prompt = ChatMessage(NSUUID().UUIDString, Role.USER, snapshot.draft.trim())
+        val prompt = ChatMessage(NSUUID().UUIDString, Role.USER, snapshot.draft.trim(), attachments = documents)
         val saved = if (temporary) {
             val base = previous ?: Conversation("temporary", "Temporary chat", emptyList())
             base.copy(messages = base.messages + prompt, modelId = model.id)
@@ -431,6 +479,7 @@ internal class DarwinChat(persist: Boolean = true) {
 
         replyJob = currentCoroutineContext().job
         current.update { it.copy(isStreaming = true, conversation = turn(true),
+            draftAttachments = it.draftAttachments - documents.toSet(),
             draft = if (it.draft == snapshot.draft) "" else it.draft) }
         if (!temporary) checkpoint()
         try {
@@ -447,7 +496,7 @@ internal class DarwinChat(persist: Boolean = true) {
                     setBody(buildJsonObject {
                         put("model", model.id)
                         put("stream", true)
-                        put("messages", JsonArray(messages.map { it.completionMessage() }))
+                        putCompletionInputs(messages)
                     }.toString())
                 }.execute { response ->
                     response.readReplies { events ->
