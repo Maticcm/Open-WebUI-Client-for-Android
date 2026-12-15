@@ -63,4 +63,15 @@ The iPhone client remains experimental. Its separate release gates and device te
 
 **14 December 2026 · Android debug** — Pixel 10 API 37.2 disposable emulator, same package and debug signer. Both flag values passed debug unit tests and four device checks in `AppreciationTest` and `SupportButtonTest`. A regular install opened the existing chat workspace. An in-place supporter update displayed the animated acknowledgement. After Continue, a force-stop, a regular update and a second supporter update all reopened the same signed-in workspace with the original unsent text, model and dark palette. No uninstall or data reset was used. Frame review caught the system light palette briefly appearing inside the first reveal. The revised recording showed the saved dark palette from the first visible thank-you frame. Android's system launch splash still follows the OS theme.
 
-This checks the named data and journeys only. Repeat with signed release builds and the final versions before distributing either artifact.
+The [paired Android run](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49373420494) passed for both editions at `81e0a90`. Downloaded unsigned APKs matched their SHA-256 files and declared the same application ID, version name and version code. The debug upgrade exercise above used a separate signer from distributed releases.
+
+**15 December 2026 · iOS local test** — xcross built both unsigned ARM64 lab archives from [851fc66](https://github.com/Maticcm/OpenWebUI-Mobile/commit/851fc66) with core `d0fe520`. Both archives passed identity and checksum checks. In vphone iOS 27.0.1, the regular build opened the lab form. The draft probe saved synthetic text, a model choice and a Unicode welcome draft. Installing the supporter IPA over it showed the animated mark, a two-line heading and Continue. The probe then reported “Restored and cleared”. After a cold process restart and in-place installs of regular followed by supporter, the lab form opened each time without another thank-you. The guest recording captured 115 samples over 28.84 seconds. No matching guest crash reports appeared.
+
+| Private lab archive | SHA-256 |
+|---|---|
+| OWUI-Local-Test.ipa | `4d5336255b7b8de4e453a32dd3890bf4c755108a944361cfcd2ab4ab3a545bb1` |
+| OWUI-Local-Test-Supporter.ipa | `22da1e5698ab9aefcf097eb8f5b39aaec0f7ccc34c4e8136933681bf9c3c90a4` |
+
+**15 December 2026 · Xcode** — Both [macOS jobs](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49508396990) passed at the same iOS revision. Reviewed the four light and dark simulator screenshots and both launch recordings. The regular app went from session restoration to the server form. The supporter app revealed the logo and two-line title with Continue already visible. The first review had caught an orphaned word and an empty regular recording. The revised workflow waits for capture readiness and saves screenshots before evaluating the video.
+
+These checks cover the named data and journeys only. The lab variant uses a separate bundle and deliberately avoids persistent HTTP sessions. Repeat with signed release builds, real account restoration, device accessibility settings and the final versions before distributing either artifact.
