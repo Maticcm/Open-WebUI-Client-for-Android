@@ -15,6 +15,22 @@ enum class AttachmentStage { UPLOADING, PROCESSING }
 
 data class AttachmentProgress(val name: String, val stage: AttachmentStage)
 
+/** Check the upload receipt first, then each response including the last allowed poll. */
+suspend fun awaitAttachmentProcessing(initial: String?, poll: suspend () -> String?) {
+    var status = initial
+    for (attempt in 0..60) {
+        when (status) {
+            "completed" -> return
+            "failed" -> throw ApiException(null, "The server could not process this file.")
+            "not_found" -> throw ApiException(404, "This file is no longer available.")
+        }
+        if (attempt == 60) break
+        kotlinx.coroutines.delay(1_000)
+        status = poll()
+    }
+    throw ApiException(null, "The file is still processing on the server.")
+}
+
 private val RasterImageTypes = setOf(
     "image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "image/tiff",
     "image/heic", "image/heif", "image/avif",
