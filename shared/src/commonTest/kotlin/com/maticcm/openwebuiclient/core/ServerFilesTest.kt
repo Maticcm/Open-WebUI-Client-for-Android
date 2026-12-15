@@ -5,6 +5,18 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class ServerFilesTest {
+    @Test fun transferRejectsTruncationOrUnexpectedExtraBytes() = runTest {
+        val file = ServerFile(ChatAttachment("one", "output.bin", "application/octet-stream"), 3, false)
+        for (size in 2..4) {
+            val files = ServerFiles(transfer = { path, write ->
+                assertEquals(listOf("api", "v1", "files", "one", "content"), path)
+                write(ByteArray(size), size)
+            }) { _, _, _, _ -> error("unexpected metadata request") }
+            if (size == 3) files.download(file) { _, length -> assertEquals(3, length) }
+            else assertFailsWith<IllegalStateException> { files.download(file) { _, _ -> } }
+        }
+    }
+
     @Test fun listOnlyRequestsOwnerMetadataAndPreservesServerIds() = runTest {
         val service = ServerFiles { path, params, body, delete ->
             assertEquals(listOf("api", "v1", "files", "user", "search"), path)

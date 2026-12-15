@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -17,6 +19,59 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal val LocalServerFiles = staticCompositionLocalOf<ServerFiles?> { null }
+
+@Composable
+private fun ServerFile.description(): String {
+    val type = when (attachment.contentType.substringBefore(';').lowercase()) {
+        "text/plain" -> "Plain text"
+        "text/markdown" -> "Markdown"
+        "text/csv" -> "CSV spreadsheet"
+        "application/pdf" -> "PDF document"
+        else -> name.substringAfterLast('.', "").takeIf {
+            it.length in 1..10 && it.all(Char::isLetterOrDigit)
+        }?.uppercase() ?: "File"
+    }
+    val size = bytes?.let { android.text.format.Formatter.formatShortFileSize(LocalContext.current, it) }
+    return listOfNotNull(type, size).joinToString(" · ")
+}
+
+@Composable
+internal fun ReplyFiles(message: ChatMessage) {
+    val service = LocalServerFiles.current ?: return
+    var selected by remember(service, message.id) { mutableStateOf<String?>(null) }
+    message.attachments.distinctBy { it.id }.forEach { attachment ->
+        MenuAction(attachment.name, { selected = attachment.id }, Glyph.File)
+    }
+    val id = selected ?: return
+    if (message.attachments.none { it.id == id }) return
+    InkSheet({ selected = null }) {
+        var result by remember(id) { mutableStateOf<ServerFile?>(null) }
+        var failed by remember(id) { mutableStateOf(false) }
+        var attempt by remember(id) { mutableIntStateOf(0) }
+        LaunchedEffect(service, id, attempt) {
+            failed = false
+            try {
+                result = service.detail(id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failed = true
+            }
+        }
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+            val file = result
+            SheetHeading(file?.name ?: "File", maxLines = 2) { selected = null }
+            when {
+                failed -> MenuAction("File unavailable. Try again", { attempt++ }, Glyph.Refresh)
+                file == null -> FileHint("Checking access…")
+                else -> {
+                    FileHint(file.description())
+                    if (service.canDownload) FileTransferActions(service, file)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun ServerFileSheet(files: ServerFiles, state: ClientState, dispatch: (ClientAction) -> Unit, close: () -> Unit) {
@@ -97,34 +152,36 @@ private fun FileHint(text: String) {
 @Composable
 private fun FileDetails(files: ServerFiles, file: ServerFile, state: ClientState, back: (Boolean) -> Unit, attach: () -> Unit) {
     var deleting by remember { mutableStateOf<Boolean?>(null) }
-    var preview by remember { mutableStateOf<String?>(null) }
-    var failed by remember { mutableStateOf(false) }
     val attached = state.draftAttachments.any { it.id == file.id }
     val ready = !file.failed && !file.attachment.processing
-    LaunchedEffect(file.id) {
-        if (ready && !file.attachment.isImage) {
-            try {
-                preview = files.text(file.id)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                failed = true
+    InkSheet({ back(false) }) {
+        var preview by remember(file.id) { mutableStateOf<String?>(null) }
+        var failed by remember(file.id) { mutableStateOf(false) }
+        var attempt by remember(file.id) { mutableIntStateOf(0) }
+        LaunchedEffect(files, file.id, attempt) {
+            if (ready && !file.attachment.isImage) {
+                failed = false
+                try {
+                    preview = files.text(file.id)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    failed = true
+                }
             }
         }
-    }
-    InkSheet({ back(false) }) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
             SheetHeading(file.name, maxLines = 2) { back(false) }
             val content = preview
             when {
                 !ready -> FileHint(if (file.failed) "Processing failed." else "Still processing. Refresh the list to check again.")
-                file.attachment.isImage -> FileHint(file.attachment.contentType)
-                failed -> FileHint("Couldn’t load the text preview.")
+                file.attachment.isImage -> FileHint(file.description())
+                failed -> MenuAction("Couldn’t load preview. Try again", { attempt++ }, Glyph.Refresh)
                 content == null -> FileHint("Loading preview…")
                 content.isBlank() -> FileHint("No extracted text available.")
                 else -> {
                     val parts = remember(content) { previewSections(content) }
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp).weight(1f, fill = false)) {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
                         items(parts) { part ->
                             SelectionContainer { Text(part, style = MaterialTheme.typography.bodyMedium) }
                         }
@@ -133,6 +190,7 @@ private fun FileDetails(files: ServerFiles, file: ServerFile, state: ClientState
             }
             MenuAction(if (attached) "Already attached" else "Attach to message", attach, Glyph.Attach,
                 enabled = state.canReuse(file))
+            if (files.canDownload) FileTransferActions(files, file)
             MenuAction("Rename", { deleting = false }, Glyph.Write, enabled = !attached)
             MenuAction("Delete from server", { deleting = true }, Glyph.Trash, enabled = !attached, destructive = true)
         }

@@ -1,6 +1,16 @@
 package com.maticcm.openwebuiclient
 
 import android.os.Build
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.test.*
@@ -20,6 +30,59 @@ import org.junit.Test
 
 class ServerFilesLabTest {
     @get:Rule val compose = createComposeRule()
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val registry = object : ActivityResultRegistry() {
+        var code = -1
+        @Volatile var intent: Intent? = null
+        override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
+                                     input: I, options: ActivityOptionsCompat?) {
+            code = requestCode
+            intent = contract.createIntent(context, input)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun transfers(name: String, body: String) {
+        if (Build.VERSION.SDK_INT < 29) return
+        val resolver = context.contentResolver
+        val target = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }))
+        try {
+            click("Save to device")
+            compose.runOnIdle {
+                val intent = checkNotNull(registry.intent)
+                check(intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.getStringExtra(Intent.EXTRA_TITLE) == name)
+                registry.dispatchResult(registry.code, Activity.RESULT_CANCELED, null)
+            }
+            click("Save to device")
+            compose.runOnIdle {
+                registry.dispatchResult(registry.code, Activity.RESULT_OK, Intent().setData(target))
+            }
+            compose.waitUntil(10_000) {
+                try {
+                    resolver.openInputStream(target)?.use { it.readBytes().decodeToString() } == body
+                } catch (_: java.io.FileNotFoundException) {
+                    false // MediaStore creates the backing file on first write.
+                }
+            }
+            click("Share file")
+            compose.waitUntil(10_000) { registry.intent?.action == Intent.ACTION_CHOOSER }
+            val send = checkNotNull(registry.intent?.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
+            check(send.action == Intent.ACTION_SEND && send.type == "text/plain")
+            check(send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            check(send.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION == 0)
+            val uri = checkNotNull(send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            check(uri == send.clipData?.getItemAt(0)?.uri && uri.scheme == "content")
+            check(resolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } == body)
+            compose.runOnIdle { registry.dispatchResult(registry.code, Activity.RESULT_CANCELED, null) }
+            resolver.delete(uri, null, null)
+        } finally {
+            resolver.delete(target, null, null)
+        }
+    }
 
     private fun visible(text: String) {
         compose.waitUntil(12_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
@@ -41,6 +104,21 @@ class ServerFilesLabTest {
                 check(shot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
             }
         } finally { shot.recycle() }
+    }
+
+    private fun systemTransfers() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        fun window() = automation.rootInActiveWindow?.packageName?.toString()
+        fun launchAndDismiss(label: String, expected: String) {
+            click(label)
+            compose.waitUntil(10_000) { window()?.contains(expected, ignoreCase = true) == true }
+            Thread.sleep(800)
+            check(automation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+            compose.waitUntil(10_000) { window() == context.packageName }
+            visible("Share file")
+        }
+        launchAndDismiss("Save to device", "documentsui")
+        launchAndDismiss("Share file", "intentresolver")
     }
 
     @Test fun listPreviewRenameReuseDelete() {
@@ -75,8 +153,11 @@ class ServerFilesLabTest {
             compose.waitUntil(30_000) { model.state.value.run { !isBusy && canAttachFiles } }
             val files = compose.runOnIdle { checkNotNull(model.serverFiles()) }
             val light = InstrumentationRegistry.getArguments().getString("fileTheme") == "light"
+            val native = InstrumentationRegistry.getArguments().getString("systemTransfers") == "true"
+            val results = object : ActivityResultRegistryOwner { override val activityResultRegistry = registry }
             compose.setContent {
-                CompositionLocalProvider(LocalServerFiles provides files) {
+                val ownerRegistry = if (native) checkNotNull(LocalActivityResultRegistryOwner.current) else results
+                CompositionLocalProvider(LocalServerFiles provides files, LocalActivityResultRegistryOwner provides ownerRegistry) {
                     val screen = model.state.collectAsState().value
                     OpenWebUiApp(if (light) screen.copy(appearance = Appearance.LIGHT) else screen, model::dispatch)
                 }
@@ -93,8 +174,12 @@ class ServerFilesLabTest {
             click(name)
             val extracted = runBlocking { checkFiles.text(upload.id) }
             check(extracted.trim() == body) { "Unexpected extraction length ${extracted.length}" }
-            visible(extracted)
+            try { visible(extracted) } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
+                inspect("failure")
+                throw failure
+            }
             inspect("preview")
+            if (native) systemTransfers() else transfers(name, body)
             if (InstrumentationRegistry.getArguments().getString("holdPreview") == "true") Thread.sleep(14_000)
             click("Rename")
             compose.onNodeWithContentDescription("Filename").performTextReplacement(renamed)
@@ -106,6 +191,29 @@ class ServerFilesLabTest {
             click("Attach to message")
             compose.waitUntil(5_000) { model.state.value.draftAttachments.singleOrNull()?.id == upload.id }
             compose.onNodeWithContentDescription("Remove $renamed").performClick()
+            val chat = runBlocking {
+                api.saveConversation(server, owner.token, Conversation("", "Workshop $tag", listOf(
+                    ChatMessage(UUID.randomUUID().toString(), Role.USER, "Save my workshop notes."),
+                    ChatMessage(UUID.randomUUID().toString(), Role.ASSISTANT, "Here are the notes.",
+                        attachments = listOf(upload), modelId = "fixture-model")
+                ), modelId = "fixture-model"))
+            }
+            try {
+                compose.runOnIdle { model.dispatch(ClientAction.OpenConversation(chat.id)) }
+                visible("Here are the notes.")
+                inspect("reply")
+                click(name)
+                // The saved chat still contains the original name. Resolve the current one by ID.
+                visible(renamed)
+                inspect("actions")
+                if (native) systemTransfers() else transfers(renamed, body)
+                compose.onNodeWithContentDescription("Close ${renamed.lowercase()}").performClick()
+                compose.waitUntil(5_000) { compose.onAllNodesWithText("Share file").fetchSemanticsNodes().isEmpty() }
+                compose.runOnIdle { model.dispatch(ClientAction.NewChat) }
+                compose.waitUntil(5_000) { model.state.value.conversation == null && !model.state.value.isBusy }
+            } finally {
+                runBlocking { api.deleteConversation(server, owner.token, chat.id) }
+            }
             open()
             click(renamed)
             click("Delete from server")

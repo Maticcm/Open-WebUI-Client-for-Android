@@ -8,8 +8,22 @@ data class ServerFile(val attachment: ChatAttachment, val bytes: Long?, val fail
 }
 
 class ServerFiles(
+    private val transfer: (suspend (List<String>, (ByteArray, Int) -> Unit) -> Unit)? = null,
     private val request: suspend (List<String>, Map<String, String>, JsonObject?, Boolean) -> JsonElement,
 ) {
+    val canDownload get() = transfer != null
+
+    suspend fun download(file: ServerFile, write: (ByteArray, Int) -> Unit) {
+        var received = 0L
+        checkNotNull(transfer)(path(file.id) + "content") { bytes, length ->
+            require(length in 1..bytes.size)
+            received += length
+            check(file.bytes == null || received <= file.bytes)
+            write(bytes, length)
+        }
+        check(file.bytes == null || received == file.bytes)
+    }
+
     private val base = listOf("api", "v1", "files")
     private fun path(id: String): List<String> {
         require(id.matches(Regex("[a-zA-Z0-9_-]{1,128}")))
@@ -22,17 +36,24 @@ class ServerFiles(
         val response = request(base + listOf("user", "search"), mapOf(
             "filename" to pattern, "content" to "false", "skip" to offset.toString(), "limit" to PAGE.toString()
         ), null, false)
-        return response.jsonArray.map {
-            val row = it.jsonObject
-            val id = row.getValue("id").jsonPrimitive.contentOrNull ?: error("Missing file ID")
-            path(id)
-            val name = row.getValue("filename").jsonPrimitive.contentOrNull ?: error("Missing filename")
-            val meta = row["meta"] as? JsonObject
-            val type = (meta?.get("content_type") as? JsonPrimitive)?.contentOrNull ?: "application/octet-stream"
-            val status = (row["data"] as? JsonObject)?.get("status")?.jsonPrimitive?.contentOrNull
-            ServerFile(ChatAttachment(id, name, type, status == "pending" || status == "processing"),
-                meta?.get("size")?.jsonPrimitive?.longOrNull, status == "failed")
-        }
+        return response.jsonArray.map { parse(it.jsonObject) }
+    }
+
+    suspend fun detail(id: String): ServerFile {
+        val result = parse(request(path(id), emptyMap(), null, false).jsonObject)
+        check(result.id == id)
+        return result
+    }
+
+    private fun parse(row: JsonObject): ServerFile {
+        val id = row.getValue("id").jsonPrimitive.contentOrNull ?: error("Missing file ID")
+        path(id)
+        val name = row.getValue("filename").jsonPrimitive.contentOrNull ?: error("Missing filename")
+        val meta = row["meta"] as? JsonObject
+        val type = (meta?.get("content_type") as? JsonPrimitive)?.contentOrNull ?: "application/octet-stream"
+        val status = (row["data"] as? JsonObject)?.get("status")?.jsonPrimitive?.contentOrNull
+        return ServerFile(ChatAttachment(id, name, type, status == "pending" || status == "processing"),
+            meta?.get("size")?.jsonPrimitive?.longOrNull, status == "failed")
     }
 
     suspend fun text(id: String): String = request(path(id) + listOf("data", "content"), emptyMap(), null, false)

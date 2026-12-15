@@ -341,9 +341,9 @@ Each family ID before the decimal points to the exact contract row in [Native fe
 | MEDIA-03.04 | External storage selection | M | M | - | - | - | No native flow |
 | MEDIA-04.01 | List files | V | V | - | FilesLab | K | ServerFilesLabTest on 0.14.0 lists and searches own files. ServerFilesTest checks page offset. |
 | MEDIA-04.02 | Preview document | V | V | - | FilesLab | K | ServerFilesLabTest verifies extracted text in light and dark on 0.14.0. No native binary preview. |
-| MEDIA-04.03 | Download generated file | M | M | - | - | - | No native flow |
+| MEDIA-04.03 | Download generated file | I | P | - | FilesLab | K | ServerFilesLabTest saves a persisted assistant file by ID on 0.14.0. Byte comparison passed for a synthetic attachment. Live provider generation remains open. |
 | MEDIA-04.04 | Rename file | V | V | - | FilesLab | K | ServerFilesLabTest verifies new server name and reuse of the same ID in a draft on 0.14.0. |
-| MEDIA-04.05 | Share generated file | M | M | - | - | - | No native flow |
+| MEDIA-04.05 | Share generated file | I | P | - | FilesLab | K | ServerFilesLabTest checks a read-only content URI and Android chooser for a synthetic assistant file. Live provider generation and recipient app validation remain open. |
 | MEDIA-04.06 | Delete server file | V | V | - | FilesLab | K | ServerFilesLabTest verifies cancellation preserves the synthetic file, then confirms removal by user search on 0.14.0. |
 | MEDIA-05.01 | Generate image | M | M | - | - | - | No native flow |
 | MEDIA-05.02 | Edit image | M | M | - | - | - | No native flow |

@@ -842,6 +842,7 @@ private fun AssistantReply(
             }
         }
         if (text.isNotBlank()) Markdown(text, Modifier.fillMaxWidth(), reading, streaming)
+        if (message.attachments.isNotEmpty()) ReplyFiles(message)
         if (interrupted && text.isBlank() && onRegenerate != null) {
             InkButton("Retry response", onRegenerate, enabled = !busy, filled = false)
         }

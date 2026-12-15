@@ -185,7 +185,9 @@ internal class ClientViewModel(
         val owner = account ?: return null
         val api = gateway as? com.maticcm.openwebuiclient.data.network.OpenWebUiApi ?: return null
         val server = current.activeProfile?.endpoint ?: return null
-        return ServerFiles { path, query, body, delete ->
+        return ServerFiles(transfer = { path, write ->
+            sessionRequest(owner) { api.downloadFile(server, path, owner.token, write) }
+        }) { path, query, body, delete ->
             sessionRequest(owner) { api.request(server, path, owner.token, query, body, delete) }
         }
     }

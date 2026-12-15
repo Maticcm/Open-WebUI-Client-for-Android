@@ -140,8 +140,8 @@ Record device, OS, source revision, archive digest and server version before che
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
 | Automated coverage | 7/632 | 1.11% |
-| Verified against implemented Android features | 18/196 | 9.18% |
-| Matched cross-platform comparisons | 0/196 | 0.00% |
+| Verified against implemented Android features | 18/198 | 9.09% |
+| Matched cross-platform comparisons | 0/198 | 0.00% |
 <!-- ios-coverage:end -->
 
 These figures are lower bounds from the [iPhone evidence ledger](IOS_REQUIREMENTS.md). The last two rows compare the same requirement IDs against implemented Android functionality. Missing iOS evidence never inherits Android or shared test credit. See the [audit](IOS_AUDIT.md) for reproduction steps.

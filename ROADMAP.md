@@ -74,14 +74,14 @@ The next milestone focuses on reliable sign-in, chat, attachments, voice and app
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 196/632 | 31.01% |
+| Functional implementation | 198/632 | 31.33% |
 | Verified feature parity | 118/632 | 18.67% |
 | UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 143/632 | 22.63% |
-| Multiplatform portability | 79/632 | 12.50% |
+| Automated test coverage | 145/632 | 22.94% |
+| Multiplatform portability | 81/632 | 12.82% |
 
-118 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 410 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+118 VERIFIED · 80 IMPLEMENTED · 24 PARTIAL · 408 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Counts cover applicable acceptance checks. Test coverage counts checks linked to automated tests, not lines of code. Portability counts shared Kotlin implementations. Interactive MCP content and realtime voice verification remain blocked by the need for a native renderer and a realtime-enabled test server respectively.
@@ -444,9 +444,9 @@ Checked items have verified functionality. The UI, motion, test and portability 
 - [ ] External storage selection · MEDIA-03.04 · missing
 - [x] List files · MEDIA-04.01 · verified
 - [x] Preview document · MEDIA-04.02 · verified
-- [ ] Download generated file · MEDIA-04.03 · missing
+- [ ] Download generated file · MEDIA-04.03 · implemented
 - [x] Rename file · MEDIA-04.04 · verified
-- [ ] Share generated file · MEDIA-04.05 · missing
+- [ ] Share generated file · MEDIA-04.05 · implemented
 - [x] Delete server file · MEDIA-04.06 · verified
 - [ ] Generate image · MEDIA-05.01 · missing
 - [ ] Edit image · MEDIA-05.02 · missing

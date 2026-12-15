@@ -47,6 +47,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            com.maticcm.openwebuiclient.ui.clearExpiredShares(applicationContext)
+        }
         enableEdgeToEdge()
         if (savedInstanceState == null) receiveSharedText(intent)
         lifecycleScope.launch {

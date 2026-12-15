@@ -841,6 +841,36 @@ class OpenWebUiApi : OpenWebUiGateway, ChatExtensionsGateway, com.maticcm.openwe
             if (it.requiredString("id") != id) throw invalidResponse()
         }
 
+    internal suspend fun downloadFile(
+        server: ServerEndpoint, path: List<String>, token: String, write: (ByteArray, Int) -> Unit,
+    ): Unit = suspendCancellableCoroutine { continuation ->
+        val request = buildRequest(server, path, token, query = mapOf("attachment" to "true"))
+            .newBuilder().header("Accept", "*/*").build()
+        val call = readHttp.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e.toApiException())
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use {
+                        it.requireSuccess()
+                        check(it.code == 200)
+                        val stream = checkNotNull(it.body).byteStream()
+                        val buffer = ByteArray(64 * 1024)
+                        while (continuation.isActive) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            if (count > 0) write(buffer, count)
+                        }
+                    }
+                    continuation.resume(Unit)
+                } catch (error: Exception) {
+                    continuation.resumeWithException(error)
+                }
+            }
+        })
+    }
+
     internal suspend fun request(
         server: ServerEndpoint,
         path: List<String>,

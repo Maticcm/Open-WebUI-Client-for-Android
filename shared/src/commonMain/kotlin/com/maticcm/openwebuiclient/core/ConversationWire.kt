@@ -201,9 +201,9 @@ fun Conversation.chatPatch(existing: JsonObject?, timestampMillis: Long): JsonOb
                     }
                 } else {
                     modelId?.let { put("models", JsonArray(listOf(JsonPrimitive(it)))) }
-                    if (message.attachments.isNotEmpty()) {
-                        put("files", JsonArray(message.attachments.map(ChatAttachment::chatFile)))
-                    }
+                }
+                if (message.attachments.isNotEmpty()) {
+                    put("files", JsonArray(message.attachments.map(ChatAttachment::chatFile)))
                 }
             })
         }

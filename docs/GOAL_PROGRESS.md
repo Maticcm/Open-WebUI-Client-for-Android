@@ -2,6 +2,14 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## Android file transfers · 15 December 2026
+
+The composer library and saved assistant replies with Open WebUI file IDs now offer Save to device and Share file. The reply sheet fetches the current filename and size using the signed-in account. Transfers use the server content route with attachment=true, check the byte count if known and stage the result in private cache. The Android chooser receives a read grant for one URI. On activity creation the app removes shared copies older than 24 hours.
+
+On the disposable Pixel 10 API 37.2 with Open WebUI 0.14.0, run `ServerFilesLabTest#listPreviewRenameReuseDelete` with `chatBetaLab=true` and `inspectFiles=true`. The dark run checked picker cancellation, saved MediaStore bytes, chooser intent, read-only grant and shared bytes for both entry points. The test stores a synthetic assistant attachment in a real server chat and opens it after rename. Repeat with `fileTheme=light` and `systemTransfers=true` to open and dismiss DocumentsUI and the Android chooser for both paths. No recipient was selected. Inspected both themes. Four consecutive runs passed after moving preview loading into the sheet. The final pair also showed the revised type and size. Debug and test APKs built. All 148 shared and 130 Android unit tests passed.
+
+MEDIA-04.03 and .05 still need a live provider-generated attachment. External URLs, sandbox links, image/video-specific results and receiving applications are outside this evidence. No iOS transfer UI verification.
+
 ## My files · 15 December 2026
 
 On the disposable Pixel 10 API 37.2, sign into the Open WebUI 0.14.0 fixture at port 18080 with an upload-capable model. Run `ServerFilesLabTest#listPreviewRenameReuseDelete` with `chatBetaLab=true` and `inspectFiles=true`. Use `fileTheme=light` to override the lab's dark appearance. Both runs passed. The test uploads a uniquely named text file and searches only the current account. It checks extracted text against the source after trimming and checks the exact server string in Compose, renames the file, attaches its original ID, removes it from the composer, cancels deletion, then confirms deletion and checks the server again. The test restores the original profile. Reviewed search, preview and destructive confirmation in both themes and the light keyboard during rename. Verified the launcher build's attachment menu and populated sheet separately through emulator MCP.
@@ -61,14 +69,14 @@ On API 37, ThemePaletteUiTest covered 28 light and dark chat captures, doubled t
 <!-- metrics:start -->
 | Measure | Checks | Share |
 |---|---:|---:|
-| Functional implementation | 196/632 | 31.01% |
+| Functional implementation | 198/632 | 31.33% |
 | Verified feature parity | 118/632 | 18.67% |
 | UI completion | 108/632 | 17.09% |
 | UX and animation verification | 7/632 | 1.11% |
-| Automated test coverage | 143/632 | 22.63% |
-| Multiplatform portability | 79/632 | 12.50% |
+| Automated test coverage | 145/632 | 22.94% |
+| Multiplatform portability | 81/632 | 12.82% |
 
-118 VERIFIED · 78 IMPLEMENTED · 24 PARTIAL · 410 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
+118 VERIFIED · 80 IMPLEMENTED · 24 PARTIAL · 408 MISSING · 2 BLOCKED · 0 NOT APPLICABLE
 <!-- metrics:end -->
 
 Run `python docs/check_parity.py --write` after reviewing evidence. The denominator includes blocked checks. Test mappings measure requirements with assertions. Shared logic credit does not imply iOS compilation. See [contracts](NATIVE_FEATURE_PARITY.md), [individual requirements](NATIVE_REQUIREMENTS.md), [defects](DEFECT_BACKLOG.md), [UI evidence](UI_UX_AUDIT.md), [performance](PERFORMANCE_AUDIT.md) and [platform investigation](architecture/FUTURE_IOS_SUPPORT.md).
