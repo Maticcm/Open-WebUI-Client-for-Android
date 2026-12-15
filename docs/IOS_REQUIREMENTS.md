@@ -29,6 +29,9 @@ Use the IDs in [Native requirements](NATIVE_REQUIREMENTS.md). Missing rows are u
 | RENDER-02.02 | V | P | - | - | - | [Code review](PLATFORMS.md#iphone-code-blocks) pasted the block alone and retained the final line break. |
 | RENDER-02.03 | V | P | - | - | - | [Code review](PLATFORMS.md#iphone-code-blocks) shows the Kotlin label above the code with its own copy control. |
 | RENDER-02.04 | I | P | - | - | - | PhoneCode.kt uses the shared tokenizer. Verified Kotlin keywords visually. Other languages and large streaming blocks still need runtime checks. |
+| MEDIA-01.02 | I | P | - | - | - | [Document reuse](PLATFORMS.md#iphone-document-reuse) supports up to six server IDs. Only one document exercised at a time on vphone. |
+| MEDIA-01.06 | V | P | - | - | - | [Document reuse](PLATFORMS.md#iphone-document-reuse) removed the chip without clearing text, then added the same ID again. |
+| MEDIA-01.07 | I | - | - | P | - | [Document reuse](PLATFORMS.md#iphone-document-reuse) reads the effective session at sign-in and before submission. Denied user live check pending. |
 | MEDIA-04.01 | V | P | - | V | - | [My files](PLATFORMS.md#iphone-account-files). Listed account files, narrowed by tag and compared the single result against a separate authenticated search. |
 | MEDIA-04.02 | V | P | - | P | - | [My files](PLATFORMS.md#iphone-account-files). Compared the displayed text to the source fixture and server extraction. No binary preview credit. |
 | MEDIA-04.04 | V | P | - | V | - | [My files](PLATFORMS.md#iphone-account-files). The renamed file retained the same ID and extracted text on refresh. |

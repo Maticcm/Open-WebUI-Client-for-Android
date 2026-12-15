@@ -7,6 +7,14 @@ Android uses the [core milestone and full ledger](../ROADMAP.md). iPhone uses th
 | Android | [Tracked core](../ROADMAP.md#core-beta-priorities) | [Acceptance evidence](NATIVE_REQUIREMENTS.md) | Emulator evidence only for tested flows | Device frame pacing still open |
 | iOS | Password sign-in, model selection, saved and temporary chat, Keychain in source | Apple simulator launch and vphone chat passed, 0/6 physical-device journeys | Simulator onboarding reviewed, 0/2 physical layout checks | 0/1 motion checks |
 
+## iPhone document reuse
+
+Run 20261215-124343 used xcross on the iOS sources published in cc1c59f and the 60504e5 shared sources. [Automatic sync](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49531022718) integrated the same core as 4fd3706. The isolated unsigned HTTP lab build had SHA-256 `1fde989d3898988fd28d257c96d1e77034c0a3f559536c93482987af9b1b37d4`. Do not distribute this variant.
+
+In vphone on Open WebUI 0.14.0, select a workshop text file via the paperclip, remove it with a typed draft, reattach and send. Reopen through Chats and send a follow-up without selecting the file. Both replies had a source. The independent session check `python iosApp/tools/verify_files.py TAG ID initial --prompt "Notes TAG" --followup Again` found exactly four linked messages, one original user attachment and one chat-level reference. The lab provider returns deterministic text. This does not establish model comprehension. The 37 Python tool tests passed.
+
+Light and dark screenshots in phone-files include attach-preview, attach-chip, attach-removed, attach-reopened, attach-followup, attach-dark-saved and attach-dark-restored. Reviewed samples from attach-flow.mp4. A new draft retained its own attachment across conversation switches. After external deletion the warning preserved the prompt, no new chat was created, and removing the missing attachment dismissed the warning. No guest crash or fatal log entry surfaced. Real iPhone checks, relaunch with protected storage, restricted accounts, multiple documents and motion review remain open.
+
 ## iPhone account files
 
 The Chats sheet on `ios` opens My files through the folder icon. Run 20261215-120028 used the ARM64 local-test build from local revision `7135e13` with [synced core b9b968b](https://github.com/Maticcm/OpenWebUI-Mobile/actions/runs/49518564491), vphone on Windows and Open WebUI 0.14.0. SHA-256 `b59ceddc37fd751b6fb819f477f1204bdcccd59c4f2b690efbcb8683c4f56d56`. The app upgraded in place and ran as PID 392.
@@ -152,12 +160,12 @@ Record device, OS, source revision, archive digest and server version before che
 <!-- ios-coverage:start -->
 | iPhone measure | Checks | Share |
 |---|---:|---:|
-| Implementation | 28/632 | 4.43% |
-| Runtime verified | 22/632 | 3.48% |
+| Implementation | 31/632 | 4.91% |
+| Runtime verified | 23/632 | 3.64% |
 | UI verified | 0/632 | 0.00% |
 | UX and motion verified | 0/632 | 0.00% |
 | Automated coverage | 10/632 | 1.58% |
-| Verified against implemented Android features | 22/199 | 11.06% |
+| Verified against implemented Android features | 23/199 | 11.56% |
 | Matched cross-platform comparisons | 0/199 | 0.00% |
 <!-- ios-coverage:end -->
 

@@ -2,6 +2,10 @@
 
 Deliver all applicable upstream workflows in a production-quality native Compose Multiplatform client. Keep Android data and identity intact. Develop on main after the Beta 1 migration. Preserve V1 on legacy at d0e53659fd7dea4c246d61f8c13634ca6144aa07. V2 uses a new signing key and requires a fresh installation. The objective remains active until the independent final audit proves every gate.
 
+## iPhone attachment handoff · 15 December 2026
+
+[Server file reuse](PLATFORMS.md#iphone-document-reuse) landed in cc1c59f after a successful 60504e5 sync. Verified two turns, saved references, removal, draft isolation on switching and deleted-file handling against Open WebUI 0.14.0. Next complete device imports, multiple files and cancellation. Keep signed-device restoration separate from the disposable HTTP tests.
+
 ## Composer attachment handoff · 15 December 2026
 
 Shared revision 60504e5 centralizes effective chat permissions and completion payloads. Newly submitted user documents also populate the web retrieval list. Assistant outputs stay out of subsequent document inputs. All 153 shared and 130 Android unit tests passed. ServerFilesLabTest passed both tests on API 37.2, including a separate client read of the message and chat file IDs.
