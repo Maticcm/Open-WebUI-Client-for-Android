@@ -12,6 +12,20 @@ data class RegistrationCapabilities(
     val confirmPassword: Boolean = false,
 )
 
+// Provider names alone do not guarantee support for native PKCE session exchange.
+fun JsonObject.signInMethods(): SignInCapabilities {
+    val features = get("features") as? JsonObject ?: return SignInCapabilities()
+    val accounts = features.flag("auth") != false
+    val direct = accounts && features.flag("auth_trusted_header") != true
+    val setup = flag("onboarding") == true
+    return SignInCapabilities(
+        passwordEnabled = direct && !setup && features.flag("enable_login_form") != false,
+        ldapEnabled = direct && features.flag("enable_ldap") == true,
+        registration = registrationCapabilities(),
+        browserEnabled = accounts && !setup && features.flag("auth_sessions") == true,
+    )
+}
+
 fun JsonObject.registrationCapabilities(): RegistrationCapabilities {
     val features = get("features") as? JsonObject ?: return RegistrationCapabilities()
     val firstAccount = flag("onboarding") == true
