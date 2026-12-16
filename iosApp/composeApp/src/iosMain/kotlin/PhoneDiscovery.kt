@@ -14,8 +14,9 @@ import com.maticcm.openwebuiclient.core.ApiException
 import com.maticcm.openwebuiclient.core.ServerEndpoint
 import com.maticcm.openwebuiclient.core.SignInCapabilities
 import com.maticcm.openwebuiclient.core.RegistrationCapabilities
-import com.maticcm.openwebuiclient.core.registrationCapabilities
+import com.maticcm.openwebuiclient.core.signInMethods
 
+internal enum class LoginAttempt { Browser, Form, Token }
 internal enum class PhoneSignInMethod { Password, Ldap }
 
 internal data class PhoneServerDiscovery(
@@ -23,7 +24,6 @@ internal data class PhoneServerDiscovery(
     val name: String,
     val version: String,
     val methods: SignInCapabilities,
-    val browserSignIn: Boolean,
     val setupRequired: Boolean,
     val accountsEnabled: Boolean,
     val registration: RegistrationCapabilities,
@@ -43,24 +43,17 @@ internal suspend fun HttpClient.discoverPhoneServer(endpoint: ServerEndpoint): P
         val version = config?.serverVersion() ?: discoveryResource(endpoint, "version")?.serverVersion()
             ?: throw ApiException(null, "This server did not report a valid Open WebUI version.")
         val features = config?.get("features") as? JsonObject ?: JsonObject(emptyMap())
-        val providers = (config?.get("oauth") as? JsonObject)?.get("providers") as? JsonObject
+        val methods = config?.signInMethods() ?: SignInCapabilities()
         val setupRequired = config?.flag("onboarding") == true
-        val trustedHeader = features.flag("auth_trusted_header") == true
         val accountsEnabled = features.flag("auth") != false
         PhoneServerDiscovery(
             endpoint = endpoint,
             name = config?.string("name")?.trim()?.take(100)?.takeIf(String::isNotEmpty) ?: "Open WebUI",
             version = version,
-            methods = SignInCapabilities(
-                passwordEnabled = accountsEnabled && !trustedHeader && !setupRequired &&
-                    features.flag("enable_login_form") != false,
-                ldapEnabled = accountsEnabled && !trustedHeader && features.flag("enable_ldap") == true,
-            ),
-            browserSignIn = accountsEnabled && features.flag("auth_sessions") != false &&
-                (features.flag("auth_sessions") == true || trustedHeader || providers?.isNotEmpty() == true),
+            methods = methods,
             setupRequired = setupRequired,
             accountsEnabled = accountsEnabled,
-            registration = config?.registrationCapabilities() ?: RegistrationCapabilities(),
+            registration = methods.registration,
         )
     } ?: throw ApiException(null, "The server did not respond. Check your connection and try again.")
 

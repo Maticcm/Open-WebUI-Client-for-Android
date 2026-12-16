@@ -156,7 +156,7 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
     var method by remember { mutableStateOf(PhoneSignInMethod.Password) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var submitted by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf<LoginAttempt?>(null) }
     var registering by remember(reconnectAddress) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -255,12 +255,18 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
                 } else if (!server.accountsEnabled) {
                     Label("This server runs without accounts. Ask your administrator about app access.", 15)
                 }
-                if (server.browserSignIn && !server.setupRequired) {
+                if (server.methods.browserEnabled) {
                     if (server.endpoint.allowInsecure) {
-                        Label("Browser sign-in requires an HTTPS server address.", 15, secondary = true)
+                        if (!hasSignInForm) Label("Browser sign-in requires an HTTPS server address.", 15, secondary = true)
                     } else {
                         Action("Continue in browser", full, enabled = idle, filled = true) {
+                            focus.clearFocus()
+                            password = ""
+                            attempt = LoginAttempt.Browser
                             scope.launch { chat.connectBrowser(server.endpoint, host) }
+                        }
+                        if (attempt == LoginAttempt.Browser) state.notice?.let {
+                            Label(it, 15, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         }
                         if (temporary && !hasSignInForm)
                             Label("Keychain is unavailable. Sign in again after closing the app.", 15, secondary = true)
@@ -283,7 +289,7 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
                                         method = option
                                         username = ""
                                         password = ""
-                                        submitted = false
+                                        attempt = null
                                     }
                                 }
                             }
@@ -296,7 +302,7 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
                         Box(Modifier.padding(start = 48.dp)) { Hairline() }
                         Entry(password, "Password", KeyboardType.Password, idle, full) { password = it }
                     }
-                    if (submitted) state.notice?.let {
+                    if (attempt == LoginAttempt.Form) state.notice?.let {
                         Label(it, 15, strong = true, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     }
                     val canSubmit = username.isNotBlank() && if (method == PhoneSignInMethod.Ldap) {
@@ -305,13 +311,13 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
                     Action(if (idle) "Sign in" else "Signing in…", full, filled = true,
                         enabled = idle && canSubmit) {
                         focus.clearFocus()
-                        submitted = true
+                        attempt = LoginAttempt.Form
                         scope.launch {
                             chat.connect(server.endpoint.baseUrl, username, password,
                                 approved = server.endpoint.takeIf { it.allowInsecure }, method = method)
                         }
                     }
-                } else if (!server.setupRequired && server.accountsEnabled) {
+                } else if (!server.setupRequired && server.accountsEnabled && !server.methods.browserEnabled) {
                     Label("This server offers no password or LDAP sign-in. Ask your administrator about app access.", 15)
                 }
                 if (server.registration.available) {
@@ -320,20 +326,23 @@ private fun Connect(state: ClientState, chat: DarwinChat) {
                         focus.clearFocus()
                         username = ""
                         password = ""
-                        submitted = false
+                        attempt = null
                         registering = true
                     }
                 }
-                if (!server.endpoint.allowInsecure && !server.setupRequired) {
-                    PhoneTokenSignIn(server.endpoint, state, idle, chat)
+                if (server.accountsEnabled && !server.endpoint.allowInsecure && !server.setupRequired) {
+                    PhoneTokenSignIn(server.endpoint, state.notice.takeIf { attempt == LoginAttempt.Token }, idle, chat) {
+                        password = ""
+                        attempt = LoginAttempt.Token
+                    }
                 }
-                Action("Change server", full, enabled = idle, filled = !hasSignInForm) {
+                Action("Change server", full, enabled = idle) {
                     focus.clearFocus()
                     checked = null
                     checkError = null
                     username = ""
                     password = ""
-                    submitted = false
+                    attempt = null
                 }
             }
         }
@@ -398,7 +407,7 @@ private fun PhoneRegistrationForm(
 }
 
 @Composable
-private fun PhoneTokenSignIn(endpoint: ServerEndpoint, state: ClientState, idle: Boolean, chat: DarwinChat) {
+private fun PhoneTokenSignIn(endpoint: ServerEndpoint, notice: String?, idle: Boolean, chat: DarwinChat, onSubmit: () -> Unit) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     var expanded by remember(endpoint) { mutableStateOf(false) }
@@ -418,11 +427,12 @@ private fun PhoneTokenSignIn(endpoint: ServerEndpoint, state: ClientState, idle:
         Action("Sign in with token", Modifier.fillMaxWidth(), enabled = idle && token.isNotBlank()) {
             val submitted = token
             token = ""
+            onSubmit()
             attempted = true
             focus.clearFocus()
             scope.launch { chat.connectToken(endpoint.baseUrl, submitted) }
         }
-        if (attempted) state.notice?.let {
+        if (attempted) notice?.let {
             Label(it, 15, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
     }
